@@ -34,10 +34,7 @@ public sealed record AgentStatusResponse(
 /// <summary>Where the service listens. Same port rule as the web host.</summary>
 internal static class ServiceUrl
 {
-    private static readonly int Port =
-        int.TryParse(Environment.GetEnvironmentVariable("PARENTAL_CONTROL_WEB_PORT"), out var port) && port is >= 1 and <= 65535
-            ? port
-            : 5050;
+    private static readonly int Port = WebAddress.Port(Environment.GetEnvironmentVariable("PARENTAL_CONTROL_WEB_PORT"));
 
     public static string Api(string path) => $"http://127.0.0.1:{Port}/api/agent/{path}";
 

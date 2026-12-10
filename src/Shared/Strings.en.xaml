@@ -12,7 +12,6 @@
     <s:String x:Key="admin.back">Back</s:String>
     <s:String x:Key="admin.finish">Finish</s:String>
     <s:String x:Key="admin.cancel">Cancel</s:String>
-    <s:String x:Key="admin.confirm">Continue</s:String>
     <s:String x:Key="admin.open_web">Open web dashboard</s:String>
     <s:String x:Key="admin.copy">Copy</s:String>
     <s:String x:Key="admin.copied">Copied</s:String>

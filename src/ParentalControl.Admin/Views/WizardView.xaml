@@ -171,12 +171,12 @@
                     </StackPanel>
                 </StackPanel>
 
-                <!-- Step 3: Telegram (optional) and the sign-in code (required) -->
+                <!-- Step 3: the sign-in code (required, so it comes first) and Telegram (optional) -->
                 <StackPanel Visibility="{Binding IsConnectStep, Converter={StaticResource Visible}}">
                     <TextBlock Style="{StaticResource Text.Title}" FontSize="24" Margin="0,2,0,16"
                                Text="{DynamicResource admin.step.connect}" />
-                    <views:TelegramSection DataContext="{Binding Telegram}" />
-                    <views:TotpSection DataContext="{Binding Totp}" Margin="0,16,0,0" />
+                    <views:TotpSection DataContext="{Binding Totp}" />
+                    <views:TelegramSection DataContext="{Binding Telegram}" Margin="0,16,0,0" />
                 </StackPanel>
 
                 <!-- Step 4: done -->

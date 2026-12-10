@@ -30,6 +30,7 @@ internal static class ControlCases
                   <ComboBoxItem Content="{DynamicResource agent.settings.theme_dark}" />
                 </StackPanel>
               </Border>
+              <Slider Minimum="20" Maximum="100" Value="60" Margin="0,8,0,0" />
               <CheckBox Content="{DynamicResource admin.schedule.keep}" IsChecked="True" Margin="0,8,0,0" />
               <CheckBox Content="{DynamicResource admin.children.admin_note}" />
               <CheckBox Content="{DynamicResource admin.children.administrator}" IsEnabled="False" />

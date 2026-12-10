@@ -34,6 +34,7 @@
                 <TextBlock x:Name="OpacityLabel" HorizontalAlignment="Right" Style="{DynamicResource Text.Hint}" />
             </DockPanel>
             <Slider x:Name="OpacitySlider" Minimum="20" Maximum="100" Value="60" Margin="0,0,0,14"
+                    AutomationProperties.Name="{DynamicResource agent.settings.opacity}"
                     ValueChanged="OpacitySlider_ValueChanged" />
 
             <CheckBox x:Name="AutoCollapseCheck" IsChecked="True" Margin="0,0,0,14"

@@ -81,6 +81,19 @@ public static class PopupText
         $"Jadwal mingguan hari {IndonesianDays[(int)day]} ({minutes}m, {start:HH:mm}–{end:HH:mm}) telah diperbarui permanen oleh orang tua.",
         $"Your parent updated the weekly schedule for {day} ({minutes}m, {start:HH:mm}–{end:HH:mm}).");
 
+    /// <summary>
+    /// The preset decline reasons: 1 homework, 2 bedtime, 3 meal, 4 broken rule, anything else no reason.
+    /// The same sentences as the web decline sheet (js/components/decline-sheet.js).
+    /// </summary>
+    public static string DeclineReason(string lang, int preset) => preset switch
+    {
+        1 => Pick(lang, "Selesaikan tugas sekolah terlebih dahulu.", "Finish your schoolwork first."),
+        2 => Pick(lang, "Sudah waktunya tidur/istirahat.", "It is time to sleep and rest."),
+        3 => Pick(lang, "Waktunya makan bersama keluarga.", "It is time for a family meal."),
+        4 => Pick(lang, "Waktu bermain dibatasi karena melanggar aturan.", "Play time is limited because a rule was broken."),
+        _ => Pick(lang, "Permintaan ditolak oleh orang tua.", "Your parent declined the request.")
+    };
+
     /// <summary><paramref name="reason"/> is shown as typed.</summary>
     public static string RequestDeclined(string lang, string? reason) => reason == null
         ? Pick(lang, "Permintaan tambahan waktu layar Anda ditolak oleh administrator.", "Your parent declined your request for extra time.")

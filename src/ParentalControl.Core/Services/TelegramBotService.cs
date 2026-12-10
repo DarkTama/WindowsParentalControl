@@ -447,33 +447,29 @@ public sealed class TelegramBotService
         }
         else if (action == "dec_menu")
         {
+            var en = PopupText.Language() == "en";
+            object[] Row(string text, string data) => [new { text, callback_data = data }];
             var presetsKeyboard = new
             {
                 inline_keyboard = new object[][]
                 {
-                    new object[] { new { text = "📚 Belum Selesai Tugas", callback_data = $"dec_preset:{requestId}:1" } },
-                    new object[] { new { text = "🌙 Waktunya Tidur", callback_data = $"dec_preset:{requestId}:2" } },
-                    new object[] { new { text = "🍽️ Waktunya Makan", callback_data = $"dec_preset:{requestId}:3" } },
-                    new object[] { new { text = "⚠️ Melanggar Aturan", callback_data = $"dec_preset:{requestId}:4" } },
-                    new object[] { new { text = "✍️ Tulis Alasan Sendiri", callback_data = $"dec_custom:{requestId}:0" } },
-                    new object[] { new { text = "❌ Tolak Tanpa Alasan", callback_data = $"dec_preset:{requestId}:0" } }
+                    Row(en ? "📚 Homework not done" : "📚 Belum Selesai Tugas", $"dec_preset:{requestId}:1"),
+                    Row(en ? "🌙 Bedtime" : "🌙 Waktunya Tidur", $"dec_preset:{requestId}:2"),
+                    Row(en ? "🍽️ Meal time" : "🍽️ Waktunya Makan", $"dec_preset:{requestId}:3"),
+                    Row(en ? "⚠️ Broke a rule" : "⚠️ Melanggar Aturan", $"dec_preset:{requestId}:4"),
+                    Row(en ? "✍️ Write your own reason" : "✍️ Tulis Alasan Sendiri", $"dec_custom:{requestId}:0"),
+                    Row(en ? "❌ No reason" : "❌ Tolak Tanpa Alasan", $"dec_preset:{requestId}:0")
                 }
             };
 
-            await AnswerCallbackQueryAsync(botToken, callbackId, "Pilih alasan penolakan:");
+            await AnswerCallbackQueryAsync(botToken, callbackId, en ? "Pick a reason:" : "Pilih alasan penolakan:");
             await EditMessageTextAndKeyboardAsync(botToken, configuredChatId, messageId,
-                $"❌ *Pilih Alasan Penolakan untuk Permintaan #{requestId}:*", presetsKeyboard);
+                en ? $"❌ *Pick a reason for declining request #{requestId}:*" : $"❌ *Pilih Alasan Penolakan untuk Permintaan #{requestId}:*", presetsKeyboard);
         }
         else if (action == "dec_preset")
         {
-            string declineReason = bonusMins switch
-            {
-                1 => "Selesaikan tugas sekolah terlebih dahulu.",
-                2 => "Sudah waktunya tidur/istirahat.",
-                3 => "Waktunya makan bersama keluarga.",
-                4 => "Waktu bermain dibatasi karena melanggar aturan.",
-                _ => "Permintaan ditolak oleh orang tua."
-            };
+            var presetLang = PopupText.Language();
+            var declineReason = PopupText.DeclineReason(presetLang, bonusMins);
 
             var decision = RequestDecision.Apply(requestId, false, 0, declineReason, DateTime.Now);
             if (decision.Outcome != RequestOutcome.Declined)
@@ -496,9 +492,10 @@ public sealed class TelegramBotService
                 }
             }
 
-            await AnswerCallbackQueryAsync(botToken, callbackId, "Ditolak.");
-            await EditMessageTextAsync(botToken, configuredChatId, messageId,
-                $"❌ *Permintaan #{requestId} DITOLAK*\nAlasan: _{EscapeMarkdown(declineReason)}_\nResolved at {DateTime.Now:HH:mm:ss}");
+            await AnswerCallbackQueryAsync(botToken, callbackId, presetLang == "en" ? "Declined." : "Ditolak.");
+            await EditMessageTextAsync(botToken, configuredChatId, messageId, presetLang == "en"
+                ? $"❌ *Request #{requestId} DECLINED*\nReason: _{EscapeMarkdown(declineReason)}_\nResolved at {DateTime.Now:HH:mm:ss}"
+                : $"❌ *Permintaan #{requestId} DITOLAK*\nAlasan: _{EscapeMarkdown(declineReason)}_\nResolved at {DateTime.Now:HH:mm:ss}");
         }
         else if (action == "dec_custom")
         {

@@ -740,9 +740,18 @@ Console.WriteLine("✅ Web API Routes Passed.");
 
 // Reusable web components: decline reasons match Telegram, and components stay independent of the admin app
 var declineJs = File.ReadAllText(Path.Combine(TestPaths.RepoRoot(), "src/ParentalControl.Service/wwwroot/js/components/decline-sheet.js"));
+var declineKeys = new[] { "none", "homework", "bedtime", "meal", "rules" }; // Telegram preset numbers 0..4
+foreach (var declineLang in new[] { "id", "en" })
+{
+    var webRow = Regex.Match(declineJs, @"\n  " + declineLang + @": \{(.*)\}").Groups[1].Value;
+    for (var preset = 0; preset < declineKeys.Length; preset++)
+    {
+        var sentence = ParentalControl.Core.Platform.PopupText.DeclineReason(declineLang, preset);
+        Debug.Assert(webRow.Contains($"{declineKeys[preset]}: '{sentence}'"), $"Web and Telegram decline reason differ ({declineLang}): {sentence}");
+    }
+}
 var botSrc = File.ReadAllText(Path.Combine(TestPaths.RepoRoot(), "src/ParentalControl.Core/Services/TelegramBotService.cs"));
-foreach (var sentence in new[] { "Selesaikan tugas sekolah terlebih dahulu.", "Sudah waktunya tidur/istirahat.", "Waktunya makan bersama keluarga.", "Waktu bermain dibatasi karena melanggar aturan.", "Permintaan ditolak oleh orang tua." })
-    Debug.Assert(declineJs.Contains(sentence) && botSrc.Contains(sentence), $"Web and Telegram decline reason differ: {sentence}");
+Debug.Assert(botSrc.Contains("PopupText.DeclineReason(presetLang, bonusMins)") && ParentalControl.Core.Platform.PopupText.DeclineReason("", 1) == ParentalControl.Core.Platform.PopupText.DeclineReason("id", 1), "Telegram decline reasons follow the child language");
 foreach (var f in Directory.EnumerateFiles(Path.Combine(TestPaths.RepoRoot(), "src/ParentalControl.Service/wwwroot/js/components"), "*.js"))
 {
     Debug.Assert(!File.ReadAllText(f).Contains("/assets/js/admin/"), $"Component depends on the admin app: {f}");

@@ -15,6 +15,16 @@ internal static class WidgetCases
         yield return ("widget-locked", () => Widget(3600, locked: true));
         yield return ("widget-mini", () => Mini(36000));
         yield return ("widget-mini-almost-out", () => Mini(298));
+        yield return ("widget-mini-declined-edge", () =>
+        {
+            var widget = Mini(36000);
+            var edge = SystemParameters.WorkArea.Right;
+            widget.Left = edge - 145 - 16; // where fullscreen docking puts the pill
+            widget.Top = 16;
+            widget.ShowDeclineToast("Selesaikan tugas sekolah terlebih dahulu.", new DateTime(2026, 1, 1, 17, 30, 0));
+            if (widget.Left + widget.Width > edge) throw new InvalidOperationException("The decline toast runs past the screen edge");
+            return widget;
+        });
         yield return ("widget-declined", () =>
         {
             var widget = Widget(3600);

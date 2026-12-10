@@ -6,7 +6,7 @@
 //   Non-blank custom text wins over the selected row. The reason sent is the sentence below in
 //   childLang (the server's language_preset, which the child reads), never the button label.
 //   The sheet closes first, then onSubmit runs once. Submit carries data-needs-pc.
-// Sentences are Telegram's, verbatim (TelegramBotService.cs). Depends on dom, sheet and i18n only.
+// Sentences are Telegram's, verbatim (PopupText.DeclineReason in Core). Depends on dom, sheet and i18n only.
 import { el } from '/assets/js/components/dom.js';
 import { openSheet } from '/assets/js/components/sheet.js';
 import { t } from '/assets/js/i18n.js';

@@ -13,6 +13,8 @@ namespace ParentalControl.Agent;
 
 public partial class WidgetWindow : Window
 {
+    private const double FullWidth = 240, PillWidth = 145;
+
     private readonly DispatcherTimer _secondTimer;
     private readonly DispatcherTimer _fullscreenCheckTimer;
     private readonly DispatcherTimer _toastTimer;
@@ -31,6 +33,7 @@ public partial class WidgetWindow : Window
     private double _savedUserTop;
     private bool _savedUserCollapsed;
     private bool _isPulsing;
+    private double _toastShift;
 
     public WidgetWindow()
     {
@@ -90,10 +93,17 @@ public partial class WidgetWindow : Window
     {
         if (e.ButtonState == MouseButtonState.Pressed && !_isFullscreenActive && !_isPreviewActive)
         {
+            var before = Left;
             DragMove();
-            _savedUserLeft = Left;
+            if (Left != before)
+            {
+                // The new place is the user's choice; the pill goes back to the window's left edge
+                _toastShift = 0;
+                CollapsedPanel.Margin = default;
+            }
+            _savedUserLeft = Left + _toastShift;
             _savedUserTop = Top;
-            _settings.LastUserX = Left;
+            _settings.LastUserX = _savedUserLeft;
             _settings.LastUserY = Top;
             _settings.Save();
         }
@@ -151,8 +161,38 @@ public partial class WidgetWindow : Window
     }
 
     // The toast needs the full width, also under the mini pill. Height follows the content.
-    private void UpdateWidth() =>
-        Width = _isCollapsed && DeclineToastPanel.Visibility != Visibility.Visible ? 145 : 240;
+    // Near the right screen edge the window grows to the left, and the pill does not move.
+    private void UpdateWidth()
+    {
+        ClearToastShift();
+        var toast = DeclineToastPanel.Visibility == Visibility.Visible;
+        Width = _isCollapsed && !toast ? PillWidth : FullWidth;
+        if (!_isCollapsed || !toast || double.IsNaN(Left)) return;
+
+        var scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        var pill = new System.Drawing.Rectangle((int)(Left * scale), (int)(Top * scale), (int)(PillWidth * scale), 1);
+        var edge = WorkArea(WinFormsScreen.FromRectangle(pill)).Right;
+        _toastShift = Math.Clamp(Left + FullWidth - edge, 0, FullWidth - PillWidth);
+        Left -= _toastShift;
+        CollapsedPanel.Margin = new Thickness(_toastShift, 0, 0, 0);
+    }
+
+    /// <summary>Puts Left back to where the pill is, before the position is read or replaced.</summary>
+    private void ClearToastShift()
+    {
+        if (_toastShift == 0) return;
+        Left += _toastShift;
+        _toastShift = 0;
+        CollapsedPanel.Margin = default;
+    }
+
+    /// <summary>A screen's work area in WPF units; Windows Forms reports pixels.</summary>
+    private Rect WorkArea(WinFormsScreen screen)
+    {
+        var dpi = VisualTreeHelper.GetDpi(this);
+        var area = screen.WorkingArea;
+        return new Rect(area.X / dpi.DpiScaleX, area.Y / dpi.DpiScaleY, area.Width / dpi.DpiScaleX, area.Height / dpi.DpiScaleY);
+    }
 
     private void TickSecond()
     {
@@ -221,6 +261,7 @@ public partial class WidgetWindow : Window
         {
             // Entered Fullscreen
             _isFullscreenActive = true;
+            ClearToastShift();
             _savedUserLeft = Left;
             _savedUserTop = Top;
             _savedUserCollapsed = _isCollapsed;
@@ -245,7 +286,7 @@ public partial class WidgetWindow : Window
             if (targetIdx == 0 && screens.Length > 1) targetIdx = 1; // Default to secondary if monitor 0 selected
 
             var targetScreen = screens[targetIdx];
-            PositionAtCorner(targetScreen.WorkingArea, settings.CornerDock);
+            PositionAtCorner(WorkArea(targetScreen), settings.CornerDock);
             Opacity = settings.FullscreenOpacity;
         }
         else
@@ -256,15 +297,16 @@ public partial class WidgetWindow : Window
                 SetCollapsedState(true);
             }
             var primary = WinFormsScreen.PrimaryScreen ?? screens[0];
-            PositionAtCorner(primary.WorkingArea, settings.CornerDock);
+            PositionAtCorner(WorkArea(primary), settings.CornerDock);
             Opacity = settings.FullscreenOpacity;
         }
     }
 
-    private void PositionAtCorner(System.Drawing.Rectangle workArea, CornerPreset corner)
+    private void PositionAtCorner(Rect workArea, CornerPreset corner)
     {
         const int margin = 16;
-        var w = _isCollapsed ? 145 : 240;
+        ClearToastShift();
+        var w = _isCollapsed ? PillWidth : FullWidth;
         var h = _isCollapsed ? 36 : 192;
 
         switch (corner)
@@ -286,17 +328,20 @@ public partial class WidgetWindow : Window
                 Top = workArea.Bottom - h - margin;
                 break;
         }
+        UpdateWidth();
     }
 
     private void RestoreUserLayout()
     {
         Opacity = 1.0;
+        ClearToastShift();
         Left = _savedUserLeft;
         Top = _savedUserTop;
         if (_isCollapsed != _savedUserCollapsed)
         {
             SetCollapsedState(_savedUserCollapsed);
         }
+        UpdateWidth();
     }
 
     public void TriggerPreview(WidgetSettings previewSettings)
@@ -304,6 +349,7 @@ public partial class WidgetWindow : Window
         _isPreviewActive = true;
         _previewTimer?.Stop();
 
+        ClearToastShift();
         _savedUserLeft = Left;
         _savedUserTop = Top;
         _savedUserCollapsed = _isCollapsed;

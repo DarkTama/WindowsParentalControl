@@ -12,7 +12,6 @@
     <s:String x:Key="admin.back">Kembali</s:String>
     <s:String x:Key="admin.finish">Selesai</s:String>
     <s:String x:Key="admin.cancel">Batal</s:String>
-    <s:String x:Key="admin.confirm">Lanjutkan</s:String>
     <s:String x:Key="admin.open_web">Buka dashboard web</s:String>
     <s:String x:Key="admin.copy">Salin</s:String>
     <s:String x:Key="admin.copied">Tersalin</s:String>

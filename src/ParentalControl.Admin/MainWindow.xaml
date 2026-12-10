@@ -18,32 +18,6 @@
             <views:WizardView />
         </DataTemplate>
 
-        <!-- Windows' own scroll bar stays light in the dark theme. -->
-        <Style x:Key="ScrollThumb" TargetType="Thumb">
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Thumb">
-                        <Border Background="{DynamicResource --line}" CornerRadius="4" Margin="2" />
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-        <Style TargetType="ScrollBar">
-            <Setter Property="Width" Value="12" />
-            <Setter Property="MinWidth" Value="12" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="ScrollBar">
-                        <Track x:Name="PART_Track" IsDirectionReversed="True" Orientation="{TemplateBinding Orientation}">
-                            <Track.Thumb>
-                                <Thumb Style="{StaticResource ScrollThumb}" />
-                            </Track.Thumb>
-                        </Track>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
         <!-- One wizard step in the sidebar: Tag is its number, Content its title. -->
         <Style x:Key="Step" TargetType="ContentControl">
             <Setter Property="Focusable" Value="False" />
