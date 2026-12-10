@@ -1,12 +1,12 @@
 using System.ComponentModel;
-using System.Diagnostics;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
-using MediaColor = System.Windows.Media.Color;
+using ParentalControl.Shared;
 using WinFormsScreen = System.Windows.Forms.Screen;
 
 namespace ParentalControl.Agent;
@@ -68,7 +68,7 @@ public partial class WidgetWindow : Window
         _toastTimer.Tick += (s, e) =>
         {
             _toastTimer.Stop();
-            DeclineToastPanel.Visibility = Visibility.Collapsed;
+            SetToastVisible(false);
         };
     }
 
@@ -108,16 +108,16 @@ public partial class WidgetWindow : Window
             _isCurfewRestricted = isCurfewClamped;
             UserTitleText.Text = !string.IsNullOrWhiteSpace(username) ? username : Environment.UserName;
 
+            LockedIcon.Visibility = _isLocked ? Visibility.Visible : Visibility.Collapsed;
+            CurfewIcon.Visibility = !_isLocked && _isCurfewRestricted ? Visibility.Visible : Visibility.Collapsed;
+
+            // Resource references follow a language change at once; the server's own text is shown as sent.
             if (_isLocked)
-            {
-                CurfewText.Text = "⏸ Sesi Terkunci (Dijeda)";
-                CurfewIcon.Visibility = Visibility.Collapsed;
-            }
+                CurfewText.SetResourceReference(TextBlock.TextProperty, "agent.widget.locked");
+            else if (string.IsNullOrWhiteSpace(curfew))
+                CurfewText.SetResourceReference(TextBlock.TextProperty, "agent.widget.window_unknown");
             else
-            {
-                CurfewText.Text = !string.IsNullOrWhiteSpace(curfew) ? curfew : "Jam malam: --:--";
-                CurfewIcon.Visibility = _isCurfewRestricted ? Visibility.Visible : Visibility.Collapsed;
-            }
+                CurfewText.Text = curfew;
 
             UpdateDisplay();
         });
@@ -127,9 +127,12 @@ public partial class WidgetWindow : Window
     {
         Dispatcher.Invoke(() =>
         {
-            DeclineReasonText.Text = !string.IsNullOrWhiteSpace(reason) ? reason : "Permintaan ditolak oleh orang tua.";
+            if (string.IsNullOrWhiteSpace(reason))
+                DeclineReasonText.SetResourceReference(TextBlock.TextProperty, "agent.widget.declined_default");
+            else
+                DeclineReasonText.Text = reason;
             DeclineTimeText.Text = $"{time:HH:mm:ss}";
-            DeclineToastPanel.Visibility = Visibility.Visible;
+            SetToastVisible(true);
             _toastTimer.Stop();
             _toastTimer.Start();
         });
@@ -138,8 +141,18 @@ public partial class WidgetWindow : Window
     private void CloseToast_Click(object sender, RoutedEventArgs e)
     {
         _toastTimer.Stop();
-        DeclineToastPanel.Visibility = Visibility.Collapsed;
+        SetToastVisible(false);
     }
+
+    private void SetToastVisible(bool visible)
+    {
+        DeclineToastPanel.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        UpdateWidth();
+    }
+
+    // The toast needs the full width, also under the mini pill. Height follows the content.
+    private void UpdateWidth() =>
+        Width = _isCollapsed && DeclineToastPanel.Visibility != Visibility.Visible ? 145 : 240;
 
     private void TickSecond()
     {
@@ -156,52 +169,24 @@ public partial class WidgetWindow : Window
         CountdownText.Text = formatted;
         MiniCountdownText.Text = formatted;
 
-        if (_isLocked)
-        {
-            var pauseBrush = new SolidColorBrush(MediaColor.FromRgb(0xf5, 0x9e, 0x0b));
-            CountdownText.Foreground = pauseBrush;
-            MiniCountdownText.Foreground = pauseBrush;
-            StopPulsing();
-            return;
-        }
+        // Resource references, so a theme change recolours the current state.
+        var almostOut = !_isLocked && _remainingSeconds <= 900;
+        var fill = almostOut ? "--warning-bg" : "--surface";
+        var line = almostOut ? "--warning" : "--line";
+        var time = almostOut || _isLocked ? "--warning" : "--info";
 
-        // Visual Urgency States & Colors
-        SolidColorBrush borderBrush;
-        SolidColorBrush textBrush;
+        foreach (var panel in new[] { ExpandedPanel, CollapsedPanel })
+        {
+            panel.SetResourceReference(Border.BackgroundProperty, fill);
+            panel.SetResourceReference(Border.BorderBrushProperty, line);
+        }
+        CountdownText.SetResourceReference(TextBlock.ForegroundProperty, time);
+        MiniCountdownText.SetResourceReference(TextBlock.ForegroundProperty, time);
+        // Muted text does not go on the warning fill.
+        UserTitleText.SetResourceReference(TextBlock.ForegroundProperty, almostOut ? "--fg" : "--fg-muted");
 
-        if (_remainingSeconds <= 60)
-        {
-            // <= 1m: Critical Pulsing Red
-            borderBrush = new SolidColorBrush(MediaColor.FromRgb(0xef, 0x44, 0x44));
-            textBrush = borderBrush;
-            StartPulsing();
-        }
-        else if (_remainingSeconds <= 300)
-        {
-            // <= 5m: Red Border
-            borderBrush = new SolidColorBrush(MediaColor.FromRgb(0xef, 0x44, 0x44));
-            textBrush = borderBrush;
-            StopPulsing();
-        }
-        else if (_remainingSeconds <= 900)
-        {
-            // <= 15m: Amber Border
-            borderBrush = new SolidColorBrush(MediaColor.FromRgb(0xf5, 0x9e, 0x0b));
-            textBrush = borderBrush;
-            StopPulsing();
-        }
-        else
-        {
-            // Normal: Calm Blue Border
-            borderBrush = new SolidColorBrush(MediaColor.FromRgb(0x25, 0x63, 0xeb));
-            textBrush = new SolidColorBrush(MediaColor.FromRgb(0x38, 0xbd, 0xf8));
-            StopPulsing();
-        }
-
-        ExpandedPanel.BorderBrush = borderBrush;
-        CollapsedPanel.BorderBrush = borderBrush;
-        CountdownText.Foreground = textBrush;
-        MiniCountdownText.Foreground = textBrush;
+        if (!_isLocked && _remainingSeconds <= 60 && Motion.Enabled) StartPulsing();
+        else StopPulsing();
     }
 
     private void StartPulsing()
@@ -336,23 +321,20 @@ public partial class WidgetWindow : Window
         _previewTimer.Start();
     }
 
-    private void SetCollapsedState(bool collapse)
+    public void SetCollapsedState(bool collapse)
     {
         _isCollapsed = collapse;
         if (collapse)
         {
             ExpandedPanel.Visibility = Visibility.Collapsed;
             CollapsedPanel.Visibility = Visibility.Visible;
-            Width = 145;
-            Height = 36;
         }
         else
         {
             CollapsedPanel.Visibility = Visibility.Collapsed;
             ExpandedPanel.Visibility = Visibility.Visible;
-            Width = 240;
-            Height = 192;
         }
+        UpdateWidth();
     }
 
     private static string FormatTime(int totalSec)
@@ -403,12 +385,7 @@ public partial class WidgetWindow : Window
 
     private void RequestBtn_Click(object sender, RoutedEventArgs e)
     {
-        try
-        {
-            var username = Uri.EscapeDataString(Environment.UserName);
-            Process.Start(new ProcessStartInfo($"http://localhost:5050/request?user={username}") { UseShellExecute = true });
-        }
-        catch { }
+        ServiceUrl.OpenRequestPage();
     }
 
     protected override void OnClosing(CancelEventArgs e)
