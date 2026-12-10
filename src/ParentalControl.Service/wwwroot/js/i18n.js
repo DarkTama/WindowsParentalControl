@@ -61,6 +61,16 @@ export function t(key, vars) {
   return interpolate(text, vars);
 }
 
+// Counts: both keys are written literally at the call site, e.g.
+// tn(left, 'admin.home.min_left_one', 'admin.home.min_left'). {count} is filled in too.
+export function tn(count, oneKey, otherKey, vars) {
+  return t(Number(count) === 1 ? oneKey : otherKey, { count, ...vars });
+}
+
+export function getLang() {
+  return current;
+}
+
 export async function setLang(lang) {
   if (!SUPPORTED.includes(lang)) return;
   current = lang;

@@ -1,6 +1,6 @@
 // Child portal: renders GET /api/request/state and posts requests to /api/request.
 import { initTheme, setTheme, getTheme } from '/assets/js/theme.js';
-import { initI18n, t, setLang, applyI18n } from '/assets/js/i18n.js';
+import { initI18n, t, tn, setLang, applyI18n } from '/assets/js/i18n.js';
 
 const THEME_ORDER = ['system', 'light', 'dark'];
 
@@ -139,9 +139,9 @@ function renderLimitAlert() {
   } else if (state.hasPendingRequest) {
     template = t('request.limit.pending');
   } else if (used >= max) {
-    template = t('request.limit.reached');
+    template = tn(max, 'request.limit.reached_one', 'request.limit.reached');
   } else if (used > 0) {
-    template = t('request.limit.used');
+    template = tn(max, 'request.limit.used_one', 'request.limit.used');
   }
 
   alert.hidden = template === null;

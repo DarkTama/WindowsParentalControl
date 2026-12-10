@@ -1,0 +1,84 @@
+/* Primitives used by the reusable components (js/components/) and the admin views:
+   buttons, chips, fields, switch and the bottom sheet. Colours come from tokens.css only. */
+
+button, input, select, textarea { font-family: inherit; }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 44px; padding: 0 14px; box-sizing: border-box;
+  border: 1px solid var(--line); border-radius: 10px;
+  background-color: var(--surface); color: var(--fg-strong);
+  font-size: 14px; font-weight: 600; text-decoration: none; text-align: center;
+  touch-action: manipulation; user-select: none; -webkit-user-select: none;
+}
+.btn:disabled { cursor: default; opacity: .5; }
+.btn-primary { background-color: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.btn-raised { background-color: var(--raised); }
+.btn-quiet { background-color: transparent; border-color: transparent; }
+.btn-danger { color: var(--danger); }
+.btn-danger-solid { background-color: var(--danger-solid); border-color: var(--danger-solid); color: var(--on-danger); }
+.btn-small { min-height: 40px; }
+.btn-block { width: 100%; }
+
+/* Choice chips and segmented options: selected state through aria-pressed. */
+.chip {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 40px; padding: 0 14px; box-sizing: border-box;
+  border: 1px solid var(--line); border-radius: 20px;
+  background-color: var(--surface); color: var(--fg-strong);
+  font-size: 14px; font-weight: 600;
+  touch-action: manipulation; user-select: none; -webkit-user-select: none;
+}
+.chip[aria-pressed="true"] { background-color: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+
+.field {
+  width: 100%; min-height: 44px; padding: 8px 12px; box-sizing: border-box;
+  border: 1px solid var(--line); border-radius: 10px;
+  background-color: var(--bg); color: var(--fg-strong); font-size: 16px;
+}
+textarea.field { resize: vertical; }
+.field-label { display: block; margin-bottom: 4px; color: var(--fg-strong); font-size: 13px; font-weight: 600; }
+
+/* <button type="button" role="switch" class="switch" aria-checked="false" aria-label="..."></button> */
+.switch {
+  position: relative; flex-shrink: 0; width: 46px; height: 44px; padding: 0;
+  border: 0; background: transparent;
+}
+.switch::before {
+  content: ''; position: absolute; left: 0; top: 8px; width: 46px; height: 28px;
+  border-radius: 14px; background-color: var(--line);
+}
+.switch::after {
+  content: ''; position: absolute; left: 3px; top: 11px; width: 22px; height: 22px;
+  border-radius: 50%; background-color: var(--fg-strong);
+}
+.switch[aria-checked="true"]::before { background-color: var(--accent); }
+.switch[aria-checked="true"]::after { transform: translateX(18px); background-color: var(--on-accent); }
+.switch:disabled { opacity: .5; }
+
+/* Sheet (js/components/sheet.js) */
+html:has(dialog[open]) { overflow: hidden; }
+dialog.sheet {
+  width: 100%; max-width: 100%; max-height: 90dvh; margin: auto auto 0; padding: 0;
+  border: 0; border-top: 1px solid var(--line); border-radius: 20px 20px 0 0;
+  background-color: var(--surface); color: var(--fg); overflow: hidden;
+}
+dialog.sheet::backdrop { background-color: color-mix(in srgb, var(--ink-950) 70%, transparent); }
+.sheet-panel {
+  display: flex; flex-direction: column; gap: 12px; max-height: 90dvh; box-sizing: border-box;
+  padding: 10px 16px calc(20px + env(safe-area-inset-bottom, 0px));
+  overflow-y: auto; overscroll-behavior: contain;
+}
+.sheet-panel > * { flex-shrink: 0; }
+.sheet-grabber { align-self: center; width: 40px; height: 4px; border-radius: 2px; background-color: var(--line); }
+.sheet-title { margin: 0; color: var(--fg-strong); font-size: 18px; overflow-wrap: anywhere; }
+.sheet-subtitle { margin: 0; color: var(--fg-muted); font-size: 14px; overflow-wrap: anywhere; }
+.sheet-actions { display: flex; flex-direction: column; gap: 8px; }
+
+@media (min-width: 900px) {
+  dialog.sheet {
+    width: min(480px, calc(100% - 32px)); margin: auto;
+    border: 1px solid var(--line); border-radius: 16px;
+  }
+  .sheet-grabber { display: none; }
+}
