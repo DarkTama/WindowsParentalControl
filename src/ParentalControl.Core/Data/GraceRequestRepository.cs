@@ -146,6 +146,25 @@ public static class GraceRequestRepository
         cmd.ExecuteNonQuery();
     }
 
+    /// <summary>Like <see cref="Resolve"/>, but only for a request that is still pending. False when nothing changed.</summary>
+    public static bool TryResolve(int requestId, string status, string? declineReason = null)
+    {
+        using var connection = DatabaseManager.CreateConnection();
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText = """
+            UPDATE grace_requests
+            SET status = @status,
+                decline_reason = COALESCE(@declineReason, decline_reason),
+                resolved_at = @resolvedAt
+            WHERE id = @id AND status = 'PENDING'
+            """;
+        cmd.Parameters.AddWithValue("@status", status.ToUpperInvariant());
+        cmd.Parameters.AddWithValue("@declineReason", declineReason ?? (object)DBNull.Value);
+        cmd.Parameters.AddWithValue("@resolvedAt", DateTime.Now.ToString("o"));
+        cmd.Parameters.AddWithValue("@id", requestId);
+        return cmd.ExecuteNonQuery() > 0;
+    }
+
     public static void SetDeclineReason(int requestId, string declineReason)
     {
         using var connection = DatabaseManager.CreateConnection();

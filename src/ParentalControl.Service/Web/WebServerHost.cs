@@ -857,10 +857,8 @@ public sealed class WebServerHost : BackgroundService
                 var doc = JsonDocument.Parse(await reader.ReadToEndAsync());
                 var sessionId = doc.RootElement.GetProperty("sessionId").GetInt32();
                 var message = doc.RootElement.TryGetProperty("message", out var mProp) ? mProp.GetString() : "";
-                var seconds = doc.RootElement.TryGetProperty("seconds", out var sProp) ? sProp.GetInt32() : 15;
-
-                if (seconds < 5) seconds = 5;
-                if (seconds > 60) seconds = 60;
+                var seconds = LockDelay.Normalize(
+                    doc.RootElement.TryGetProperty("seconds", out var sProp) && sProp.ValueKind != JsonValueKind.Null ? sProp.GetInt32() : null);
 
                 if (string.IsNullOrWhiteSpace(message))
                 {
@@ -871,6 +869,13 @@ public sealed class WebServerHost : BackgroundService
 
                 _logger.Information("Lock requested for session {SessionId} ({Username}) with {Seconds}s countdown: {Message}",
                     sessionId, sessionUser, seconds, message);
+
+                if (seconds == 0)
+                {
+                    SessionManager.LockSession(sessionId);
+                    _sessionTracker.OnSessionLock(sessionId, $"Remote lock from Web Admin (immediate): {message}");
+                    return Results.Ok(new { success = true, message = $"Layar {sessionUser} dikunci." });
+                }
 
                 // 1. Send unskippable native Win32 popup into session with countdown duration
                 var popupText = $"{message}\n\n(Layar akan otomatis dikunci dalam {seconds} detik)";
@@ -955,47 +960,70 @@ public sealed class WebServerHost : BackgroundService
         {
             if (!CheckAuth(ctx)) return Results.Unauthorized();
 
-            using var reader = new StreamReader(ctx.Request.Body);
-            var doc = JsonDocument.Parse(await reader.ReadToEndAsync());
-            var requestId = doc.RootElement.GetProperty("requestId").GetInt32();
-            var action = doc.RootElement.GetProperty("action").GetString();
-            var minutes = doc.RootElement.TryGetProperty("minutes", out var m) ? m.GetInt32() : 0;
-
-            var req = GraceRequestRepository.GetById(requestId);
-            if (req == null) return Results.NotFound();
-
-            if (action == "approve")
+            int requestId, minutes;
+            string? action, reason;
+            try
             {
-                GraceRequestRepository.Resolve(requestId, "APPROVED");
-                // Only a grant for today can move today's window; a future-dated one just adds minutes.
-                var until = "";
-                if (req.Date == DateOnly.FromDateTime(DateTime.Now))
-                    until = BonusGrant.Grant(req.UserId, minutes, DateTime.Now).UntilText;
-                else
-                    UsageRepository.AddBonusMinutes(req.UserId, req.Date, minutes);
-                var user = UserRepository.GetAll().FirstOrDefault(u => u.Id == req.UserId);
-                if (user != null)
+                using var reader = new StreamReader(ctx.Request.Body);
+                var doc = JsonDocument.Parse(await reader.ReadToEndAsync());
+                requestId = doc.RootElement.GetProperty("requestId").GetInt32();
+                action = doc.RootElement.GetProperty("action").GetString();
+                minutes = doc.RootElement.TryGetProperty("minutes", out var m) && m.ValueKind != JsonValueKind.Null ? m.GetInt32() : 0;
+                reason = doc.RootElement.TryGetProperty("reason", out var r) ? r.GetString() : null;
+            }
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException or KeyNotFoundException or FormatException)
+            {
+                return Results.BadRequest(new { error = "Invalid payload" });
+            }
+
+            if (action is not ("approve" or "decline")) return Results.BadRequest(new { error = "action must be approve or decline" });
+
+            var decision = RequestDecision.Apply(requestId, action == "approve", minutes, reason, DateTime.Now);
+            if (decision.Outcome == RequestOutcome.NotFound) return Results.NotFound();
+            if (decision.Outcome == RequestOutcome.Invalid) return Results.BadRequest(new { error = "minutes must be 1 to 1440" });
+
+            var req = decision.Request!;
+            if (decision.Outcome == RequestOutcome.AlreadyResolved)
+                return Results.Conflict(new { error = "Request already decided", status = req.Status });
+
+            var user = UserRepository.GetAll().FirstOrDefault(u => u.Id == req.UserId);
+            if (user == null) return Results.Ok(new { success = true });
+
+            string title, popup;
+            var isWarning = false;
+            var timeoutSeconds = 15;
+            if (decision.Outcome == RequestOutcome.Approved)
+            {
+                EventRepository.LogEvent(user.Sid, EventType.LOGIN, $"Web Admin approved Request #{requestId} (+{minutes}m){decision.UntilText}");
+                title = "Parental Control";
+                popup = SettingsRepository.GetMessage(SettingsRepository.KeyMsgBonusGranted, new Dictionary<string, string>
                 {
-                    EventRepository.LogEvent(user.Sid, EventType.LOGIN, $"Web Admin approved Request #{requestId} (+{minutes}m){until}");
-                    var active = SessionManager.GetActiveSessions().FirstOrDefault(s => s.Sid == user.Sid);
-                    if (active.Sid != null)
-                    {
-                        var msg = SettingsRepository.GetMessage(SettingsRepository.KeyMsgBonusGranted, new Dictionary<string, string>
-                        {
-                            ["minutes"] = minutes.ToString()
-                        }) + until;
-                        NotificationManager.SendMessage(active.SessionId, "Parental Control", msg, false, 15);
-                    }
-                }
+                    ["minutes"] = minutes.ToString()
+                }) + decision.UntilText;
+            }
+            else if (decision.Outcome == RequestOutcome.ScheduleApproved)
+            {
+                var exc = ScheduleExceptionRepository.GetForDate(req.UserId, req.TargetDate ?? req.Date)!;
+                EventRepository.LogEvent(user.Sid, EventType.LOGIN, $"Schedule exception approved for {exc.ExceptionDate:yyyy-MM-dd}: {exc.DailyMinutes}m ({exc.ScheduleStart:HH:mm}-{exc.ScheduleEnd:HH:mm}) (Request #{requestId})");
+                title = "Parental Control — Jadwal Disetujui!";
+                popup = $"Jadwal khusus untuk tanggal {exc.ExceptionDate:dd/MM/yyyy} ({exc.DailyMinutes}m, {exc.ScheduleStart:HH:mm}–{exc.ScheduleEnd:HH:mm}) telah disetujui orang tua.";
+                timeoutSeconds = 20;
             }
             else
             {
-                GraceRequestRepository.Resolve(requestId, "DECLINED");
-                var user = UserRepository.GetAll().FirstOrDefault(u => u.Id == req.UserId);
-                if (user != null)
-                {
-                    EventRepository.LogEvent(user.Sid, EventType.LOGIN_DENIED, $"Web Admin declined Request #{requestId}");
-                }
+                var suffix = req.DeclineReason == null ? "" : $": {req.DeclineReason}";
+                EventRepository.LogEvent(user.Sid, EventType.LOGIN_DENIED, $"Web Admin declined Request #{requestId}{suffix}");
+                title = "Parental Control — Permintaan Ditolak";
+                popup = req.DeclineReason == null
+                    ? "Permintaan tambahan waktu layar Anda ditolak oleh administrator."
+                    : $"Permintaan Anda ditolak: \"{req.DeclineReason}\"";
+                isWarning = true;
+            }
+
+            var active = SessionManager.GetActiveSessions().FirstOrDefault(s => s.Sid == user.Sid);
+            if (active.Sid != null)
+            {
+                NotificationManager.SendMessage(active.SessionId, title, popup, isWarning, timeoutSeconds);
             }
 
             return Results.Ok(new { success = true });
@@ -1408,7 +1436,9 @@ public sealed class WebServerHost : BackgroundService
                 telegramNotifySignOut = SettingsRepository.IsTelegramNotifySignOutEnabled(),
                 telegramNotifyAdminLogon = SettingsRepository.IsTelegramNotifyAdminLogonEnabled(),
                 promptResponsePresets = SettingsRepository.Get(SettingsRepository.KeyPromptResponsePresets, SettingsRepository.DefaultPromptResponsePresets),
-                languagePreset = SettingsRepository.Get(SettingsRepository.KeyLanguagePreset, "id")
+                languagePreset = SettingsRepository.Get(SettingsRepository.KeyLanguagePreset, "id"),
+                alertIntervals = SettingsRepository.Get(SettingsRepository.KeyAlertIntervals, "15,5,1"),
+                maxDailyRequests = SettingsRepository.GetMaxDailyRequests()
             });
         });
 
@@ -1422,21 +1452,9 @@ public sealed class WebServerHost : BackgroundService
                 var body = await reader.ReadToEndAsync();
                 var doc = JsonDocument.Parse(body);
 
-                if (doc.RootElement.TryGetProperty("telegramNotifySignIn", out var si))
+                if (!SettingsInput.TryApply(doc.RootElement, out var error))
                 {
-                    SettingsRepository.Set(SettingsRepository.KeyTelegramNotifySignIn, si.GetBoolean() ? "true" : "false");
-                }
-                if (doc.RootElement.TryGetProperty("telegramNotifySignOut", out var so))
-                {
-                    SettingsRepository.Set(SettingsRepository.KeyTelegramNotifySignOut, so.GetBoolean() ? "true" : "false");
-                }
-                if (doc.RootElement.TryGetProperty("telegramNotifyAdminLogon", out var al))
-                {
-                    SettingsRepository.Set(SettingsRepository.KeyTelegramNotifyAdminLogon, al.GetBoolean() ? "true" : "false");
-                }
-                if (doc.RootElement.TryGetProperty("promptResponsePresets", out var pr))
-                {
-                    SettingsRepository.Set(SettingsRepository.KeyPromptResponsePresets, pr.GetString() ?? SettingsRepository.DefaultPromptResponsePresets);
+                    return Results.BadRequest(new { error });
                 }
 
                 return Results.Ok(new { success = true });

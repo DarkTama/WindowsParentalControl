@@ -609,6 +609,71 @@ foreach (var k in usedI18nKeys) Debug.Assert(idKeys.ContainsKey(k), $"Missing i1
 foreach (var v in idKeys.Values.Concat(enKeys.Values)) Debug.Assert(!Regex.IsMatch(v, @"\b(grace|bonus|extension)\b", RegexOptions.IgnoreCase), $"Old term in: {v}");
 Console.WriteLine("✅ I18n Parity & Terminology Passed.");
 
+// Lock delay
+Debug.Assert(LockDelay.Normalize(null) == 15 && LockDelay.Normalize(0) == 0 && LockDelay.Normalize(-1) == 0, "Delay default and immediate");
+Debug.Assert(LockDelay.Normalize(3) == 5 && LockDelay.Normalize(30) == 30 && LockDelay.Normalize(600) == 60, "Delay clamp");
+Console.WriteLine("✅ Lock Delay Passed.");
+
+// Moved settings
+Debug.Assert(SettingsInput.TryNormalizeAlertIntervals(" 1, 15,5,5 ", out var iv) && iv == "15,5,1", $"Intervals normalised: {iv}");
+Debug.Assert(SettingsInput.TryNormalizeAlertIntervals("", out var ivEmpty) && ivEmpty == "", "Blank disables warnings");
+foreach (var bad in new[] { "abc", "15,0", "-5", "1441", "5;1" })
+    Debug.Assert(!SettingsInput.TryNormalizeAlertIntervals(bad, out _), $"Should reject {bad}");
+Debug.Assert(SettingsInput.IsValidMaxDailyRequests(0) && SettingsInput.IsValidMaxDailyRequests(100) && !SettingsInput.IsValidMaxDailyRequests(-1) && !SettingsInput.IsValidMaxDailyRequests(101), "Request limit range");
+Console.WriteLine("✅ Moved Settings Validation Passed.");
+
+// Settings payload: all or nothing, and the server language
+bool ApplySettings(string json, out string error)
+{
+    using var settingsDoc = System.Text.Json.JsonDocument.Parse(json);
+    return SettingsInput.TryApply(settingsDoc.RootElement, out error);
+}
+SettingsRepository.ApplyLanguagePreset("id");
+Debug.Assert(ApplySettings("""{"alertIntervals":"1,10","maxDailyRequests":2,"languagePreset":"en"}""", out _), "Valid payload saved");
+Debug.Assert(SettingsRepository.Get(SettingsRepository.KeyAlertIntervals) == "10,1" && SettingsRepository.GetMaxDailyRequests() == 2, "Moved settings stored");
+Debug.Assert(SettingsRepository.Get(SettingsRepository.KeyLanguagePreset) == "en" && SettingsRepository.GetMessage(SettingsRepository.KeyMsgRemoteLock).StartsWith("Time for a break"), "Language switches the child messages");
+SettingsRepository.Set(SettingsRepository.KeyMsgRemoteLock, "my own text");
+Debug.Assert(ApplySettings("""{"languagePreset":"en"}""", out _) && SettingsRepository.Get(SettingsRepository.KeyMsgRemoteLock) == "my own text", "Unchanged language keeps edited messages");
+foreach (var badPayload in new[] {
+    """{"alertIntervals":"5","languagePreset":"fr"}""",
+    """{"alertIntervals":"5","languagePreset":null}""",
+    """{"languagePreset":"id","maxDailyRequests":101}""",
+    """{"maxDailyRequests":5,"alertIntervals":"abc"}""",
+    """{"maxDailyRequests":"5"}""",
+    """{"maxDailyRequests":5,"telegramNotifySignIn":"no"}""",
+    """[]""" })
+    Debug.Assert(!ApplySettings(badPayload, out var settingsError) && settingsError.Length > 0, $"Should reject {badPayload}");
+Debug.Assert(SettingsRepository.Get(SettingsRepository.KeyAlertIntervals) == "10,1" && SettingsRepository.GetMaxDailyRequests() == 2
+    && SettingsRepository.Get(SettingsRepository.KeyLanguagePreset) == "en" && SettingsRepository.IsTelegramNotifySignInEnabled(), "A rejected payload changes nothing");
+SettingsRepository.ApplyLanguagePreset("id");
+Console.WriteLine("✅ Settings Payload & Language Preset Passed.");
+
+// Request decisions
+var decNow = DateTime.Now;
+var decReq = GraceRequestRepository.Create(user.Id, today, 30, "decide me");
+var bonusBefore = UsageRepository.GetUsage(user.Id, today)?.BonusMinutes ?? 0;
+Debug.Assert(RequestDecision.Apply(decReq.Id, true, 15, null, decNow).Outcome == RequestOutcome.Approved, "Approve with fewer minutes");
+Debug.Assert(RequestDecision.Apply(decReq.Id, true, 15, null, decNow).Outcome == RequestOutcome.AlreadyResolved, "Second approve refused");
+Debug.Assert((UsageRepository.GetUsage(user.Id, today)?.BonusMinutes ?? 0) == bonusBefore + 15, "Granted exactly once");
+var decNo = GraceRequestRepository.Create(user.Id, today, 30, "no");
+Debug.Assert(RequestDecision.Apply(decNo.Id, false, 0, "  Sudah waktunya tidur/istirahat.  ", decNow).Outcome == RequestOutcome.Declined, "Decline");
+Debug.Assert(GraceRequestRepository.GetById(decNo.Id)!.DeclineReason == "Sudah waktunya tidur/istirahat.", "Reason stored trimmed");
+var decPlain = GraceRequestRepository.Create(user.Id, today, 30, "no reason");
+RequestDecision.Apply(decPlain.Id, false, 0, "   ", decNow);
+Debug.Assert(GraceRequestRepository.GetById(decPlain.Id)!.DeclineReason == null, "Blank reason stored as null");
+var decBad = GraceRequestRepository.Create(user.Id, today, 30, "bad minutes");
+Debug.Assert(RequestDecision.Apply(decBad.Id, true, 0, null, decNow).Outcome == RequestOutcome.Invalid && GraceRequestRepository.GetById(decBad.Id)!.Status == "PENDING", "0 minutes refused, still pending");
+var decDate = today.AddDays(3);
+var decSched = GraceRequestRepository.CreateScheduleChange(user.Id, today, decDate, 180, new TimeOnly(9, 0), new TimeOnly(20, 0), "holiday");
+var bonusPreSched = UsageRepository.GetUsage(user.Id, today)?.BonusMinutes ?? 0;
+Debug.Assert(RequestDecision.Apply(decSched.Id, true, 180, null, decNow).Outcome == RequestOutcome.ScheduleApproved, "Schedule change approved");
+var decExc = ScheduleExceptionRepository.GetForDate(user.Id, decDate)!;
+Debug.Assert(decExc.DailyMinutes == 180 && decExc.ScheduleEnd == new TimeOnly(20, 0), "Becomes a one-day exception");
+Debug.Assert((UsageRepository.GetUsage(user.Id, today)?.BonusMinutes ?? 0) == bonusPreSched, "No time added today");
+ScheduleExceptionRepository.DeleteForUserAndDate(user.Id, decDate);
+Debug.Assert(RequestDecision.Apply(999999, true, 15, null, decNow).Outcome == RequestOutcome.NotFound, "Unknown id");
+Console.WriteLine("✅ Request Decision Passed.");
+
 // Cleanup test user
 UserRepository.DeleteBySid(testSid);
 ScheduleRepository.DeleteForUser(user.Id);
