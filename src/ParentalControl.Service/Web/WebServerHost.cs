@@ -45,6 +45,8 @@ public sealed class WebServerHost : BackgroundService
 
         var app = builder.Build();
 
+        app.UseStaticFiles(new StaticFileOptions { FileProvider = WebAssets.Provider, RequestPath = "/assets" });
+
         // Setup Telegram Bot command hooks
         TelegramBotService.OnCaptureRequested = async (userArg) =>
         {

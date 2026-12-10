@@ -585,6 +585,19 @@ foreach (var cssFile in Directory.EnumerateFiles(wwwRoot, "*.*", SearchOption.Al
 }
 Console.WriteLine("✅ Web Tokens Contrast & Style Rules Passed.");
 
+// Web assets: every /assets reference exists (a trailing slash is a folder prefix) and wwwroot is embedded
+var assetRefs = Directory.EnumerateFiles(wwwRoot, "*.*", SearchOption.AllDirectories).Where(p => p.EndsWith(".html") || p.EndsWith(".js"))
+    .SelectMany(p => Regex.Matches(File.ReadAllText(p), @"/assets/[A-Za-z0-9_./-]+").Select(m => (File: p, Ref: m.Value))).ToList();
+Debug.Assert(assetRefs.Count > 0, "Expected asset references");
+foreach (var (refFile, assetRef) in assetRefs)
+{
+    var target = Path.Combine(wwwRoot, assetRef["/assets/".Length..]);
+    Debug.Assert(assetRef.EndsWith('/') ? Directory.Exists(target) : File.Exists(target), $"Missing {assetRef} referenced in {refFile}");
+}
+var serviceCsproj = File.ReadAllText(Path.Combine(RepoRoot(), "src/ParentalControl.Service/ParentalControl.Service.csproj"));
+Debug.Assert(serviceCsproj.Contains("GenerateEmbeddedFilesManifest") && serviceCsproj.Contains("wwwroot\\**"), "wwwroot must be embedded");
+Console.WriteLine("✅ Web Asset References Passed.");
+
 // Cleanup test user
 UserRepository.DeleteBySid(testSid);
 ScheduleRepository.DeleteForUser(user.Id);
