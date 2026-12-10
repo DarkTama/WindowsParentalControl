@@ -47,6 +47,7 @@ public static class ScheduleExceptionRepository
 
     public static void Upsert(ScheduleException exc)
     {
+        if (exc.ExceptionDate == DateOnly.FromDateTime(DateTime.Now)) UsageRepository.ClearTodayExtension(exc.UserId);
         using var connection = DatabaseManager.CreateConnection();
         using var cmd = connection.CreateCommand();
         cmd.CommandText = """

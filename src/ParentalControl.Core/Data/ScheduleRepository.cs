@@ -103,6 +103,7 @@ public static class ScheduleRepository
 
     public static void SaveDaySchedule(DaySchedule schedule)
     {
+        if (schedule.DayOfWeek == DateTime.Now.DayOfWeek) UsageRepository.ClearTodayExtension(schedule.UserId);
         using var connection = DatabaseManager.CreateConnection();
         using var cmd = connection.CreateCommand();
         cmd.CommandText = """

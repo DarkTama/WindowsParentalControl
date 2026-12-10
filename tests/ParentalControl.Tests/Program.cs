@@ -530,6 +530,17 @@ Debug.Assert(granted.ScheduleEndExtendedTo == T(17, 30), "Grant returns new end"
 Debug.Assert(ScheduleRepository.GetEffectiveLimit(user.Id, extDate.DayOfWeek, extDate)!.ScheduleEnd == T(17, 30), "Grant persisted extension");
 var taken = BonusGrant.Take(user.Id, 15, grantNow);
 Debug.Assert(taken.ScheduleEndExtendedTo == T(17, 15) && UsageRepository.GetUsage(user.Id, extDate)!.BonusMinutes == 15, "Take persisted");
+// A schedule edit for today made after a grant wins over the earlier extension
+ScheduleExceptionRepository.Upsert(new ScheduleException { UserId = user.Id, ExceptionDate = extDate, DailyMinutes = 120, ScheduleStart = T(8, 0), ScheduleEnd = T(17, 0), CreatedAt = DateTime.Now });
+Debug.Assert(ScheduleRepository.GetEffectiveLimit(user.Id, extDate.DayOfWeek, extDate)!.ScheduleEnd == T(17, 0), "Later exception clears extension");
+ScheduleExceptionRepository.DeleteForUserAndDate(user.Id, extDate);
+BonusGrant.Grant(user.Id, 30, grantNow);
+ScheduleRepository.SaveDaySchedule(new DaySchedule { UserId = user.Id, DayOfWeek = extDate.DayOfWeek, DailyMinutes = 120, ScheduleStart = T(8, 0), ScheduleEnd = T(16, 0) });
+Debug.Assert(ScheduleRepository.GetEffectiveLimit(user.Id, extDate.DayOfWeek, extDate)!.ScheduleEnd == T(16, 0), "Later weekly edit clears extension");
+ScheduleRepository.DeleteDaySchedule(user.Id, extDate.DayOfWeek);
+BonusGrant.Grant(user.Id, 30, grantNow);
+LimitRepository.Upsert(new LimitConfig { UserId = user.Id, DailyMinutes = 120, ScheduleStart = T(8, 0), ScheduleEnd = T(17, 0) });
+Debug.Assert(ScheduleRepository.GetEffectiveLimit(user.Id, extDate.DayOfWeek, extDate)!.ScheduleEnd == T(17, 0), "Later baseline edit clears extension");
 Console.WriteLine("✅ BonusGrant Rule Verification Passed.");
 
 // TimeInput: times with or without a colon

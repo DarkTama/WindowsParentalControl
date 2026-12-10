@@ -26,6 +26,7 @@ public static class LimitRepository
 
     public static void Upsert(LimitConfig config)
     {
+        UsageRepository.ClearTodayExtension(config.UserId);
         using var connection = DatabaseManager.CreateConnection();
         using var cmd = connection.CreateCommand();
         cmd.CommandText = """

@@ -71,6 +71,20 @@ public static class UsageRepository
         cmd.ExecuteNonQuery();
     }
 
+    /// <summary>
+    /// Drops today's bonus window extension. Called when the schedule for today is edited, so a parent's
+    /// later cut-off wins over an earlier grant.
+    /// </summary>
+    public static void ClearTodayExtension(int userId)
+    {
+        using var connection = DatabaseManager.CreateConnection();
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText = "UPDATE usage SET schedule_end_extended = NULL WHERE user_id = @userId AND date = @date";
+        cmd.Parameters.AddWithValue("@userId", userId);
+        cmd.Parameters.AddWithValue("@date", DateOnly.FromDateTime(DateTime.Now).ToString("yyyy-MM-dd"));
+        cmd.ExecuteNonQuery();
+    }
+
     public static void SetUsage(int userId, DateOnly date, int minutes)
     {
         using var connection = DatabaseManager.CreateConnection();
