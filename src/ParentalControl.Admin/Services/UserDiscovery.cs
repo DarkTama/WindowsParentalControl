@@ -1,3 +1,4 @@
+using System.Security.Principal;
 using System.DirectoryServices.AccountManagement;
 
 namespace ParentalControl.Admin.Services;
@@ -18,7 +19,8 @@ public static class UserDiscovery
 
         using var context = new PrincipalContext(ContextType.Machine);
         using var searcher = new PrincipalSearcher(new UserPrincipal(context));
-        using var adminGroup = GroupPrincipal.FindByIdentity(context, "Administrators");
+        using var adminGroup = GroupPrincipal.FindByIdentity(context, IdentityType.Sid,
+            new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null).Value); // SID, not name: "Administrators" is localized
 
         var adminMembers = adminGroup?.GetMembers().ToList() ?? [];
 
