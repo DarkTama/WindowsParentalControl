@@ -532,6 +532,13 @@ var taken = BonusGrant.Take(user.Id, 15, grantNow);
 Debug.Assert(taken.ScheduleEndExtendedTo == T(17, 15) && UsageRepository.GetUsage(user.Id, extDate)!.BonusMinutes == 15, "Take persisted");
 Console.WriteLine("✅ BonusGrant Rule Verification Passed.");
 
+// TimeInput: times with or without a colon
+foreach (var (s, h, m) in new[] { ("21:30", 21, 30), ("9:05", 9, 5), ("2130", 21, 30), ("930", 9, 30), ("21.30", 21, 30), ("7", 7, 0), ("07", 7, 0), (" 21:30 ", 21, 30) })
+    Debug.Assert(TimeInput.TryParse(s, out var tt) && tt == new TimeOnly(h, m), $"should parse {s}");
+foreach (var s in new[] { "", null, "24:00", "2460", "12:60", "abc", "12345", "-1" })
+    Debug.Assert(!TimeInput.TryParse(s, out _), $"should reject {s}");
+Console.WriteLine("✅ TimeInput Verification Passed.");
+
 // Cleanup test user
 UserRepository.DeleteBySid(testSid);
 ScheduleRepository.DeleteForUser(user.Id);

@@ -430,8 +430,8 @@ public sealed class WebServerHost : BackgroundService
 
                     var startStr = doc.RootElement.TryGetProperty("requestedStart", out var sProp) ? sProp.GetString() : null;
                     var endStr = doc.RootElement.TryGetProperty("requestedEnd", out var eProp) ? eProp.GetString() : null;
-                    TimeOnly? start = !string.IsNullOrEmpty(startStr) && TimeOnly.TryParse(startStr, out var sVal) ? sVal : null;
-                    TimeOnly? end = !string.IsNullOrEmpty(endStr) && TimeOnly.TryParse(endStr, out var eVal) ? eVal : null;
+                    TimeOnly? start = !string.IsNullOrEmpty(startStr) && TimeInput.TryParse(startStr, out var sVal) ? sVal : null;
+                    TimeOnly? end = !string.IsNullOrEmpty(endStr) && TimeInput.TryParse(endStr, out var eVal) ? eVal : null;
 
                     var req = GraceRequestRepository.CreateScheduleChange(user.Id, today, targetDate, minutes, start, end, reason);
                     _ = _telegramBotService.SendGraceRequestAlertAsync(req, user.Username);
@@ -1408,7 +1408,7 @@ public sealed class WebServerHost : BackgroundService
                 var minutes = root.GetProperty("dailyMinutes").GetInt32();
                 var startStr = root.GetProperty("scheduleStart").GetString() ?? "08:00";
                 var endStr = root.GetProperty("scheduleEnd").GetString() ?? "22:00";
-                if (!TimeOnly.TryParse(startStr, out var start) || !TimeOnly.TryParse(endStr, out var end) || start >= end)
+                if (!TimeInput.TryParse(startStr, out var start) || !TimeInput.TryParse(endStr, out var end) || start >= end)
                     return Results.BadRequest(new { error = "Jam batas tidak valid." });
                 if (minutes < 1 || minutes > 1440)
                     return Results.BadRequest(new { error = "Menit harian harus antara 1 dan 1440." });
@@ -1460,7 +1460,7 @@ public sealed class WebServerHost : BackgroundService
                 var baseStartStr = root.GetProperty("baseScheduleStart").GetString() ?? "08:00";
                 var baseEndStr = root.GetProperty("baseScheduleEnd").GetString() ?? "22:00";
 
-                if (!TimeOnly.TryParse(baseStartStr, out var baseStart) || !TimeOnly.TryParse(baseEndStr, out var baseEnd) || baseStart >= baseEnd)
+                if (!TimeInput.TryParse(baseStartStr, out var baseStart) || !TimeInput.TryParse(baseEndStr, out var baseEnd) || baseStart >= baseEnd)
                 {
                     return Results.BadRequest(new { error = "Jam batas standar tidak valid (Format HH:mm, jam mulai harus lebih awal dari jam selesai)." });
                 }
@@ -1490,7 +1490,7 @@ public sealed class WebServerHost : BackgroundService
                             var dMinutes = d.GetProperty("dailyMinutes").GetInt32();
                             var dStartStr = d.GetProperty("scheduleStart").GetString() ?? "08:00";
                             var dEndStr = d.GetProperty("scheduleEnd").GetString() ?? "22:00";
-                            if (TimeOnly.TryParse(dStartStr, out var dStart) && TimeOnly.TryParse(dEndStr, out var dEnd) && dStart < dEnd)
+                            if (TimeInput.TryParse(dStartStr, out var dStart) && TimeInput.TryParse(dEndStr, out var dEnd) && dStart < dEnd)
                             {
                                 ScheduleRepository.SaveDaySchedule(new DaySchedule
                                 {

@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using ParentalControl.Core;
 using ParentalControl.Core.Data;
 using ParentalControl.Core.Models;
 
@@ -182,7 +183,7 @@ public partial class UserDetailViewModel : ObservableObject
         {
             if (row.IsCustom)
             {
-                if (!TimeOnly.TryParse(row.ScheduleStart, out var start) || !TimeOnly.TryParse(row.ScheduleEnd, out var end))
+                if (!TimeInput.TryParse(row.ScheduleStart, out var start) || !TimeInput.TryParse(row.ScheduleEnd, out var end))
                 {
                     MessageBox.Show($"Format jam salah untuk {row.DayName}. Gunakan format HH:mm.", "Validation Error", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
@@ -231,7 +232,7 @@ public partial class UserDetailViewModel : ObservableObject
     private void AddException()
     {
         var date = DateOnly.FromDateTime(NewExceptionDate);
-        if (!TimeOnly.TryParse(NewExceptionStart, out var start) || !TimeOnly.TryParse(NewExceptionEnd, out var end) || start >= end)
+        if (!TimeInput.TryParse(NewExceptionStart, out var start) || !TimeInput.TryParse(NewExceptionEnd, out var end) || start >= end)
         {
             MessageBox.Show("Jam batas tidak valid (Format HH:mm, jam mulai harus lebih awal dari jam selesai).", "Validation Error", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
@@ -348,8 +349,8 @@ public partial class UserDetailViewModel : ObservableObject
     [RelayCommand]
     private void SetLimits()
     {
-        if (!TimeOnly.TryParse(ScheduleStart, out var start) ||
-            !TimeOnly.TryParse(ScheduleEnd, out var end))
+        if (!TimeInput.TryParse(ScheduleStart, out var start) ||
+            !TimeInput.TryParse(ScheduleEnd, out var end))
         {
             MessageBox.Show("Invalid time format. Use HH:mm (e.g., 08:00).", "Validation Error",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
