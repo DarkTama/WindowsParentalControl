@@ -598,6 +598,17 @@ var serviceCsproj = File.ReadAllText(Path.Combine(RepoRoot(), "src/ParentalContr
 Debug.Assert(serviceCsproj.Contains("GenerateEmbeddedFilesManifest") && serviceCsproj.Contains("wwwroot\\**"), "wwwroot must be embedded");
 Console.WriteLine("✅ Web Asset References Passed.");
 
+// i18n: id/en parity, used keys exist, no old terminology
+var i18nWww = Path.Combine(RepoRoot(), "src/ParentalControl.Service/wwwroot");
+var idKeys = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(i18nWww, "i18n/id.json"))).RootElement.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString()!);
+var enKeys = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(i18nWww, "i18n/en.json"))).RootElement.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString()!);
+Debug.Assert(idKeys.Keys.OrderBy(k => k).SequenceEqual(enKeys.Keys.OrderBy(k => k)), "id.json and en.json must have the same keys");
+var usedI18nKeys = Directory.EnumerateFiles(i18nWww, "*.*", SearchOption.AllDirectories).Where(p => p.EndsWith(".html") || p.EndsWith(".js"))
+    .SelectMany(p => Regex.Matches(File.ReadAllText(p), @"data-i18n(?:-placeholder|-aria|-title)?=""([a-z0-9_.]+)""|\bt\('([a-z0-9_.]+)'").Select(m => m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value)).ToList();
+foreach (var k in usedI18nKeys) Debug.Assert(idKeys.ContainsKey(k), $"Missing i18n key {k}");
+foreach (var v in idKeys.Values.Concat(enKeys.Values)) Debug.Assert(!Regex.IsMatch(v, @"\b(grace|bonus|extension)\b", RegexOptions.IgnoreCase), $"Old term in: {v}");
+Console.WriteLine("✅ I18n Parity & Terminology Passed.");
+
 // Cleanup test user
 UserRepository.DeleteBySid(testSid);
 ScheduleRepository.DeleteForUser(user.Id);
