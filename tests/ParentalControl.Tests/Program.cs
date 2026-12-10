@@ -353,8 +353,16 @@ Debug.Assert(UpdateService.IsNewerVersion("1.2.1", "1.4.1") == false, "1.2.1 is 
 Console.WriteLine("✅ AppVersion & UpdateService SemVer Comparison Verification Passed.");
 
 var updateCheck = UpdateService.CheckForUpdatesAsync().GetAwaiter().GetResult();
-Debug.Assert(updateCheck.Error == null, $"Error should be null on update check: {updateCheck.Error}");
-Console.WriteLine($"✅ UpdateService CheckForUpdatesAsync Passed (Latest: {updateCheck.LatestVersion}, HasUpdate: {updateCheck.HasUpdate}).");
+// GitHub limits unauthenticated calls (403 or 429); that says nothing about this code, so only that is skipped.
+if (updateCheck.Error is "GitHub API returned Forbidden" or "GitHub API returned TooManyRequests")
+{
+    Console.WriteLine($"⚠️ skipped (GitHub rate limit): {updateCheck.Error}");
+}
+else
+{
+    Debug.Assert(updateCheck.Error == null, $"Error should be null on update check: {updateCheck.Error}");
+    Console.WriteLine($"✅ UpdateService CheckForUpdatesAsync Passed (Latest: {updateCheck.LatestVersion}, HasUpdate: {updateCheck.HasUpdate}).");
+}
 
 var shouldTestLiveDownload = Environment.GetEnvironmentVariable("TEST_LIVE_DOWNLOAD") == "1";
 if (shouldTestLiveDownload && !string.IsNullOrWhiteSpace(updateCheck.DownloadUrl))
