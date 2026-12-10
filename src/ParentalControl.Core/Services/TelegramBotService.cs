@@ -367,8 +367,9 @@ public sealed class TelegramBotService
                 var userSession = activeSessions.FirstOrDefault(s => s.Sid == user.Sid);
                 if (userSession.Sid != null)
                 {
-                    NotificationManager.SendMessage(userSession.SessionId, "Parental Control — Tambahan Waktu Disetujui!",
-                        $"Kabar baik! Administrator telah menyetujui tambahan waktu layar sebesar +{bonusMins} menit untuk hari ini{until}.",
+                    var lang = PopupText.Language();
+                    NotificationManager.SendMessage(userSession.SessionId, PopupText.Title(PopupTitle.ExtraTimeApproved, lang),
+                        PopupText.ExtraTimeApproved(lang, bonusMins, until),
                         isWarning: false, timeoutSeconds: 20);
                 }
             }
@@ -399,8 +400,9 @@ public sealed class TelegramBotService
                 var userSession = activeSessions.FirstOrDefault(s => s.Sid == user.Sid);
                 if (userSession.Sid != null)
                 {
-                    NotificationManager.SendMessage(userSession.SessionId, "Parental Control — Jadwal Disetujui!",
-                        $"Jadwal khusus untuk tanggal {targetDate:dd/MM/yyyy} ({mins}m, {start:HH:mm}–{end:HH:mm}) telah disetujui orang tua.",
+                    var lang = PopupText.Language();
+                    NotificationManager.SendMessage(userSession.SessionId, PopupText.Title(PopupTitle.ScheduleApproved, lang),
+                        PopupText.ScheduleApproved(lang, targetDate, mins, start, end),
                         isWarning: false, timeoutSeconds: 20);
                 }
             }
@@ -432,8 +434,9 @@ public sealed class TelegramBotService
                 var userSession = activeSessions.FirstOrDefault(s => s.Sid == user.Sid);
                 if (userSession.Sid != null)
                 {
-                    NotificationManager.SendMessage(userSession.SessionId, "Parental Control — Jadwal Permanen Disetujui!",
-                        $"Jadwal mingguan hari {GetIndonesianDay(targetDayOfWeek)} ({mins}m, {start:HH:mm}–{end:HH:mm}) telah diperbarui permanen oleh orang tua.",
+                    var lang = PopupText.Language();
+                    NotificationManager.SendMessage(userSession.SessionId, PopupText.Title(PopupTitle.WeeklyScheduleApproved, lang),
+                        PopupText.WeeklyScheduleApproved(lang, targetDayOfWeek, mins, start, end),
                         isWarning: false, timeoutSeconds: 20);
                 }
             }
@@ -486,8 +489,9 @@ public sealed class TelegramBotService
                 var userSession = activeSessions.FirstOrDefault(s => s.Sid == user.Sid);
                 if (userSession.Sid != null)
                 {
-                    NotificationManager.SendMessage(userSession.SessionId, "Parental Control — Permintaan Ditolak",
-                        $"Permintaan Anda ditolak: \"{declineReason}\"",
+                    var lang = PopupText.Language();
+                    NotificationManager.SendMessage(userSession.SessionId, PopupText.Title(PopupTitle.RequestDeclined, lang),
+                        PopupText.RequestDeclined(lang, declineReason),
                         isWarning: true, timeoutSeconds: 15);
                 }
             }
@@ -520,8 +524,9 @@ public sealed class TelegramBotService
                 var userSession = activeSessions.FirstOrDefault(s => s.Sid == user.Sid);
                 if (userSession.Sid != null)
                 {
-                    NotificationManager.SendMessage(userSession.SessionId, "Parental Control — Permintaan Ditolak",
-                        "Permintaan tambahan waktu layar Anda ditolak oleh administrator.",
+                    var lang = PopupText.Language();
+                    NotificationManager.SendMessage(userSession.SessionId, PopupText.Title(PopupTitle.RequestDeclined, lang),
+                        PopupText.RequestDeclined(lang, null),
                         isWarning: true, timeoutSeconds: 15);
                 }
             }
@@ -599,8 +604,9 @@ public sealed class TelegramBotService
                     var userSession = activeSessions.FirstOrDefault(s => s.Sid == user.Sid);
                     if (userSession.Sid != null)
                     {
-                        NotificationManager.SendMessage(userSession.SessionId, "Parental Control — Permintaan Ditolak",
-                            $"Permintaan Anda ditolak: \"{customReason}\"",
+                        var lang = PopupText.Language();
+                        NotificationManager.SendMessage(userSession.SessionId, PopupText.Title(PopupTitle.RequestDeclined, lang),
+                            PopupText.RequestDeclined(lang, customReason),
                             isWarning: true, timeoutSeconds: 15);
                     }
                 }

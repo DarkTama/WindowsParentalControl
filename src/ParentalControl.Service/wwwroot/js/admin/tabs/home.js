@@ -13,7 +13,7 @@ import { openLockSheet } from '/assets/js/admin/tabs/lock-sheet.js';
 const STEPS = [-15, 15, 30, 60];
 const LOW_MINUTES = 10;
 
-const EVENT_KEYS = {
+export const EVENT_KEYS = {
   login: 'admin.event.login',
   logout: 'admin.event.logout',
   sleep: 'admin.event.sleep',

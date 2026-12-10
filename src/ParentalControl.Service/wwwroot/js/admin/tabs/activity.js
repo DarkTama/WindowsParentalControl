@@ -1,13 +1,17 @@
 // Activity tab: screen time, hourly timeline and top apps for one child or all children.
 // Reads its own dashboard request with user, date and range; it does not use store.data for the charts.
+// Below the charts: every event of the selected day (the last day of the 7-day range).
 import { t } from '/assets/js/i18n.js';
 import { el } from '/assets/js/components/dom.js';
 import { api } from '/assets/js/admin/api.js';
 import { store } from '/assets/js/admin/store.js';
-import { formatDuration, skeleton, noChildren } from '/assets/js/admin/ui.js';
+import { formatDuration, skeleton, noChildren, applyOnline } from '/assets/js/admin/ui.js';
+import { dateLabel } from '/assets/js/components/date-label.js';
+import { EVENT_KEYS } from '/assets/js/admin/tabs/home.js';
 
 const POLL_MS = 10000;
 const TOP_APPS = 8;
+const EVENT_PAGE = 100;
 
 function localDate(d) {
   const mm = String(d.getMonth() + 1).padStart(2, '0');
@@ -94,6 +98,31 @@ function appsCard(apps, showUser) {
     })));
 }
 
+function eventRow(event) {
+  const user = event.username ?? (event.isSystem ? t('admin.event.system_user') : t('admin.act.other_account'));
+  const key = EVENT_KEYS[event.kind];
+  return el('li', { class: 'act-event' },
+    el('span', { class: 'act-event-time' }, event.time),
+    el('div', { class: 'act-event-main' },
+      el('span', { class: 'act-event-text' }, key ? t(key, { user }) : event.kind),
+      event.details ? el('span', { class: 'act-event-detail' }, event.details) : null));
+}
+
+function eventsCard(data, onMore) {
+  const events = data.events ?? [];
+  const total = data.total ?? events.length;
+  return el('section', { class: 'card' },
+    el('h3', { class: 'act-card-title' }, t('admin.act.events', { date: dateLabel(data.date) })),
+    events.length
+      ? el('ol', { class: 'act-events' }, events.map(eventRow))
+      : el('p', { class: 'muted' }, t('admin.act.events_none')),
+    total > events.length
+      ? el('div', { class: 'act-events-foot' },
+        el('span', { class: 'hint' }, t('admin.act.events_count', { shown: events.length, total })),
+        el('button', { type: 'button', class: 'btn btn-small', 'data-needs-pc': true, onClick: onMore }, t('admin.act.events_more')))
+      : null);
+}
+
 export function mount(root) {
   const state = { user: 'all', preset: 'today', ...presetFor('today') };
   let alive = true;
@@ -106,7 +135,10 @@ export function mount(root) {
 
   const filters = el('div', { class: 'stack act-filters' });
   const results = el('div', { class: 'stack' }, skeleton(1));
-  root.replaceChildren(el('h2', { class: 'view-title' }, t('admin.nav.activity')), filters, results);
+  const eventsSlot = el('div', {});
+  let eventLimit = EVENT_PAGE;
+  let eventsShown = '';
+  root.replaceChildren(el('h2', { class: 'view-title' }, t('admin.nav.activity')), filters, results, eventsSlot);
 
   const currentKey = () => new URLSearchParams({ user: state.user, date: state.date, range: state.range }).toString();
   const todayKey = () => localDate(new Date());
@@ -122,7 +154,35 @@ export function mount(root) {
     shown = '';
     syncFilters();
     results.replaceChildren(skeleton(1));
+    eventLimit = EVENT_PAGE;
+    eventsShown = '';
+    eventsSlot.replaceChildren();
     load();
+    loadEvents();
+  }
+
+  const eventsQuery = () => new URLSearchParams({ user: state.user, date: state.date, limit: eventLimit }).toString();
+
+  function showMore() {
+    eventLimit += EVENT_PAGE;
+    loadEvents();
+  }
+
+  async function loadEvents() {
+    const want = eventsQuery();
+    try {
+      const data = await api(`/api/admin/events?${want}`);
+      if (!alive || want !== eventsQuery() || !names) return;
+      const json = JSON.stringify(data);
+      if (json === eventsShown) return;
+      eventsShown = json;
+      const hadFocus = eventsSlot.contains(document.activeElement);
+      eventsSlot.replaceChildren(eventsCard(data, showMore));
+      applyOnline(eventsSlot);
+      if (hadFocus) eventsSlot.querySelector('button')?.focus({ preventScroll: true });
+    } catch (e) {
+      // The list on screen stays; the next poll or filter change tries again.
+    }
   }
 
   function buildFilters(children) {
@@ -196,12 +256,16 @@ export function mount(root) {
         filters.replaceChildren();
         names = '';
         results.replaceChildren(noChildren());
+        eventsSlot.replaceChildren();
+        eventsShown = '';
         return;
       }
       const sig = children.map(c => c.username).join('\n');
       if (sig !== names) {
+        const first = !names;
         names = sig;
         buildFilters(children);
+        if (first) loadEvents();
       }
       const json = JSON.stringify([data.totalMinutes, data.hourlyTimeline, data.appUsage]);
       if (!quiet || json !== shown) {
@@ -224,10 +288,13 @@ export function mount(root) {
 
   // Refresh only while the selected day includes today.
   const timer = setInterval(() => {
-    if (state.date === todayKey()) load({ quiet: true });
+    if (state.date !== todayKey()) return;
+    load({ quiet: true });
+    if (names) loadEvents();
   }, POLL_MS);
 
   load();
+  if (names) loadEvents();
 
   return {
     unmount() {

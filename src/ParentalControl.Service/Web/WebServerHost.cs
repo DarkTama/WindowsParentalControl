@@ -35,9 +35,7 @@ public sealed class WebServerHost : BackgroundService
     {
         var builder = WebApplication.CreateBuilder();
 
-        var port = int.TryParse(Environment.GetEnvironmentVariable("PARENTAL_CONTROL_WEB_PORT"), out var envPort) && envPort is >= 1 and <= 65535
-            ? envPort
-            : 5050;
+        var port = WebAddress.Port(Environment.GetEnvironmentVariable("PARENTAL_CONTROL_WEB_PORT"));
 
         builder.WebHost.ConfigureKestrel(options =>
         {
@@ -347,6 +345,7 @@ public sealed class WebServerHost : BackgroundService
                     remainingSeconds = 0,
                     curfew = "Akun tidak dibatasi",
                     isLocked = false,
+                    language = SettingsRepository.Get(SettingsRepository.KeyLanguagePreset, "id"),
                     activePrompt = activePromptObj
                 });
             }
@@ -425,6 +424,7 @@ public sealed class WebServerHost : BackgroundService
                 lastDeclinedTime,
                 captureRequested,
                 watchIntervalSeconds = watchInterval,
+                language = SettingsRepository.Get(SettingsRepository.KeyLanguagePreset, "id"),
                 activePrompt = activePromptObj
             });
         });
@@ -828,6 +828,44 @@ public sealed class WebServerHost : BackgroundService
             });
         });
 
+        // All events of one day for the Aktivitas tab, newest first. "total" counts the whole day.
+        app.MapGet("/api/admin/events", (HttpContext ctx) =>
+        {
+            if (!CheckAuth(ctx)) return Results.Unauthorized();
+
+            var invariant = System.Globalization.CultureInfo.InvariantCulture;
+            var date = DateOnly.FromDateTime(DateTime.Now);
+            var dateText = ctx.Request.Query["date"].ToString();
+            if (dateText.Length > 0 && !DateOnly.TryParseExact(dateText, "yyyy-MM-dd", invariant, System.Globalization.DateTimeStyles.None, out date))
+                return Results.BadRequest(new { error = "date must be yyyy-MM-dd" });
+
+            var limit = int.TryParse(ctx.Request.Query["limit"], out var requested) ? Math.Clamp(requested, 1, 10000) : 100;
+            var users = UserRepository.GetAll();
+            var filter = ctx.Request.Query["user"].ToString();
+            var everyone = filter.Length == 0 || filter == "all";
+            var only = everyone ? null : users.FirstOrDefault(u => string.Equals(u.Username, filter, StringComparison.OrdinalIgnoreCase));
+
+            // An unknown name gets an empty list, never everyone's events.
+            var dayEvents = !everyone && only == null
+                ? []
+                : EventRepository.GetEvents(date.ToDateTime(TimeOnly.MinValue), date.ToDateTime(new TimeOnly(23, 59, 59, 999)), only?.Sid);
+            var names = users.ToDictionary(u => u.Sid, u => u.Username);
+
+            return Results.Ok(new
+            {
+                date = date.ToString("yyyy-MM-dd", invariant),
+                total = dayEvents.Count,
+                events = dayEvents.Take(limit).Select(e => new
+                {
+                    time = e.Timestamp.ToString("HH:mm", invariant),
+                    username = names.GetValueOrDefault(e.UserSid),
+                    isSystem = e.UserSid == "SYSTEM",
+                    kind = EventFeed.Kind(e.EventType, e.Details),
+                    details = e.Details
+                })
+            });
+        });
+
         // Web Admin Grant Time API
         app.MapPost("/api/admin/grant", async (HttpContext ctx) =>
         {
@@ -858,7 +896,7 @@ public sealed class WebServerHost : BackgroundService
                     var msg = SettingsRepository.GetMessage(SettingsRepository.KeyMsgBonusGranted, new Dictionary<string, string>
                     {
                         ["minutes"] = minutes.ToString()
-                    }) + result.UntilText;
+                    }) + PopupText.Until(result.UntilText, PopupText.Language());
                     NotificationManager.SendMessage(active.SessionId, "Parental Control", msg, false, 15);
                 }
             }
@@ -875,7 +913,7 @@ public sealed class WebServerHost : BackgroundService
             var doc = JsonDocument.Parse(await reader.ReadToEndAsync());
             var sessionId = doc.RootElement.GetProperty("sessionId").GetInt32();
 
-            NotificationManager.SendMessage(sessionId, "Parental Control", "Administrator has terminated this session.", true, 5);
+            NotificationManager.SendMessage(sessionId, "Parental Control", PopupText.SessionTerminated(PopupText.Language()), true, 5);
             SessionManager.ForceLogoff(sessionId);
             _sessionTracker.RemoveSession(sessionId);
 
@@ -914,8 +952,9 @@ public sealed class WebServerHost : BackgroundService
                 }
 
                 // 1. Send unskippable native Win32 popup into session with countdown duration
-                var popupText = $"{message}\n\n(Layar akan otomatis dikunci dalam {seconds} detik)";
-                NotificationManager.SendMessage(sessionId, "Parental Control — Layar Dikunci", popupText, isWarning: true, timeoutSeconds: seconds);
+                var lang = PopupText.Language();
+                var popupText = PopupText.LockCountdown(lang, message, seconds);
+                NotificationManager.SendMessage(sessionId, PopupText.Title(PopupTitle.ScreenLocking, lang), popupText, isWarning: true, timeoutSeconds: seconds);
 
                 // 2. Schedule lock after countdown so user has 10-15s to view/save
                 _ = Task.Run(async () =>
@@ -971,7 +1010,7 @@ public sealed class WebServerHost : BackgroundService
 
                     if (!SessionManager.IsProcessRunningInSession("ParentalControl.Agent", activeSession.SessionId))
                     {
-                        var popupTitle = urgency == "URGENT" ? "🚨 Parental Control — Mendesak" : "Parental Control — Pesan";
+                        var popupTitle = PopupText.Title(urgency == "URGENT" ? PopupTitle.UrgentMessage : PopupTitle.ParentMessage, PopupText.Language());
                         NotificationManager.SendMessage(activeSession.SessionId, popupTitle, message, urgency == "URGENT", timeoutSeconds: 30);
                     }
                 }
@@ -1028,6 +1067,7 @@ public sealed class WebServerHost : BackgroundService
             string title, popup;
             var isWarning = false;
             var timeoutSeconds = 15;
+            var popupLang = PopupText.Language();
             if (decision.Outcome == RequestOutcome.Approved)
             {
                 EventRepository.LogEvent(user.Sid, EventType.LOGIN, $"Web Admin approved Request #{requestId} (+{minutes}m){decision.UntilText}");
@@ -1035,24 +1075,22 @@ public sealed class WebServerHost : BackgroundService
                 popup = SettingsRepository.GetMessage(SettingsRepository.KeyMsgBonusGranted, new Dictionary<string, string>
                 {
                     ["minutes"] = minutes.ToString()
-                }) + decision.UntilText;
+                }) + PopupText.Until(decision.UntilText, popupLang);
             }
             else if (decision.Outcome == RequestOutcome.ScheduleApproved)
             {
                 var exc = ScheduleExceptionRepository.GetForDate(req.UserId, req.TargetDate ?? req.Date)!;
                 EventRepository.LogEvent(user.Sid, EventType.LOGIN, $"Schedule exception approved for {exc.ExceptionDate:yyyy-MM-dd}: {exc.DailyMinutes}m ({exc.ScheduleStart:HH:mm}-{exc.ScheduleEnd:HH:mm}) (Request #{requestId})");
-                title = "Parental Control — Jadwal Disetujui!";
-                popup = $"Jadwal khusus untuk tanggal {exc.ExceptionDate:dd/MM/yyyy} ({exc.DailyMinutes}m, {exc.ScheduleStart:HH:mm}–{exc.ScheduleEnd:HH:mm}) telah disetujui orang tua.";
+                title = PopupText.Title(PopupTitle.ScheduleApproved, popupLang);
+                popup = PopupText.ScheduleApproved(popupLang, exc.ExceptionDate, exc.DailyMinutes, exc.ScheduleStart, exc.ScheduleEnd);
                 timeoutSeconds = 20;
             }
             else
             {
                 var suffix = req.DeclineReason == null ? "" : $": {req.DeclineReason}";
                 EventRepository.LogEvent(user.Sid, EventType.LOGIN_DENIED, $"Web Admin declined Request #{requestId}{suffix}");
-                title = "Parental Control — Permintaan Ditolak";
-                popup = req.DeclineReason == null
-                    ? "Permintaan tambahan waktu layar Anda ditolak oleh administrator."
-                    : $"Permintaan Anda ditolak: \"{req.DeclineReason}\"";
+                title = PopupText.Title(PopupTitle.RequestDeclined, popupLang);
+                popup = PopupText.RequestDeclined(popupLang, req.DeclineReason);
                 isWarning = true;
             }
 
@@ -1473,7 +1511,9 @@ public sealed class WebServerHost : BackgroundService
                 promptResponsePresets = SettingsRepository.Get(SettingsRepository.KeyPromptResponsePresets, SettingsRepository.DefaultPromptResponsePresets),
                 languagePreset = SettingsRepository.Get(SettingsRepository.KeyLanguagePreset, "id"),
                 alertIntervals = SettingsRepository.Get(SettingsRepository.KeyAlertIntervals, "15,5,1"),
-                maxDailyRequests = SettingsRepository.GetMaxDailyRequests()
+                maxDailyRequests = SettingsRepository.GetMaxDailyRequests(),
+                messages = SettingsInput.MessageNames.ToDictionary(m => m.Key, m => SettingsRepository.GetMessage(m.Value)),
+                messageDefaults = ChildMessageDefaults()
             });
         });
 
@@ -1502,6 +1542,12 @@ public sealed class WebServerHost : BackgroundService
 
         _logger.Information("Starting embedded WebServer on http://0.0.0.0:{Port}", port);
         await app.RunAsync(stoppingToken);
+    }
+
+    private static Dictionary<string, string> ChildMessageDefaults()
+    {
+        var defaults = SettingsRepository.DefaultMessages(SettingsRepository.Get(SettingsRepository.KeyLanguagePreset, "id"));
+        return SettingsInput.MessageNames.ToDictionary(m => m.Key, m => defaults[m.Value]);
     }
 
     /// <summary>The app the session agent reported in the last two minutes.</summary>
