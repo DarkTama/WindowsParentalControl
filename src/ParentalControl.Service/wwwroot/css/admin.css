@@ -8,6 +8,8 @@
 html { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; overscroll-behavior: none; }
 body { overflow-x: hidden; }
 [hidden] { display: none !important; }
+/* A long press on a control must not select its label. Content stays selectable. */
+button, a.button { touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 h1, h2, h3, strong { color: var(--fg-strong); }
 a { color: var(--info); }
 

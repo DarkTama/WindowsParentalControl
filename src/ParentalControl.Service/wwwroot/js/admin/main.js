@@ -146,6 +146,16 @@ function renderShell() {
   renderOffline();
 }
 
+// The phone's status bar takes the colour of the header, whichever theme is in effect.
+function followThemeColor() {
+  const meta = el('meta', { name: 'theme-color' });
+  const paint = () => { meta.content = getComputedStyle(document.documentElement).getPropertyValue('--surface').trim(); };
+  document.head.append(meta);
+  paint();
+  new MutationObserver(paint).observe(document.documentElement, { attributeFilter: ['data-theme'] });
+  matchMedia('(prefers-color-scheme: light)').addEventListener('change', paint);
+}
+
 function buildNav() {
   $('nav').replaceChildren(...NAV.map(item => el('a', { href: item.hash, class: 'nav-item', 'data-routes': item.routes.join(' ') },
     icon(item.icon, 22),
@@ -166,6 +176,7 @@ function wireHeader() {
 
 async function boot() {
   initTheme();
+  followThemeColor();
   buildNav();
   wireHeader();
   $('view').replaceChildren(skeleton());

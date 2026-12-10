@@ -87,6 +87,7 @@ export function openDeclineSheet({ username, quote, childLang, onSubmit }) {
       submit)
   });
 
+  sheet.root.classList.add('sheet-quote');
   // The dialog focuses its first focusable row, which can be an unchecked one (tabindex -1).
   rows.find(row => row.getAttribute('aria-checked') === 'true')?.focus();
   return { close: () => sheet.close() };

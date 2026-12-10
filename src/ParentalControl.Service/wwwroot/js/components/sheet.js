@@ -36,7 +36,10 @@ export function openSheet({ title, subtitle, content, onClose }) {
     window.removeEventListener('hashchange', close);
     root.classList.add('is-closing');
     const running = root.getAnimations ? root.getAnimations({ subtree: true }) : [];
-    if (running.length) Promise.allSettled(running.map(a => a.finished)).then(remove);
+    // A page that is not painting never finishes an animation, so a timer backs it up.
+    if (running.length) {
+      Promise.race([Promise.allSettled(running.map(a => a.finished)), new Promise(done => setTimeout(done, 400))]).then(remove);
+    }
     else remove();
     onClose?.();
   }

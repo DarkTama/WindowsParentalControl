@@ -108,15 +108,15 @@ export function mount(root, params) {
       title: el('h2', { class: 'view-title' }),
       status: el('p', { class: 'hint screen-status' }),
       offline: el('p', { class: 'banner banner-warning' }, t('admin.screen.offline', { user: child.username })),
-      img: el('img', { class: 'screen-img', alt: t('admin.capture.alt') }),
+      img: el('img', { class: 'screen-img', alt: t('admin.capture.alt'), hidden: true }),
       placeholder: el('span', { class: 'screen-empty muted' }, icon('screen', 32), t('admin.screen.none')),
-      frame: el('button', { type: 'button', class: 'screen-frame', 'aria-label': t('admin.capture.alt'), onClick: openLightbox }),
+      frame: el('button', { type: 'button', class: 'screen-frame', 'aria-label': t('admin.capture.alt'), disabled: true, onClick: openLightbox }),
       caption: el('p', { class: 'hint screen-caption' }),
       capture: el('button', { type: 'button', class: 'btn btn-primary', 'data-needs-pc': true, onClick: captureNow }, t('admin.screen.capture')),
       watch: el('button', { type: 'button', class: 'btn', 'data-needs-pc': true, 'aria-pressed': 'false', onClick: toggleWatch }, t('admin.screen.watch')),
       telegram: el('button', { type: 'button', class: 'btn btn-block', 'data-needs-pc': true, onClick: sendTelegram }, t('admin.screen.telegram')),
       thumbs: el('div', { class: 'screen-thumbs' }),
-      history: el('section', { class: 'card stack' }, el('h3', { class: 'screen-history-title' }, t('admin.screen.earlier')))
+      history: el('section', { class: 'card stack', hidden: true }, el('h3', { class: 'screen-history-title' }, t('admin.screen.earlier')))
     };
     view.frame.append(view.img, view.placeholder);
     view.history.append(view.thumbs);

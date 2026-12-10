@@ -130,7 +130,7 @@ export function mount(root) {
     const users = ['all', ...children.map(c => c.username)];
     const userRow = el('div', { class: 'act-row' }, users.map(u => {
       const btn = el('button', {
-        type: 'button', class: 'chip', 'data-needs-pc': true,
+        type: 'button', class: 'chip', title: u === 'all' ? null : u, 'data-needs-pc': true,
         onClick: () => { if (state.user !== u) change({ user: u }); }
       }, u === 'all' ? t('admin.act.all') : u);
       chipUsers.set(u, btn);
