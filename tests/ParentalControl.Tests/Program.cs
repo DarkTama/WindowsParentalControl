@@ -728,6 +728,18 @@ foreach (var (apiFile, route) in apiRefs)
     Debug.Assert(route.EndsWith('/') ? apiRoutes.Any(r => r.StartsWith(route)) : apiRoutes.Contains(route), $"{route} in {apiFile} has no route");
 Console.WriteLine("✅ Web API Routes Passed.");
 
+// Reusable web components: decline reasons match Telegram, and components stay independent of the admin app
+var declineJs = File.ReadAllText(Path.Combine(RepoRoot(), "src/ParentalControl.Service/wwwroot/js/components/decline-sheet.js"));
+var botSrc = File.ReadAllText(Path.Combine(RepoRoot(), "src/ParentalControl.Core/Services/TelegramBotService.cs"));
+foreach (var sentence in new[] { "Selesaikan tugas sekolah terlebih dahulu.", "Sudah waktunya tidur/istirahat.", "Waktunya makan bersama keluarga.", "Waktu bermain dibatasi karena melanggar aturan.", "Permintaan ditolak oleh orang tua." })
+    Debug.Assert(declineJs.Contains(sentence) && botSrc.Contains(sentence), $"Web and Telegram decline reason differ: {sentence}");
+foreach (var f in Directory.EnumerateFiles(Path.Combine(RepoRoot(), "src/ParentalControl.Service/wwwroot/js/components"), "*.js"))
+{
+    Debug.Assert(!File.ReadAllText(f).Contains("/assets/js/admin/"), $"Component depends on the admin app: {f}");
+    Debug.Assert(!File.ReadAllText(f).Contains("innerHTML"), $"Component uses innerHTML: {f}");
+}
+Console.WriteLine("✅ Reusable Web Components Passed.");
+
 // Cleanup test user
 UserRepository.DeleteBySid(testSid);
 ScheduleRepository.DeleteForUser(user.Id);

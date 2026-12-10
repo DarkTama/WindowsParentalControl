@@ -365,6 +365,7 @@
   "component.request.title": "Time request · {time}",
   "component.request.body": "{user} asks for +{minutes} minutes",
   "component.request.schedule_body": "{user} asks for {date}: {minutes} min, {start}–{end}",
+  "component.request.schedule_body_one": "{user} asks for {date}: {minutes} minute, {start}–{end}",
   "component.request.approve": "Approve",
   "component.request.give15": "Give 15",
   "component.request.decline": "Decline",
