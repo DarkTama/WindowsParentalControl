@@ -104,7 +104,7 @@ public static class ActivityTracker
                 durationSeconds = 20
             };
 
-            await _httpClient.PostAsJsonAsync("http://127.0.0.1:5050/api/agent/activity", payload);
+            await _httpClient.PostAsJsonAsync(ServiceUrl.Api("activity"), payload);
         }
         catch
         {

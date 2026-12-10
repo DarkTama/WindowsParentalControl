@@ -1,4 +1,6 @@
 using System.Security.Principal;
+using ParentalControl.Core;
+using ParentalControl.Shared;
 
 namespace ParentalControl.Agent;
 
@@ -23,7 +25,12 @@ internal static class Program
             ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown
         };
 
+        // Theme and strings first: the controller builds the widget and tray menu from them.
+        ThemeManager.Init(app);
+        L.Load(app, UiPreferences.Load().Language);
+
         using var controller = new AgentController(app);
         app.Run();
+        ThemeManager.Shutdown();
     }
 }
