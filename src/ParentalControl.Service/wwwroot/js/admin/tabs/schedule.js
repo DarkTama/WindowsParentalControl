@@ -63,7 +63,13 @@ export function mount(root) {
     if (mine === request) render();
   }
 
+  // Without a limit the server's values are only the editor's starting point, so they are not shown.
   function week() {
+    if (!data.hasLimit && !data.days.some(day => day.isCustom)) {
+      return el('section', { class: 'card stack' },
+        el('h3', { class: 'sched-heading' }, t('admin.home.no_limit')),
+        el('p', { class: 'hint' }, t('admin.sched.no_limit_hint')));
+    }
     const today = new Date().getDay();
     return el('section', { class: 'card sched-week' },
       el('h3', { class: 'sched-heading' }, t('admin.sched.week')),
@@ -74,7 +80,7 @@ export function mount(root) {
           el('span', { class: 'sched-week-day' },
             el('span', { class: 'sched-week-name' }, dayName(day.dayOfWeek)),
             tags.length ? el('span', { class: 'sched-week-tag' }, tags.join(' · ')) : null),
-          el('span', { class: 'sched-week-value' }, summary(day)));
+          el('span', { class: 'sched-week-value' }, data.hasLimit || day.isCustom ? summary(day) : t('admin.home.no_limit')));
       })));
   }
 

@@ -101,7 +101,6 @@ body[data-route="schedule-editor"] { --nav-height: 0px; }
 
 .banner { box-sizing: border-box; padding: 12px 14px; border: 1px solid transparent; border-radius: 12px; font-size: 14px; }
 .banner-warning { background-color: var(--warning-bg); color: var(--warning); }
-.banner-danger { background-color: var(--danger-bg); color: var(--danger); }
 .offline-banner { display: flex; flex-direction: column; gap: 2px; margin-bottom: 14px; }
 .offline-banner strong { color: inherit; }
 .offline-banner span { color: var(--fg); }

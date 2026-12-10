@@ -1245,7 +1245,7 @@ public sealed class WebServerHost : BackgroundService
                 return Results.NotFound(new { error = "User not found" });
             }
 
-            var baseLimit = LimitRepository.GetByUserId(userId);
+            var baseSchedule = BaseSchedule.From(LimitRepository.GetByUserId(userId));
             var customSchedules = ScheduleRepository.GetWeeklySchedule(userId);
 
             var dayNames = new (DayOfWeek Day, string Name)[]
@@ -1259,9 +1259,7 @@ public sealed class WebServerHost : BackgroundService
                 (DayOfWeek.Sunday, "Minggu")
             };
 
-            var baseMinutes = baseLimit?.DailyMinutes ?? 120;
-            var baseStart = baseLimit != null ? baseLimit.ScheduleStart.ToString("HH:mm") : "08:00";
-            var baseEnd = baseLimit != null ? baseLimit.ScheduleEnd.ToString("HH:mm") : "22:00";
+            var (hasLimit, baseMinutes, baseStart, baseEnd) = baseSchedule;
 
             var days = dayNames.Select(dn =>
             {
@@ -1292,6 +1290,7 @@ public sealed class WebServerHost : BackgroundService
             {
                 userId = user.Id,
                 username = user.Username,
+                hasLimit,
                 baseDailyMinutes = baseMinutes,
                 baseScheduleStart = baseStart,
                 baseScheduleEnd = baseEnd,

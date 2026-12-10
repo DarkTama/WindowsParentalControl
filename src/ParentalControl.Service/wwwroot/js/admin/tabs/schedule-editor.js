@@ -34,6 +34,7 @@ export function mount(root, params) {
   let username = params.user;
   let saved = null;
   let draft = null;
+  let unset = false; // no limit yet: saving the schedule is what sets one
   let loading = false;
   let dead = false;
   let sync = () => {};
@@ -83,6 +84,10 @@ export function mount(root, params) {
 
   function build(data) {
     saved = draft = model.fromResponse(data);
+    unset = !data.hasLimit;
+    const unsetNote = el('div', { class: 'banner banner-warning', hidden: !unset },
+      el('strong', {}, t('admin.home.no_limit')),
+      el('div', {}, t('admin.editor.no_limit_hint')));
     let open = null;
     let problem = null;
 
@@ -257,9 +262,10 @@ export function mount(root, params) {
 
     // ── Save bar ──
     const barText = el('span', { class: 'sched-savebar-text' });
+    const cancel = el('button', { type: 'button', class: 'btn btn-raised', onClick: () => change(saved) }, t('common.cancel'));
     const bar = el('div', { class: 'sched-savebar', hidden: true },
       barText,
-      el('button', { type: 'button', class: 'btn btn-raised', onClick: () => change(saved) }, t('common.cancel')),
+      cancel,
       el('button', { type: 'button', class: 'btn btn-primary', 'data-needs-pc': true, onClick: save }, t('common.save')));
 
     function save() {
@@ -281,6 +287,7 @@ export function mount(root, params) {
         run: async () => {
           await api('/api/admin/schedule', { body: model.toPayload(userId, sent) });
           saved = sent;
+          unset = false;
           sync();
         },
         failMessage: t('admin.fail.generic'),
@@ -321,26 +328,26 @@ export function mount(root, params) {
       }
 
       const changed = dirty();
-      bar.hidden = !changed;
+      const showBar = changed || unset;
+      unsetNote.hidden = !unset;
+      bar.hidden = !showBar;
+      cancel.hidden = !changed;
       const message = problem
         ? invalidMessage(problem.kind, problem.dayOfWeek === null ? t('admin.editor.standard_name') : dayName(problem.dayOfWeek))
-        : t('admin.editor.dirty');
+        : changed ? t('admin.editor.dirty') : t('admin.home.no_limit');
       barText.textContent = message;
       barText.classList.toggle('sched-error', !!problem);
       if (problem) barText.setAttribute('role', 'alert');
       else barText.removeAttribute('role');
 
       // The toast sits above --nav-height, so it clears the save bar.
-      if (changed) {
-        document.body.style.setProperty('--nav-height', `${bar.offsetHeight}px`);
-        window.addEventListener('beforeunload', beforeUnload);
-      } else {
-        document.body.style.removeProperty('--nav-height');
-        window.removeEventListener('beforeunload', beforeUnload);
-      }
+      if (showBar) document.body.style.setProperty('--nav-height', `${bar.offsetHeight}px`);
+      else document.body.style.removeProperty('--nav-height');
+      if (changed) window.addEventListener('beforeunload', beforeUnload);
+      else window.removeEventListener('beforeunload', beforeUnload);
     };
 
-    body.replaceChildren(standard, quickFill, week, exceptionSection);
+    body.replaceChildren(unsetNote, standard, quickFill, week, exceptionSection);
     root.append(bar);
     renderExceptions();
     sync();

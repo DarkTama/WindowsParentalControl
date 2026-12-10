@@ -395,6 +395,7 @@ var secEvents = EventRepository.GetEvents(userSid: testSid);
 Debug.Assert(secEvents.Any(e => e.EventType == EventType.SECURITY_ALERT), "SECURITY_ALERT event should be stored and retrievable");
 
 var testLogger = ParentalControl.Core.Logging.LoggingConfig.CreateLogger("Test");
+Debug.Assert(Directory.Exists(Path.Combine(tempDir, "logs")), "Logs follow PARENTAL_CONTROL_DATA_DIR");
 var botService = new TelegramBotService(testLogger);
 var resSignIn = botService.SendUserSignInNotificationAsync("testuser", "TEST-PC", DateTime.Now, 120, new TimeOnly(8, 0), new TimeOnly(20, 0)).GetAwaiter().GetResult();
 Debug.Assert(!resSignIn, "SendUserSignInNotificationAsync should return false gracefully when token is unconfigured");
@@ -740,9 +741,43 @@ foreach (var f in Directory.EnumerateFiles(Path.Combine(RepoRoot(), "src/Parenta
 }
 Console.WriteLine("✅ Reusable Web Components Passed.");
 
+// Schedule of a child without a limit: flagged, so the editor's starting values are not shown as a limit
+var freeChild = UserRepository.Upsert("S-1-5-21-999999999-999999999-999999999-9998", "NoLimitKid", true);
+var freeSchedule = BaseSchedule.From(LimitRepository.GetByUserId(freeChild.Id));
+Debug.Assert(freeSchedule == new BaseSchedule(false, 120, "08:00", "22:00"), $"No limit: {freeSchedule}");
+LimitRepository.Upsert(new LimitConfig { UserId = freeChild.Id, DailyMinutes = 90, ScheduleStart = new TimeOnly(15, 0), ScheduleEnd = new TimeOnly(20, 0) });
+var savedSchedule = BaseSchedule.From(LimitRepository.GetByUserId(freeChild.Id));
+Debug.Assert(savedSchedule == new BaseSchedule(true, 90, "15:00", "20:00"), $"Saving sets the limit: {savedSchedule}");
+Debug.Assert(hostSrc.Contains("hasLimit,"), "The schedule response carries hasLimit");
+LimitRepository.Delete(freeChild.Id);
+UserRepository.DeleteBySid(freeChild.Sid);
+Console.WriteLine("✅ Schedule Without A Limit Passed.");
+
+// Web admin guards: no old script, no HTML injection or browser dialogs, no loops or stray colours, no dead copy
+var webRoot = Path.Combine(RepoRoot(), "src/ParentalControl.Service/wwwroot");
+Debug.Assert(!File.Exists(Path.Combine(webRoot, "js/admin.js")), "Old admin.js must be gone");
+foreach (var dir in new[] { "js/admin", "js/components" })
+    foreach (var f in Directory.EnumerateFiles(Path.Combine(webRoot, dir), "*.js", SearchOption.AllDirectories))
+    {
+        var src = File.ReadAllText(f);
+        Debug.Assert(!src.Contains("innerHTML"), $"innerHTML in {f}");
+        Debug.Assert(!Regex.IsMatch(src, @"(?<![\w.])(window\.)?(alert|confirm|prompt)\("), $"Browser dialog in {f}");
+    }
+foreach (var f in Directory.EnumerateFiles(webRoot, "*.css", SearchOption.AllDirectories))
+{
+    var css = File.ReadAllText(f);
+    Debug.Assert(!css.Contains("infinite"), $"Looping animation in {f}");
+    if (!f.EndsWith("tokens.css")) Debug.Assert(!Regex.IsMatch(css, @"#[0-9a-fA-F]{3,8}\b(?![^{}]*\{)"), $"Hex colour in {f}");
+}
+var webSources = string.Join("\n", Directory.EnumerateFiles(webRoot, "*.*", SearchOption.AllDirectories).Where(p => p.EndsWith(".js") || p.EndsWith(".html")).Select(File.ReadAllText));
+var unused = idKeys.Keys.Where(k => (k.StartsWith("admin.") || k.StartsWith("component.")) && !webSources.Contains($"'{k}'") && !webSources.Contains($"\"{k}\"")).ToList();
+Debug.Assert(unused.Count == 0, "Unused i18n keys: " + string.Join(", ", unused));
+Console.WriteLine("✅ Web Admin Guards Passed.");
+
 // Cleanup test user
 UserRepository.DeleteBySid(testSid);
 ScheduleRepository.DeleteForUser(user.Id);
+    (testLogger as IDisposable)?.Dispose(); // releases the log file inside the temp folder
     Console.WriteLine("✅ Cleanup Completed.");
 
     Console.WriteLine("\n🎉 ALL ASSERTIONS PASSED SUCCESSFULLY!");
