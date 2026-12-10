@@ -14,6 +14,7 @@ public partial class MainViewModel : ObservableObject
 {
     private readonly Func<ServiceState> _probe;
     private readonly Func<IEnumerable<NetworkCandidate>> _network;
+    private readonly Func<IEnumerable<WindowsAccount>>? _accounts;
     private DispatcherTimer? _timer;
 
     [ObservableProperty]
@@ -31,8 +32,11 @@ public partial class MainViewModel : ObservableObject
 
     /// <param name="probe">Replaced by UiSmoke, so rendering never asks about the real service.</param>
     /// <param name="network">Replaced by UiSmoke with a fixed address.</param>
-    public MainViewModel(Func<ServiceState>? probe = null, Func<IEnumerable<NetworkCandidate>>? network = null)
+    /// <param name="accounts">Replaced by UiSmoke, so rendering never lists this PC's accounts.</param>
+    public MainViewModel(Func<ServiceState>? probe = null, Func<IEnumerable<NetworkCandidate>>? network = null,
+        Func<IEnumerable<WindowsAccount>>? accounts = null)
     {
+        _accounts = accounts;
         _probe = probe ?? ServiceMonitor.Check;
         _network = network ?? WebAddress.Detect;
         if (SetupState.NeedsWizard()) ShowWizard();
@@ -68,7 +72,8 @@ public partial class MainViewModel : ObservableObject
 
     public void ShowStatus() => Current = new StatusViewModel(ShowWizard, _network);
 
-    public void ShowWizard() => Current = new WizardViewModel(ShowStatus);
+    public void ShowWizard() =>
+        Current = new WizardViewModel(ShowStatus, _accounts, _network, error => LoadError = error);
 
     public void Start()
     {
@@ -84,5 +89,6 @@ public partial class MainViewModel : ObservableObject
         Service = _probe();
         VersionPort = L.T("admin.service.version_port", AppVersion.DisplayName, WebPort);
         (Current as StatusViewModel)?.Web.Refresh();
+        (Current as WizardViewModel)?.Web.Refresh();
     }
 }

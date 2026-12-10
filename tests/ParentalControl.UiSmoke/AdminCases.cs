@@ -5,6 +5,7 @@ using ParentalControl.Admin.ViewModels;
 using ParentalControl.Admin.Views;
 using ParentalControl.Core;
 using ParentalControl.Core.Data;
+using ParentalControl.Core.Setup;
 
 namespace ParentalControl.UiSmoke;
 
@@ -27,13 +28,35 @@ internal static class AdminCases
                 string.Format((string)Application.Current.FindResource("admin.children.load_failed"), "The RPC server is unavailable.");
             return window;
         });
-        yield return ("admin-wizard-shell", () =>
+        // The wizard in the shell, one case per step
+        yield return ("admin-wizard-children", () => Wizard(Family, language: ""));
+        yield return ("admin-wizard-children-none", () => Wizard([Parent]));
+        yield return ("admin-wizard-children-unpicked", () => Wizard(Family, restrict: false));
+        yield return ("admin-wizard-schedule-keep", () => Wizard(Family, step: 1));
+        yield return ("admin-wizard-schedule-error-long-name", () => Wizard(
+            [new("S-1-5-21-smoke-2", LongName, false), Parent], step: 1, restrict: false, setup: w =>
+            {
+                w.Accounts[0].IsChild = true;
+                w.StepIndex = 0;
+                w.NextCommand.Execute(null);
+                w.Child!.Start = "25:00";
+                w.NextCommand.Execute(null);
+            }));
+        yield return ("admin-wizard-schedule-preset", () => Wizard(Family, step: 1, setup: w =>
         {
-            var window = Shell(totp: false, ServiceState.Running);
-            var main = (MainViewModel)window.DataContext;
-            main.ShowWizard();
-            ((WizardViewModel)main.Current).StepIndex = 1;
-            return window;
+            w.Child!.Keep = false;
+            w.Child.IsWeekend = true;
+        }));
+        yield return ("admin-wizard-connect", () => Wizard(Family, step: 2));
+        yield return ("admin-wizard-connect-ready", () => Wizard(Family, step: 2, totp: true));
+        yield return ("admin-wizard-done", () => Wizard(Family, step: 3, totp: true));
+
+        // The connect step including what is below the fold, at the window's MinWidth
+        yield return ("admin-wizard-page-connect", () =>
+        {
+            var window = Wizard(Family, step: 2);
+            var model = ((MainViewModel)window.DataContext).Current;
+            return new WizardView { DataContext = model, Width = 544 };
         });
 
         // The whole status page, including what is below the fold
@@ -48,6 +71,30 @@ internal static class AdminCases
             status.Totp.ActivateCommand.Execute(null);
             return view;
         });
+    }
+
+    private const string LongName = "Muhammad_Alexander_Raka_Pratama_Wijayaku"; // 40 characters
+    private static readonly WindowsAccount Parent = new("S-1-5-21-smoke-admin", "Ayah", true);
+    private static readonly WindowsAccount[] Family =
+        [new("S-1-5-21-smoke-1", "Raka", false), new("S-1-5-21-smoke-3", "Sinta", false), Parent];
+
+    private static MainWindow Wizard(WindowsAccount[] accounts, int step = 0, bool totp = false, bool restrict = true,
+        string language = "id", Action<WizardViewModel>? setup = null)
+    {
+        DatabaseManager.Initialize();
+        foreach (var user in UserRepository.GetAll()) UserRepository.DeleteBySid(user.Sid);
+        SettingsRepository.Set(SettingsRepository.KeyLanguagePreset, language);
+        SettingsRepository.Set(SettingsRepository.KeyTotpSecret, FakeSecret);
+        SettingsRepository.Set(SettingsRepository.KeyTotpEnabled, totp ? "true" : "false");
+        if (restrict && accounts[0] is { IsAdmin: false } first)
+            ChildSetup.Add(UserRepository.Upsert(first.Sid, first.Username, false).Id, null);
+
+        var main = new MainViewModel(() => ServiceState.Running, Lan, () => accounts);
+        main.ShowWizard();
+        var wizard = (WizardViewModel)main.Current;
+        wizard.StepIndex = step;
+        setup?.Invoke(wizard);
+        return new MainWindow { DataContext = main };
     }
 
     private static void Seed(bool totp)
