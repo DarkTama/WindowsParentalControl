@@ -61,3 +61,12 @@
 .act-app-fill {
   display: block; height: 100%; min-width: 0; border-radius: 4px; background-color: var(--info);
 }
+
+/* All events of the day: time column, label, then the stored detail text. */
+.act-events { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.act-event { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
+.act-event-time { flex-shrink: 0; width: 44px; color: var(--fg-muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.act-event-main { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+.act-event-text { color: var(--fg); font-size: 14px; overflow-wrap: anywhere; }
+.act-event-detail { color: var(--fg-muted); font-size: 12px; overflow-wrap: anywhere; }
+.act-events-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; }

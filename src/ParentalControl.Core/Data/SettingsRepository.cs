@@ -96,44 +96,45 @@ public static class SettingsRepository
         return dict;
     }
 
+    /// <summary>The built-in child messages of one language, keyed by the KeyMsg* constants.</summary>
+    public static IReadOnlyDictionary<string, string> DefaultMessages(string lang) =>
+        string.Equals(lang, "en", StringComparison.OrdinalIgnoreCase)
+            ? new Dictionary<string, string>
+            {
+                [KeyMsgLimitWarn] = "You have {minutes} minutes of daily screen time remaining. Please save your work.",
+                [KeyMsgCurfewWarn] = "Allowed usage time ends at {curfew_end} ({minutes} minutes remaining). Please save your work.",
+                [KeyMsgLimitReached] = "Your daily screen time limit has been reached. Your session will close now.",
+                [KeyMsgCurfewReached] = "Allowed usage time has ended (curfew). Your session will close now.",
+                [KeyMsgLoginDeniedLimit] = "Sign-in denied: Daily screen time limit has already been reached.",
+                [KeyMsgLoginDeniedCurfew] = "Sign-in denied: Outside allowed schedule hours.",
+                [KeyMsgRemoteLock] = "Time for a break. Computer will be locked by administrator shortly.",
+                [KeyMsgBonusGranted] = "Administrator has granted you +{minutes} minutes of screen time!"
+            }
+            : new Dictionary<string, string>
+            {
+                [KeyMsgLimitWarn] = "Sisa waktu layar harian Anda tinggal {minutes} menit lagi. Harap simpan semua pekerjaan Anda.",
+                [KeyMsgCurfewWarn] = "Waktu penggunaan yang diizinkan akan berakhir pada pukul {curfew_end} ({minutes} menit lagi). Harap simpan pekerjaan Anda.",
+                [KeyMsgLimitReached] = "Batas waktu layar harian Anda telah habis. Sesi Anda akan ditutup sekarang.",
+                [KeyMsgCurfewReached] = "Waktu penggunaan yang diizinkan telah berakhir (jam malam). Sesi Anda akan ditutup sekarang.",
+                [KeyMsgLoginDeniedLimit] = "Login ditolak: Batas waktu layar harian telah tercapai.",
+                [KeyMsgLoginDeniedCurfew] = "Login ditolak: Di luar jadwal jam yang diizinkan.",
+                [KeyMsgRemoteLock] = "Waktunya istirahat. Komputer akan segera dikunci oleh administrator.",
+                [KeyMsgBonusGranted] = "Administrator telah menambahkan +{minutes} menit waktu layar untuk Anda!"
+            };
+
     public static void ApplyLanguagePreset(string lang)
     {
-        var isEnglish = lang.Equals("en", StringComparison.OrdinalIgnoreCase);
-        Set(KeyLanguagePreset, isEnglish ? "en" : "id");
-
-        if (isEnglish)
-        {
-            Set(KeyMsgLimitWarn, "You have {minutes} minutes of daily screen time remaining. Please save your work.");
-            Set(KeyMsgCurfewWarn, "Allowed usage time ends at {curfew_end} ({minutes} minutes remaining). Please save your work.");
-            Set(KeyMsgLimitReached, "Your daily screen time limit has been reached. Your session will close now.");
-            Set(KeyMsgCurfewReached, "Allowed usage time has ended (curfew). Your session will close now.");
-            Set(KeyMsgLoginDeniedLimit, "Sign-in denied: Daily screen time limit has already been reached.");
-            Set(KeyMsgLoginDeniedCurfew, "Sign-in denied: Outside allowed schedule hours.");
-            Set(KeyMsgRemoteLock, "Time for a break. Computer will be locked by administrator shortly.");
-            Set(KeyMsgBonusGranted, "Administrator has granted you +{minutes} minutes of screen time!");
-        }
-        else
-        {
-            Set(KeyMsgLimitWarn, "Sisa waktu layar harian Anda tinggal {minutes} menit lagi. Harap simpan semua pekerjaan Anda.");
-            Set(KeyMsgCurfewWarn, "Waktu penggunaan yang diizinkan akan berakhir pada pukul {curfew_end} ({minutes} menit lagi). Harap simpan pekerjaan Anda.");
-            Set(KeyMsgLimitReached, "Batas waktu layar harian Anda telah habis. Sesi Anda akan ditutup sekarang.");
-            Set(KeyMsgCurfewReached, "Waktu penggunaan yang diizinkan telah berakhir (jam malam). Sesi Anda akan ditutup sekarang.");
-            Set(KeyMsgLoginDeniedLimit, "Login ditolak: Batas waktu layar harian telah tercapai.");
-            Set(KeyMsgLoginDeniedCurfew, "Login ditolak: Di luar jadwal jam yang diizinkan.");
-            Set(KeyMsgRemoteLock, "Waktunya istirahat. Komputer akan segera dikunci oleh administrator.");
-            Set(KeyMsgBonusGranted, "Administrator telah menambahkan +{minutes} menit waktu layar untuk Anda!");
-        }
+        var preset = lang.Equals("en", StringComparison.OrdinalIgnoreCase) ? "en" : "id";
+        Set(KeyLanguagePreset, preset);
+        foreach (var (key, text) in DefaultMessages(preset)) Set(key, text);
     }
 
     public static string GetMessage(string key, Dictionary<string, string>? placeholders = null)
     {
         var msg = Get(key);
+        // A blank message falls back to its own default; nothing is written, so the other seven stay.
         if (string.IsNullOrWhiteSpace(msg))
-        {
-            var currentPreset = Get(KeyLanguagePreset, "id");
-            ApplyLanguagePreset(currentPreset);
-            msg = Get(key);
-        }
+            msg = DefaultMessages(Get(KeyLanguagePreset, "id")).GetValueOrDefault(key, "");
 
         if (placeholders != null && !string.IsNullOrWhiteSpace(msg))
         {

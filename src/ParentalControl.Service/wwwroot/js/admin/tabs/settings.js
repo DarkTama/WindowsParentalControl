@@ -11,6 +11,7 @@ import { api } from '/assets/js/admin/api.js';
 import { store } from '/assets/js/admin/store.js';
 import { runAction, isBusy, toast, confirmSheet, changeLanguage, skeleton } from '/assets/js/admin/ui.js';
 import { getTheme, setTheme } from '/assets/js/theme.js';
+import { messagesSection } from '/assets/js/admin/tabs/settings-messages.js';
 
 const LANG_OPTIONS = [
   { value: 'id', key: 'common.lang.id' },
@@ -125,11 +126,15 @@ function serverSection() {
       doneMessage: ok => (ok ? t('admin.set.saved') : null),
       run: async () => {
         if (!await save({ languagePreset: lang })) return false;
-        store.settings = { ...store.settings, languagePreset: lang };
+        // The old language's texts are dropped, so they cannot be edited or saved back.
+        store.settings = { ...store.settings, languagePreset: lang, messages: undefined, messageDefaults: undefined };
+        await store.loadSettings();
         return true;
       }
     });
   }
+
+  const messages = messagesSection();
 
   // ─ Telegram notifications: each switch posts only its own field and follows the store once settled.
   const toggleRows = TOGGLES.map(item => {
@@ -291,6 +296,7 @@ function serverSection() {
       el('h3', { class: 'section-title', id: 'set-child-title' }, t('admin.set.child_language')),
       el('p', { class: 'hint' }, t('admin.set.child_language_hint')),
       childLanguage.group),
+    messages.root,
     el('section', { class: 'card stack', 'aria-labelledby': 'set-notify-title' },
       el('h3', { class: 'section-title', id: 'set-notify-title' }, t('admin.set.notifications')),
       telegramWarning,
@@ -324,6 +330,7 @@ function serverSection() {
       if (!isBusy(`set:${item.field}`)) sw.setAttribute('aria-checked', String(Boolean(s[item.field])));
     }
     if (!isBusy(BUSY_LANG)) childLanguage.set(s.languagePreset);
+    messages.sync();
   }
 
   return { root, sync, limitsDirty };

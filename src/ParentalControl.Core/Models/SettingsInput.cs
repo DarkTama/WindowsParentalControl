@@ -29,6 +29,21 @@ public static class SettingsInput
 
     public static bool IsValidLanguagePreset(string? value) => value is "id" or "en";
 
+    public const int MaxMessageLength = 500;
+
+    /// <summary>The child messages: API name to settings key, in the order the editor lists them.</summary>
+    public static IReadOnlyDictionary<string, string> MessageNames { get; } = new Dictionary<string, string>
+    {
+        ["limitWarn"] = SettingsRepository.KeyMsgLimitWarn,
+        ["curfewWarn"] = SettingsRepository.KeyMsgCurfewWarn,
+        ["limitReached"] = SettingsRepository.KeyMsgLimitReached,
+        ["curfewReached"] = SettingsRepository.KeyMsgCurfewReached,
+        ["loginDeniedLimit"] = SettingsRepository.KeyMsgLoginDeniedLimit,
+        ["loginDeniedCurfew"] = SettingsRepository.KeyMsgLoginDeniedCurfew,
+        ["remoteLock"] = SettingsRepository.KeyMsgRemoteLock,
+        ["bonusGranted"] = SettingsRepository.KeyMsgBonusGranted
+    };
+
     /// <summary>
     /// Saves the settings present in <paramref name="root"/>; each one is optional. Every supplied value is
     /// checked before any is written, so a rejected payload changes nothing.
@@ -101,11 +116,34 @@ public static class SettingsInput
             }
         }
 
+        var messageWrites = new List<(string Key, string Value)>();
+        if (root.TryGetProperty("messages", out var messages))
+        {
+            if (messages.ValueKind != JsonValueKind.Object)
+            {
+                error = "messages must be an object.";
+                return false;
+            }
+            foreach (var message in messages.EnumerateObject())
+            {
+                var text = message.Value.ValueKind == JsonValueKind.String ? message.Value.GetString()!.Trim() : null;
+                if (!MessageNames.TryGetValue(message.Name, out var key) || text == null || text.Length > MaxMessageLength)
+                {
+                    error = $"Each message must be a known name with text of at most {MaxMessageLength} characters.";
+                    return false;
+                }
+                messageWrites.Add((key, text));
+            }
+        }
+
         foreach (var (key, value) in writes) SettingsRepository.Set(key, value);
 
         // Applying a preset rewrites the child message templates, so only do it when the language really changes.
         if (language != null && language != SettingsRepository.Get(SettingsRepository.KeyLanguagePreset, "id"))
             SettingsRepository.ApplyLanguagePreset(language);
+
+        // After the preset, so a message sent together with a language change is kept.
+        foreach (var (key, value) in messageWrites) SettingsRepository.Set(key, value);
 
         return true;
     }

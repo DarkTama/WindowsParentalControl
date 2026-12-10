@@ -20,3 +20,15 @@
 .release-line { margin: 0; }
 
 .settings-signout { align-self: stretch; }
+
+/* Child messages. The rows sit on the card surface, so muted text is safe here. */
+.msg-list { margin: 0; padding: 0; list-style: none; }
+.msg-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.msg-row:last-child { padding-bottom: 0; }
+.msg-row .btn { flex-shrink: 0; }
+.msg-main { flex: 1; min-width: 0; }
+.msg-name { margin: 0; color: var(--fg-strong); font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.msg-text {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
+  margin: 2px 0 0; color: var(--fg-muted); font-size: 13px; line-height: 1.4; overflow-wrap: anywhere;
+}
