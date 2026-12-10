@@ -12,7 +12,7 @@ public static class RequestDecision
 {
     private const int MaxReasonLength = 200;
 
-    public static RequestDecisionResult Apply(int requestId, bool approve, int minutes, string? reason, DateTime now)
+    public static RequestDecisionResult Apply(int requestId, bool approve, int minutes, string? reason, DateTime now, bool permanentSchedule = false)
     {
         var req = GraceRequestRepository.GetById(requestId);
         if (req == null) return new(RequestOutcome.NotFound, null);
@@ -30,9 +30,22 @@ public static class RequestDecision
         req = GraceRequestRepository.GetById(requestId)!;
         if (!approve) return new(RequestOutcome.Declined, req);
 
+        if (isSchedule && permanentSchedule)
+        {
+            ScheduleRepository.SaveDaySchedule(new DaySchedule
+            {
+                UserId = req.UserId,
+                DayOfWeek = (req.TargetDate ?? req.Date).DayOfWeek,
+                DailyMinutes = req.RequestedMinutes > 0 ? req.RequestedMinutes : 120,
+                ScheduleStart = req.RequestedStart ?? new TimeOnly(8, 0),
+                ScheduleEnd = req.RequestedEnd ?? new TimeOnly(21, 0)
+            });
+            return new(RequestOutcome.ScheduleApproved, req);
+        }
+
         if (isSchedule)
         {
-            // Same defaults as the one-day approval in TelegramBotService.
+            // Same defaults as the approval messages in TelegramBotService.
             ScheduleExceptionRepository.Upsert(new ScheduleException
             {
                 UserId = req.UserId,

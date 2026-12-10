@@ -672,6 +672,23 @@ Debug.Assert(decExc.DailyMinutes == 180 && decExc.ScheduleEnd == new TimeOnly(20
 Debug.Assert((UsageRepository.GetUsage(user.Id, today)?.BonusMinutes ?? 0) == bonusPreSched, "No time added today");
 ScheduleExceptionRepository.DeleteForUserAndDate(user.Id, decDate);
 Debug.Assert(RequestDecision.Apply(999999, true, 15, null, decNow).Outcome == RequestOutcome.NotFound, "Unknown id");
+// Telegram goes through the same guard: a late reply must not flip a decided request
+var decWeb = GraceRequestRepository.Create(user.Id, today, 30, "web first");
+RequestDecision.Apply(decWeb.Id, true, 15, null, decNow);
+var decLate = RequestDecision.Apply(decWeb.Id, false, 0, "typed late in Telegram", decNow);
+Debug.Assert(decLate.Outcome == RequestOutcome.AlreadyResolved && decLate.Request!.Status == "APPROVED" && decLate.Request.DeclineReason == null, "Late custom decline changes nothing");
+Debug.Assert(TelegramBotService.BuildAlreadyDecidedText(7, "APPROVED", "en") == "Request #7 was already approved.", "Already approved (en)");
+Debug.Assert(TelegramBotService.BuildAlreadyDecidedText(7, "DECLINED", "id") == "Permintaan #7 sudah ditolak sebelumnya.", "Already declined (id)");
+var decPermDate = today.AddDays(4);
+var decPermBefore = ScheduleRepository.GetWeeklySchedule(user.Id).FirstOrDefault(d => d.DayOfWeek == decPermDate.DayOfWeek);
+var decPermNo = GraceRequestRepository.CreateScheduleChange(user.Id, today, decPermDate, 77, new TimeOnly(9, 0), new TimeOnly(20, 0), "perm");
+RequestDecision.Apply(decPermNo.Id, false, 0, null, decNow);
+Debug.Assert(RequestDecision.Apply(decPermNo.Id, true, 0, null, decNow, permanentSchedule: true).Outcome == RequestOutcome.AlreadyResolved, "Late permanent approve refused");
+Debug.Assert(ScheduleRepository.GetWeeklySchedule(user.Id).FirstOrDefault(d => d.DayOfWeek == decPermDate.DayOfWeek)?.DailyMinutes == decPermBefore?.DailyMinutes, "Weekly schedule untouched");
+var decPerm = GraceRequestRepository.CreateScheduleChange(user.Id, today, decPermDate, 77, new TimeOnly(9, 0), new TimeOnly(20, 0), "perm");
+Debug.Assert(RequestDecision.Apply(decPerm.Id, true, 0, null, decNow, permanentSchedule: true).Outcome == RequestOutcome.ScheduleApproved, "Permanent approve");
+Debug.Assert(ScheduleRepository.GetWeeklySchedule(user.Id).First(d => d.DayOfWeek == decPermDate.DayOfWeek).DailyMinutes == 77, "Becomes the weekly schedule");
+Debug.Assert(ScheduleExceptionRepository.GetForDate(user.Id, decPermDate) == null, "No one-day exception for permanent");
 Console.WriteLine("✅ Request Decision Passed.");
 
 // Dashboard read model

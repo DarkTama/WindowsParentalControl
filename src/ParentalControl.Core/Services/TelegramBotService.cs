@@ -344,19 +344,19 @@ public sealed class TelegramBotService
 
         if (req.Status != "PENDING")
         {
-            await AnswerCallbackQueryAsync(botToken, callbackId, $"Already resolved as {req.Status}.");
+            await AnswerCallbackQueryAsync(botToken, callbackId, AlreadyDecidedText(requestId, req.Status));
             return;
         }
 
         if (action == "approve")
         {
-            GraceRequestRepository.Resolve(requestId, "APPROVED");
-            // Only a grant for today can move today's window; a future-dated one just adds minutes.
-            var until = "";
-            if (req.Date == DateOnly.FromDateTime(DateTime.Now))
-                until = BonusGrant.Grant(req.UserId, bonusMins, DateTime.Now).UntilText;
-            else
-                UsageRepository.AddBonusMinutes(req.UserId, req.Date, bonusMins);
+            var decision = RequestDecision.Apply(requestId, true, bonusMins, null, DateTime.Now);
+            if (decision.Outcome != RequestOutcome.Approved)
+            {
+                await AnswerCallbackQueryAsync(botToken, callbackId, RefusalText(requestId, decision));
+                return;
+            }
+            var until = decision.UntilText;
 
             var user = UserRepository.GetAll().FirstOrDefault(u => u.Id == req.UserId);
             if (user != null)
@@ -384,17 +384,12 @@ public sealed class TelegramBotService
             var end = req.RequestedEnd ?? new TimeOnly(21, 0);
             var mins = req.RequestedMinutes > 0 ? req.RequestedMinutes : 120;
 
-            ScheduleExceptionRepository.Upsert(new ScheduleException
+            var decision = RequestDecision.Apply(requestId, true, 0, null, DateTime.Now);
+            if (decision.Outcome != RequestOutcome.ScheduleApproved)
             {
-                UserId = req.UserId,
-                ExceptionDate = targetDate,
-                DailyMinutes = mins,
-                ScheduleStart = start,
-                ScheduleEnd = end,
-                CreatedAt = DateTime.Now
-            });
-
-            GraceRequestRepository.Resolve(requestId, "APPROVED");
+                await AnswerCallbackQueryAsync(botToken, callbackId, RefusalText(requestId, decision));
+                return;
+            }
 
             var user = UserRepository.GetAll().FirstOrDefault(u => u.Id == req.UserId);
             if (user != null)
@@ -422,15 +417,12 @@ public sealed class TelegramBotService
             var end = req.RequestedEnd ?? new TimeOnly(21, 0);
             var mins = req.RequestedMinutes > 0 ? req.RequestedMinutes : 120;
 
-            ScheduleRepository.SaveDaySchedule(new DaySchedule
+            var decision = RequestDecision.Apply(requestId, true, 0, null, DateTime.Now, permanentSchedule: true);
+            if (decision.Outcome != RequestOutcome.ScheduleApproved)
             {
-                UserId = req.UserId,
-                DayOfWeek = targetDayOfWeek,
-                DailyMinutes = mins,
-                ScheduleStart = start,
-                ScheduleEnd = end
-            });
-            GraceRequestRepository.Resolve(requestId, "APPROVED");
+                await AnswerCallbackQueryAsync(botToken, callbackId, RefusalText(requestId, decision));
+                return;
+            }
 
             var user = UserRepository.GetAll().FirstOrDefault(u => u.Id == req.UserId);
             if (user != null)
@@ -480,7 +472,12 @@ public sealed class TelegramBotService
                 _ => "Permintaan ditolak oleh orang tua."
             };
 
-            GraceRequestRepository.Resolve(requestId, "DECLINED", declineReason);
+            var decision = RequestDecision.Apply(requestId, false, 0, declineReason, DateTime.Now);
+            if (decision.Outcome != RequestOutcome.Declined)
+            {
+                await AnswerCallbackQueryAsync(botToken, callbackId, RefusalText(requestId, decision));
+                return;
+            }
             var user = UserRepository.GetAll().FirstOrDefault(u => u.Id == req.UserId);
             if (user != null)
             {
@@ -508,7 +505,12 @@ public sealed class TelegramBotService
         }
         else if (action == "decline")
         {
-            GraceRequestRepository.Resolve(requestId, "DECLINED");
+            var decision = RequestDecision.Apply(requestId, false, 0, null, DateTime.Now);
+            if (decision.Outcome != RequestOutcome.Declined)
+            {
+                await AnswerCallbackQueryAsync(botToken, callbackId, RefusalText(requestId, decision));
+                return;
+            }
             var user = UserRepository.GetAll().FirstOrDefault(u => u.Id == req.UserId);
             if (user != null)
             {
@@ -580,24 +582,26 @@ public sealed class TelegramBotService
             if (DateTime.UtcNow < pending.ExpiresAt)
             {
                 _pendingCustomDeclines.TryRemove(configuredChatId, out _);
-                var customReason = text.Trim();
-                GraceRequestRepository.Resolve(pending.RequestId, "DECLINED", customReason);
-
-                var customReq = GraceRequestRepository.GetById(pending.RequestId);
-                if (customReq != null)
+                var decision = RequestDecision.Apply(pending.RequestId, false, 0, text, DateTime.Now);
+                if (decision.Outcome != RequestOutcome.Declined)
                 {
-                    var user = UserRepository.GetAll().FirstOrDefault(u => u.Id == customReq.UserId);
-                    if (user != null)
+                    await SendTextMessageAsync(chatId, RefusalText(pending.RequestId, decision));
+                    return;
+                }
+
+                var customReq = decision.Request!;
+                var customReason = customReq.DeclineReason!;
+                var user = UserRepository.GetAll().FirstOrDefault(u => u.Id == customReq.UserId);
+                if (user != null)
+                {
+                    EventRepository.LogEvent(user.Sid, EventType.LOGIN_DENIED, $"Grace declined with custom reason: {customReason} (Request #{pending.RequestId})");
+                    var activeSessions = SessionManager.GetActiveSessions();
+                    var userSession = activeSessions.FirstOrDefault(s => s.Sid == user.Sid);
+                    if (userSession.Sid != null)
                     {
-                        EventRepository.LogEvent(user.Sid, EventType.LOGIN_DENIED, $"Grace declined with custom reason: {customReason} (Request #{pending.RequestId})");
-                        var activeSessions = SessionManager.GetActiveSessions();
-                        var userSession = activeSessions.FirstOrDefault(s => s.Sid == user.Sid);
-                        if (userSession.Sid != null)
-                        {
-                            NotificationManager.SendMessage(userSession.SessionId, "Parental Control — Permintaan Ditolak",
-                                $"Permintaan Anda ditolak: \"{customReason}\"",
-                                isWarning: true, timeoutSeconds: 15);
-                        }
+                        NotificationManager.SendMessage(userSession.SessionId, "Parental Control — Permintaan Ditolak",
+                            $"Permintaan Anda ditolak: \"{customReason}\"",
+                            isWarning: true, timeoutSeconds: 15);
                     }
                 }
 
@@ -852,6 +856,25 @@ public sealed class TelegramBotService
         }
         return false;
     }
+
+    /// <summary>Plain text (no Markdown): used both as a callback toast and as a chat message.</summary>
+    public static string BuildAlreadyDecidedText(int requestId, string status, string lang)
+    {
+        var approved = string.Equals(status, "APPROVED", StringComparison.OrdinalIgnoreCase);
+        return lang == "en"
+            ? $"Request #{requestId} was already {(approved ? "approved" : "declined")}."
+            : $"Permintaan #{requestId} sudah {(approved ? "disetujui" : "ditolak")} sebelumnya.";
+    }
+
+    private static string AlreadyDecidedText(int requestId, string status) =>
+        BuildAlreadyDecidedText(requestId, status, SettingsRepository.Get(SettingsRepository.KeyLanguagePreset, "id"));
+
+    private static string RefusalText(int requestId, RequestDecisionResult decision) => decision.Outcome switch
+    {
+        RequestOutcome.AlreadyResolved => AlreadyDecidedText(requestId, decision.Request!.Status),
+        RequestOutcome.NotFound => "Request not found.",
+        _ => "Invalid payload."
+    };
 
     public static string FormatTimeWithDelay(DateTime eventTime, string lang)
     {
