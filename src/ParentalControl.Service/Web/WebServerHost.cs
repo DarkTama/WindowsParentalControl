@@ -35,9 +35,13 @@ public sealed class WebServerHost : BackgroundService
     {
         var builder = WebApplication.CreateBuilder();
 
+        var port = int.TryParse(Environment.GetEnvironmentVariable("PARENTAL_CONTROL_WEB_PORT"), out var envPort) && envPort is >= 1 and <= 65535
+            ? envPort
+            : 5050;
+
         builder.WebHost.ConfigureKestrel(options =>
         {
-            options.ListenAnyIP(5050);
+            options.ListenAnyIP(port);
         });
 
         builder.Services.AddRouting();
@@ -1443,7 +1447,7 @@ public sealed class WebServerHost : BackgroundService
             }
         });
 
-        _logger.Information("Starting embedded WebServer on http://0.0.0.0:5050");
+        _logger.Information("Starting embedded WebServer on http://0.0.0.0:{Port}", port);
         await app.RunAsync(stoppingToken);
     }
 
