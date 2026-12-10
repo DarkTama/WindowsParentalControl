@@ -4,6 +4,7 @@
 //   message: required, trimmed; Send stays disabled while blank.
 //   urgency: 'NORMAL' | 'URGENT'. targetDisplay: -1 automatic, 0 monitor 1, 1 monitor 2.
 //   customOptions: answer chips with "|" removed and blanks ignored, joined with "|"; null when none.
+//   A non-empty answer typed in the new-answer field but not yet added counts as one more chip.
 //   The sheet closes first, then onSubmit runs once. Send carries data-needs-pc.
 // Depends on dom, icon, sheet and i18n only.
 import { el, icon } from '/assets/js/components/dom.js';
@@ -70,12 +71,14 @@ export function openMessageSheet({ username, onSubmit }) {
     const message = textarea.value.trim();
     if (!message || submitted) return;
     submitted = true;
+    const pending = addInput.value.replace(/\|/g, '').trim();
+    const answers = pending ? [...options, pending] : options;
     sheet.close();
     onSubmit({
       message,
       urgency: urgent ? 'URGENT' : 'NORMAL',
       targetDisplay: parseInt(monitor.value, 10),
-      customOptions: options.length ? options.join('|') : null
+      customOptions: answers.length ? answers.join('|') : null
     });
   }
 

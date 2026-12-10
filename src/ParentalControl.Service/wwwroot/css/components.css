@@ -148,5 +148,9 @@ dialog.sheet.is-closing::backdrop { animation: sheet-fade-out 180ms var(--ease-o
 .request-card-title { margin: 0; color: var(--fg-muted); font-size: 13px; font-weight: 600; }
 .request-card-body { margin: 0; color: var(--fg-strong); font-size: 16px; overflow-wrap: anywhere; }
 .request-card-reason { margin: 0; color: var(--fg-muted); font-size: 14px; overflow-wrap: anywhere; }
+.request-card-reason.is-clamped {
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+.request-card-toggle { align-self: flex-start; }
 .request-card-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .request-card-actions > .btn { flex: 1 1 auto; }

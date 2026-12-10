@@ -78,7 +78,8 @@ function groupApps(apps, showUser) {
 
 function appsCard(apps, showUser) {
   const rows = groupApps(apps, showUser);
-  const max = Math.max(1, rows[0]?.minutes ?? 0);
+  // The bars share one scale: the largest row, which can be the "Lainnya" group.
+  const max = Math.max(1, ...rows.map(r => r.minutes));
   return el('section', { class: 'card' },
     el('h3', { class: 'act-card-title' }, t('admin.act.top_apps')),
     el('ol', { class: 'act-apps' }, rows.map(r => {

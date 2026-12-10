@@ -7,7 +7,8 @@ import { store } from '/assets/js/admin/store.js';
 import { api } from '/assets/js/admin/api.js';
 import { runAction, confirmSheet, applyOnline, skeleton } from '/assets/js/admin/ui.js';
 import * as model from '/assets/js/admin/schedule-model.js';
-import { dayName, summary, dateLabel, exceptionItem, loadSchedule, loadError, intent } from '/assets/js/admin/tabs/schedule.js';
+import { dayName, summary, exceptionItem, loadSchedule, loadError, intent } from '/assets/js/admin/tabs/schedule.js';
+import { dateLabel } from '/assets/js/components/date-label.js';
 
 const toMinutes = input => input.value.trim() === '' ? NaN : Number(input.value);
 

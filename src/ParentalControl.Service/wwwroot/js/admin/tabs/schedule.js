@@ -1,7 +1,8 @@
 // Jadwal tab (#/jadwal): child pills, the week and upcoming exceptions, read only.
 // The bits shared with the editor page are exported from here.
-import { t, getLang } from '/assets/js/i18n.js';
+import { t } from '/assets/js/i18n.js';
 import { el } from '/assets/js/components/dom.js';
+import { dateLabel } from '/assets/js/components/date-label.js';
 import { store } from '/assets/js/admin/store.js';
 import { api } from '/assets/js/admin/api.js';
 import { applyOnline, skeleton, noChildren } from '/assets/js/admin/ui.js';
@@ -12,13 +13,6 @@ export const dayName = dayOfWeek => t(DAY_KEYS[dayOfWeek]);
 
 export const summary = ({ dailyMinutes, scheduleStart, scheduleEnd }) =>
   t('admin.sched.summary', { m: dailyMinutes, start: scheduleStart, end: scheduleEnd });
-
-// "2026-12-12" -> "Sat, Dec 12", read as a local date.
-export function dateLabel(iso) {
-  const [y, m, d] = iso.split('-').map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString(getLang() === 'en' ? 'en-US' : 'id-ID',
-    { weekday: 'short', day: 'numeric', month: 'short' });
-}
 
 export function exceptionItem(exception, action) {
   return el('li', { class: 'sched-exception' },

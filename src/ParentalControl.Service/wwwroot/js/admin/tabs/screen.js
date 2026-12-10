@@ -58,6 +58,7 @@ export function mount(root, params) {
   let seenLatestId = null;
   let thumbsKey = '';
   let loadSeq = 0;
+  let loadFailed = false; // The last load failed: say so, not "no captures yet".
 
   let watching = false;
   let watchUser = '';
@@ -112,6 +113,9 @@ export function mount(root, params) {
       placeholder: el('span', { class: 'screen-empty muted' }, icon('screen', 32), t('admin.screen.none')),
       frame: el('button', { type: 'button', class: 'screen-frame', 'aria-label': t('admin.capture.alt'), disabled: true, onClick: openLightbox }),
       caption: el('p', { class: 'hint screen-caption' }),
+      loadError: el('div', { class: 'card stack', role: 'alert', hidden: true },
+        el('p', { class: 'hint' }, t('admin.screen.load_failed')),
+        el('button', { type: 'button', class: 'btn btn-small', 'data-needs-pc': true, onClick: () => loadCaptures() }, t('common.retry'))),
       capture: el('button', { type: 'button', class: 'btn btn-primary', 'data-needs-pc': true, onClick: captureNow }, t('admin.screen.capture')),
       watch: el('button', { type: 'button', class: 'btn', 'data-needs-pc': true, 'aria-pressed': 'false', onClick: toggleWatch }, t('admin.screen.watch')),
       telegram: el('button', { type: 'button', class: 'btn btn-block', 'data-needs-pc': true, onClick: sendTelegram }, t('admin.screen.telegram')),
@@ -127,6 +131,7 @@ export function mount(root, params) {
         view.status,
         view.offline,
         el('figure', { class: 'screen-viewer' }, view.frame, view.caption),
+        view.loadError,
         el('div', { class: 'screen-actions' }, view.capture, view.watch),
         view.telegram,
         view.history),
@@ -157,7 +162,8 @@ export function mount(root, params) {
       else view.img.removeAttribute('src');
     }
     view.img.hidden = !cur;
-    view.placeholder.hidden = Boolean(cur);
+    view.placeholder.hidden = Boolean(cur) || loadFailed;
+    view.loadError.hidden = !loadFailed;
     view.frame.disabled = !cur;
     if (!cur) setText(view.caption, '');
     else if (pinnedId === null) setText(view.caption, t('admin.screen.latest', { time: timeOf(cur) }));
@@ -203,9 +209,14 @@ export function mount(root, params) {
       fresh = { latest: latestAnswer?.capture ?? null, recent: recentAnswer?.captures ?? [] };
     } catch (e) {
       console.error('Loading captures failed:', e);
+      if (alive && seq === loadSeq) {
+        loadFailed = true;
+        renderPictures();
+      }
       return;
     }
     if (!alive || seq !== loadSeq) return;
+    loadFailed = false;
     latest = fresh.latest;
     recent = fresh.recent;
     if (latest && latest.id !== seenLatestId) {
