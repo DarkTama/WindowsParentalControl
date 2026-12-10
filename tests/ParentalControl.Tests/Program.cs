@@ -500,6 +500,38 @@ Debug.Assert(ScheduleRepository.GetEffectiveLimit(user.Id, extDate.DayOfWeek, ex
 Debug.Assert(UsageRepository.GetUsage(user.Id, extDate)!.BonusMinutes == 30, "Bonus stored");
 Console.WriteLine("✅ Schedule Extension Verification Passed.");
 
+// BonusGrant rule: limit Daily 120, 08:00-17:00 (end given per case), base end 17:00
+LimitConfig L(int endH, int endM) => new() { DailyMinutes = 120, ScheduleStart = new(8, 0), ScheduleEnd = new(endH, endM) };
+TimeOnly T(int h, int m) => new(h, m);
+var bg = BonusGrant.Compute(L(17, 0), T(17, 0), 30, 0, 30, T(16, 50));
+Debug.Assert(bg.ScheduleEndExtendedTo == T(17, 30) && bg.TotalBonusMinutes == 30, "16:50 +30 -> 17:30");
+bg = BonusGrant.Compute(L(17, 0), T(17, 0), 30, 0, 30, T(17, 10));
+Debug.Assert(bg.ScheduleEndExtendedTo == T(17, 40), "after window +30 -> 17:40");
+bg = BonusGrant.Compute(L(17, 0), T(17, 0), 60, 0, 30, T(15, 0));
+Debug.Assert(bg.ScheduleEndExtendedTo == null && bg.TotalBonusMinutes == 30, "allowance-bound: window unchanged");
+bg = BonusGrant.Compute(L(17, 30), T(17, 0), 30, 30, 30, T(16, 50));
+Debug.Assert(bg.ScheduleEndExtendedTo == T(18, 0), "second grant builds on extension");
+bg = BonusGrant.Compute(L(23, 55), T(23, 55), 0, 0, 30, T(23, 50));
+Debug.Assert(bg.ScheduleEndExtendedTo == T(23, 59), "capped at 23:59");
+bg = BonusGrant.Compute(L(17, 0), T(17, 0), 0, 0, 30, T(7, 0));
+Debug.Assert(bg.ScheduleEndExtendedTo == null && bg.TotalBonusMinutes == 30, "before window: bonus only");
+bg = BonusGrant.Compute(L(17, 30), T(17, 0), 30, 30, -15, T(16, 50));
+Debug.Assert(bg.ScheduleEndExtendedTo == T(17, 15) && bg.TotalBonusMinutes == 15, "take pulls extension back");
+bg = BonusGrant.Compute(L(17, 30), T(17, 0), 30, 30, -60, T(16, 50));
+Debug.Assert(bg.ScheduleEndExtendedTo == null, "take never below configured end");
+bg = BonusGrant.Compute(L(17, 0), T(17, 0), 110, 0, -60, T(12, 0));
+Debug.Assert(bg.TotalBonusMinutes == -10, "take floors at nothing left (used - daily)");
+
+// DB round-trip: grant at 16:50 today moves the effective end to 17:30
+UsageRepository.SetBonusAndExtension(user.Id, extDate, 0, null);
+var grantNow = extDate.ToDateTime(new TimeOnly(16, 50));
+var granted = BonusGrant.Grant(user.Id, 30, grantNow);
+Debug.Assert(granted.ScheduleEndExtendedTo == T(17, 30), "Grant returns new end");
+Debug.Assert(ScheduleRepository.GetEffectiveLimit(user.Id, extDate.DayOfWeek, extDate)!.ScheduleEnd == T(17, 30), "Grant persisted extension");
+var taken = BonusGrant.Take(user.Id, 15, grantNow);
+Debug.Assert(taken.ScheduleEndExtendedTo == T(17, 15) && UsageRepository.GetUsage(user.Id, extDate)!.BonusMinutes == 15, "Take persisted");
+Console.WriteLine("✅ BonusGrant Rule Verification Passed.");
+
 // Cleanup test user
 UserRepository.DeleteBySid(testSid);
 ScheduleRepository.DeleteForUser(user.Id);
