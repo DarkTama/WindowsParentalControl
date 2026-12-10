@@ -79,7 +79,7 @@ Migration: `ALTER TABLE usage ADD COLUMN schedule_end_extended TEXT` guarded by 
 
 ## Verification
 
-- xUnit tests in `tests/ParentalControl.Tests` for `BonusGrant` (the three examples above + before-window + 23:59 cap + Take), `TimeInput`, event trim.
+- Self-check asserts in the existing `tests/ParentalControl.Tests/Program.cs` (Debug.Assert console runner, no new framework) for `BonusGrant` (the three examples above + before-window + 23:59 cap + Take), `TimeInput`, event trim.
 - Existing test suite passes; solution builds.
 - Manual: grant +30 at a time inside the last minutes of a window; the session stays unlocked past the original end.
 
