@@ -48,7 +48,13 @@ public sealed class WebServerHost : BackgroundService
 
         var app = builder.Build();
 
-        app.UseStaticFiles(new StaticFileOptions { FileProvider = WebAssets.Provider, RequestPath = "/assets" });
+        app.UseStaticFiles(new StaticFileOptions
+        {
+            FileProvider = WebAssets.Provider,
+            RequestPath = "/assets",
+            // Revalidate every time, so an updated service is never paired with stale modules.
+            OnPrepareResponse = ctx => ctx.Context.Response.Headers.CacheControl = "no-cache"
+        });
 
         // Setup Telegram Bot command hooks
         TelegramBotService.OnCaptureRequested = async (userArg) =>
@@ -701,22 +707,8 @@ public sealed class WebServerHost : BackgroundService
                 var isRestricted = user.IsRestricted;
                 var limit = isRestricted ? ScheduleRepository.GetEffectiveLimit(user.Id, dayOfWeek, today) : null;
                 var usage = isRestricted ? UsageRepository.GetUsage(user.Id, today) : null;
-                var totalAllowed = limit != null ? (limit.DailyMinutes + (usage?.BonusMinutes ?? 0)) : 0;
-                var used = usage?.MinutesUsed ?? 0;
-                var remaining = limit != null ? Math.Max(0, totalAllowed - used) : 0;
-
-                string currentApp = "Inactive / Idle";
-                bool isAppLive = false;
-                if (_liveActivities.TryGetValue(activeSession.Username, out var live))
-                {
-                    if (DateTime.Now - live.LastSeen < TimeSpan.FromMinutes(2))
-                    {
-                        currentApp = string.IsNullOrWhiteSpace(live.WindowTitle)
-                            ? live.ProcessName
-                            : $"{live.ProcessName} — {live.WindowTitle}";
-                        isAppLive = true;
-                    }
-                }
+                var status = ChildStatus.Compute(limit, usage);
+                var (currentApp, isAppLive) = CurrentApp(activeSession.Username);
 
                 sessionList.Add(new
                 {
@@ -725,19 +717,61 @@ public sealed class WebServerHost : BackgroundService
                     userId = user.Id,
                     isRestricted,
                     isLocked = activeSession.IsLocked,
-                    remainingMinutes = remaining,
-                    totalAllowed,
+                    remainingMinutes = status.RemainingMinutes,
+                    totalAllowed = status.TotalAllowed,
                     curfew = limit != null ? $"{limit.ScheduleStart:HH:mm}–{limit.ScheduleEnd:HH:mm}" : "None",
                     currentApp,
                     isAppLive
                 });
             }
 
-            var recentRequests = GraceRequestRepository.GetRecentRequests(10)
+            var invariant = System.Globalization.CultureInfo.InvariantCulture;
+            var dayEvents = EventRepository.GetEvents(from: DateTime.Now.AddHours(-24)); // newest first
+
+            var children = restrictedUsers.OrderBy(u => u.Username, StringComparer.OrdinalIgnoreCase).Select(u =>
+            {
+                var limit = ScheduleRepository.GetEffectiveLimit(u.Id, dayOfWeek, today);
+                var status = ChildStatus.Compute(limit, UsageRepository.GetUsage(u.Id, today));
+                var session = ChildStatus.PickSession(_sessionTracker.ActiveSessions.Values.Where(s => s.UserSid == u.Sid), s => s.IsLocked);
+                var (currentApp, isAppLive) = session != null ? CurrentApp(session.Username) : ("", false);
+                var lastLogout = session != null ? null : dayEvents.FirstOrDefault(e => e.UserSid == u.Sid
+                    && e.EventType is EventType.LOGOUT or EventType.FORCED_LOGOUT
+                    && DateOnly.FromDateTime(e.Timestamp) == today);
+
+                return new
+                {
+                    userId = u.Id,
+                    username = u.Username,
+                    hasLimit = status.HasLimit,
+                    remainingMinutes = status.RemainingMinutes,
+                    usedMinutes = status.UsedMinutes,
+                    totalAllowed = status.TotalAllowed,
+                    windowStart = limit?.ScheduleStart.ToString("HH:mm", invariant),
+                    windowEnd = limit?.ScheduleEnd.ToString("HH:mm", invariant),
+                    session = session == null ? null : new { sessionId = session.SessionId, isLocked = session.IsLocked, currentApp, isAppLive },
+                    lastSeen = lastLogout?.Timestamp.ToString("HH:mm", invariant)
+                };
+            }).ToList();
+
+            var usernamesBySid = users.Values.ToDictionary(u => u.Sid, u => u.Username);
+            var recentEvents = dayEvents.Take(8).Select(e => new
+            {
+                time = e.Timestamp.ToString("HH:mm", invariant),
+                date = e.Timestamp.ToString("yyyy-MM-dd", invariant),
+                username = usernamesBySid.GetValueOrDefault(e.UserSid), // null for SYSTEM events
+                kind = EventFeed.Kind(e.EventType, e.Details)
+            }).ToList();
+
+            var recentRequests = GraceRequestRepository.GetRecentRequests(50)
                 .Select(r => new
                 {
                     r.Id,
+                    userId = r.UserId,
                     username = users.TryGetValue(r.UserId, out var u) ? u.Username : $"User #{r.UserId}",
+                    requestType = r.RequestType,
+                    targetDate = r.TargetDate?.ToString("yyyy-MM-dd", invariant),
+                    requestedStart = r.RequestedStart?.ToString("HH:mm", invariant),
+                    requestedEnd = r.RequestedEnd?.ToString("HH:mm", invariant),
                     r.RequestedMinutes,
                     r.Reason,
                     r.Status,
@@ -780,6 +814,8 @@ public sealed class WebServerHost : BackgroundService
             return Results.Ok(new
             {
                 sessions = sessionList,
+                children,
+                events = recentEvents,
                 requests = recentRequests,
                 managedUsers,
                 appUsage = appUsageList,
@@ -1467,6 +1503,15 @@ public sealed class WebServerHost : BackgroundService
 
         _logger.Information("Starting embedded WebServer on http://0.0.0.0:{Port}", port);
         await app.RunAsync(stoppingToken);
+    }
+
+    /// <summary>The app the session agent reported in the last two minutes.</summary>
+    private (string App, bool IsLive) CurrentApp(string username)
+    {
+        if (!_liveActivities.TryGetValue(username, out var live) || DateTime.Now - live.LastSeen >= TimeSpan.FromMinutes(2))
+            return ("Inactive / Idle", false);
+
+        return (string.IsNullOrWhiteSpace(live.WindowTitle) ? live.ProcessName : $"{live.ProcessName} — {live.WindowTitle}", true);
     }
 
     private bool CheckAuth(HttpContext ctx)

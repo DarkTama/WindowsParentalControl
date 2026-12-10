@@ -674,6 +674,43 @@ ScheduleExceptionRepository.DeleteForUserAndDate(user.Id, decDate);
 Debug.Assert(RequestDecision.Apply(999999, true, 15, null, decNow).Outcome == RequestOutcome.NotFound, "Unknown id");
 Console.WriteLine("✅ Request Decision Passed.");
 
+// Dashboard read model
+var csNone = ChildStatus.Compute(null, null);
+Debug.Assert(!csNone.HasLimit && csNone.TotalAllowed == 0 && csNone.RemainingMinutes == 0, "No limit configured");
+var csLim = new LimitConfig { UserId = 1, DailyMinutes = 120, ScheduleStart = new TimeOnly(8, 0), ScheduleEnd = new TimeOnly(17, 0) };
+var csOver = ChildStatus.Compute(csLim, new UsageRecord { MinutesUsed = 200, BonusMinutes = 30 });
+Debug.Assert(csOver.HasLimit && csOver.TotalAllowed == 150 && csOver.UsedMinutes == 200 && csOver.RemainingMinutes == 0, "Never negative");
+Debug.Assert(ChildStatus.PickSession(Array.Empty<string>(), s => false) == null, "Offline child has no session");
+Debug.Assert(ChildStatus.PickSession(new[] { "locked", "open" }, s => s == "locked") == "open", "Unlocked session preferred");
+foreach (var (type, details, kind) in new[] {
+    (EventType.LOGIN, "", "login"),
+    (EventType.LOGIN, "Web Admin granted +30m bonus", "granted"),
+    (EventType.LOGIN, "Admin menambahkan +15m via Telegram", "granted"),
+    (EventType.LOGIN, "Admin granted +15m bonus time", "granted"),
+    (EventType.LOGIN, "Web Admin approved Request #3 (+30m)", "approved"),
+    (EventType.LOGIN, "Grace granted: +30m by Admin (Request #3)", "approved"),
+    (EventType.LOGIN, "Schedule exception approved for 2026-12-12: 180m", "approved"),
+    (EventType.LOGIN, "Permanent schedule approved for Friday: 180m", "approved"),
+    (EventType.LOGIN_DENIED, "Web Admin declined Request #3", "declined"),
+    (EventType.LOGIN_DENIED, "Grace declined by parent: x (Request #3)", "declined"),
+    (EventType.LOGIN_DENIED, "Grace declined with custom reason: x (Request #3)", "declined"),
+    (EventType.LOGIN_DENIED, "Grace declined by Admin (Request #3)", "declined"),
+    (EventType.LOGIN_DENIED, "Daily limit already reached", "login_denied"),
+    (EventType.BONUS_TAKEN, "Web Admin took -15m", "bonus_taken") })
+    Debug.Assert(EventFeed.Kind(type, details) == kind, $"{type} '{details}' -> {EventFeed.Kind(type, details)}");
+Console.WriteLine("✅ Dashboard Read Model Passed.");
+
+// Web API routes: every /api reference in wwwroot is mapped by the host
+var hostSrc = File.ReadAllText(Path.Combine(RepoRoot(), "src/ParentalControl.Service/Web/WebServerHost.cs"));
+var apiRoutes = Regex.Matches(hostSrc, @"Map(?:Get|Post|Put|Delete)\(""(/api/[^""]*)""").Select(m => m.Groups[1].Value).ToHashSet();
+var apiRefs = Directory.EnumerateFiles(Path.Combine(RepoRoot(), "src/ParentalControl.Service/wwwroot"), "*.*", SearchOption.AllDirectories)
+    .Where(p => p.EndsWith(".js") || p.EndsWith(".html"))
+    .SelectMany(p => Regex.Matches(File.ReadAllText(p), @"/api/[A-Za-z0-9_/-]+").Select(m => (File: p, Route: m.Value))).ToList();
+Debug.Assert(apiRefs.Count > 0 && apiRoutes.Count > 0, "Expected API references and routes");
+foreach (var (apiFile, route) in apiRefs)
+    Debug.Assert(route.EndsWith('/') ? apiRoutes.Any(r => r.StartsWith(route)) : apiRoutes.Contains(route), $"{route} in {apiFile} has no route");
+Console.WriteLine("✅ Web API Routes Passed.");
+
 // Cleanup test user
 UserRepository.DeleteBySid(testSid);
 ScheduleRepository.DeleteForUser(user.Id);
