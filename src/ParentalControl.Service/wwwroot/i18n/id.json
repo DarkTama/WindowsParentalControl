@@ -430,6 +430,8 @@
   "admin.editor.remove_exception": "Hapus pengecualian",
   "admin.editor.remove_confirm": "Hapus pengecualian {date}?",
   "admin.editor.remove": "Hapus",
+  "admin.editor.exception_added": "Pengecualian {date} tersimpan",
+  "admin.editor.exception_removed": "Pengecualian {date} dihapus",
   "admin.editor.dirty": "Ada perubahan belum disimpan",
   "admin.editor.saved": "Jadwal {user} tersimpan",
   "admin.editor.discard_title": "Buang perubahan?",
