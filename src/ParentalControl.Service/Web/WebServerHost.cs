@@ -763,7 +763,10 @@ public sealed class WebServerHost : BackgroundService
                 return WebAssets.Html("admin/login.html");
             }
 
-            return Results.Content(AdminPage.RenderDashboard(), "text/html");
+            // The version badge is the one server-filled value on the page.
+            using var page = new StreamReader(WebAssets.Provider.GetFileInfo("admin/index.html").CreateReadStream());
+            ctx.Response.Headers.CacheControl = "no-cache";
+            return Results.Content(page.ReadToEnd().Replace("__APP_VERSION__", AppVersion.DisplayName), "text/html; charset=utf-8");
         });
 
         // Web Admin Login API
