@@ -5,9 +5,32 @@ namespace ParentalControl.Core.Data;
 
 public static class ScheduleRepository
 {
-    public static LimitConfig? GetEffectiveLimit(int userId, DayOfWeek day, DateOnly? date = null)
+    /// <summary>
+    /// The limit in force for a date: exception, else weekly day, else baseline. With applyExtension,
+    /// a later window end granted by a bonus that day (usage.schedule_end_extended) replaces ScheduleEnd.
+    /// </summary>
+    public static LimitConfig? GetEffectiveLimit(int userId, DayOfWeek day, DateOnly? date = null, bool applyExtension = true)
     {
         var targetDate = date ?? DateOnly.FromDateTime(DateTime.Now);
+        var limit = ResolveLimit(userId, day, targetDate);
+        if (limit == null || !applyExtension) return limit;
+
+        var ext = UsageRepository.GetUsage(userId, targetDate)?.ScheduleEndExtended;
+        if (ext is { } end && end > limit.ScheduleEnd)
+        {
+            return new LimitConfig
+            {
+                UserId = limit.UserId,
+                DailyMinutes = limit.DailyMinutes,
+                ScheduleStart = limit.ScheduleStart,
+                ScheduleEnd = end
+            };
+        }
+        return limit;
+    }
+
+    private static LimitConfig? ResolveLimit(int userId, DayOfWeek day, DateOnly targetDate)
+    {
 
         // 1. Highest priority: single-day schedule exception
         var exc = ScheduleExceptionRepository.GetForDate(userId, targetDate);

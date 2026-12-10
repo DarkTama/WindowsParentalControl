@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Data.Sqlite;
 using ParentalControl.Core.Models;
 
@@ -9,7 +10,7 @@ public static class UsageRepository
     {
         using var connection = DatabaseManager.CreateConnection();
         using var cmd = connection.CreateCommand();
-        cmd.CommandText = "SELECT user_id, date, minutes_used, bonus_minutes FROM usage WHERE user_id = @userId AND date = @date";
+        cmd.CommandText = "SELECT user_id, date, minutes_used, bonus_minutes, schedule_end_extended FROM usage WHERE user_id = @userId AND date = @date";
         cmd.Parameters.AddWithValue("@userId", userId);
         cmd.Parameters.AddWithValue("@date", date.ToString("yyyy-MM-dd"));
 
@@ -51,6 +52,25 @@ public static class UsageRepository
         cmd.ExecuteNonQuery();
     }
 
+    /// <summary>Sets today's bonus and window extension, leaving minutes_used untouched.</summary>
+    public static void SetBonusAndExtension(int userId, DateOnly date, int bonusMinutes, TimeOnly? scheduleEndExtended)
+    {
+        using var connection = DatabaseManager.CreateConnection();
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText = """
+            INSERT INTO usage (user_id, date, minutes_used, bonus_minutes, schedule_end_extended)
+            VALUES (@userId, @date, 0, @bonus, @ext)
+            ON CONFLICT(user_id, date) DO UPDATE SET
+                bonus_minutes = @bonus,
+                schedule_end_extended = @ext
+            """;
+        cmd.Parameters.AddWithValue("@userId", userId);
+        cmd.Parameters.AddWithValue("@date", date.ToString("yyyy-MM-dd"));
+        cmd.Parameters.AddWithValue("@bonus", bonusMinutes);
+        cmd.Parameters.AddWithValue("@ext", scheduleEndExtended is { } e ? e.ToString("HH:mm", CultureInfo.InvariantCulture) : DBNull.Value);
+        cmd.ExecuteNonQuery();
+    }
+
     public static void SetUsage(int userId, DateOnly date, int minutes)
     {
         using var connection = DatabaseManager.CreateConnection();
@@ -72,7 +92,7 @@ public static class UsageRepository
         using var connection = DatabaseManager.CreateConnection();
         using var cmd = connection.CreateCommand();
         cmd.CommandText = """
-            SELECT user_id, date, minutes_used, bonus_minutes FROM usage
+            SELECT user_id, date, minutes_used, bonus_minutes, schedule_end_extended FROM usage
             WHERE user_id = @userId AND date >= @from AND date <= @to
             ORDER BY date
             """;
@@ -105,7 +125,8 @@ public static class UsageRepository
             UserId = reader.GetInt32(0),
             Date = DateOnly.Parse(reader.GetString(1)),
             MinutesUsed = reader.GetInt32(2),
-            BonusMinutes = reader.FieldCount > 3 && !reader.IsDBNull(3) ? reader.GetInt32(3) : 0
+            BonusMinutes = reader.FieldCount > 3 && !reader.IsDBNull(3) ? reader.GetInt32(3) : 0,
+            ScheduleEndExtended = reader.FieldCount > 4 && !reader.IsDBNull(4) && TimeOnly.TryParseExact(reader.GetString(4), "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var ext) ? ext : null
         };
     }
 }

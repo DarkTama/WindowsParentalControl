@@ -83,6 +83,7 @@ public static class DatabaseManager
                 date TEXT NOT NULL,
                 minutes_used INTEGER NOT NULL DEFAULT 0,
                 bonus_minutes INTEGER NOT NULL DEFAULT 0,
+                schedule_end_extended TEXT,
                 PRIMARY KEY (user_id, date),
                 FOREIGN KEY (user_id) REFERENCES users(id)
             );
@@ -221,6 +222,16 @@ public static class DatabaseManager
             using var alterCmd = connection.CreateCommand();
             alterCmd.CommandText = "ALTER TABLE usage ADD COLUMN bonus_minutes INTEGER NOT NULL DEFAULT 0;";
             alterCmd.ExecuteNonQuery();
+        }
+
+        // Migration: per-day schedule end extension granted by a bonus
+        using var checkExtCmd = connection.CreateCommand();
+        checkExtCmd.CommandText = "SELECT COUNT(*) FROM pragma_table_info('usage') WHERE name = 'schedule_end_extended';";
+        if (Convert.ToInt32(checkExtCmd.ExecuteScalar()) == 0)
+        {
+            using var alterExtCmd = connection.CreateCommand();
+            alterExtCmd.CommandText = "ALTER TABLE usage ADD COLUMN schedule_end_extended TEXT;";
+            alterExtCmd.ExecuteNonQuery();
         }
 
         // Migration: check if new columns exist in grace_requests table

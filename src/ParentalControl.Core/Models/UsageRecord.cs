@@ -6,4 +6,5 @@ public sealed class UsageRecord
     public DateOnly Date { get; set; }
     public int MinutesUsed { get; set; }
     public int BonusMinutes { get; set; }
+    public TimeOnly? ScheduleEndExtended { get; set; }
 }

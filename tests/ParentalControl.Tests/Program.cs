@@ -486,6 +486,20 @@ Debug.Assert(promptEvents.Any(e => e.EventType == EventType.PROMPT_ANSWERED), "P
 Debug.Assert(promptEvents.Any(e => e.EventType == EventType.PROMPT_TIMEOUT), "PROMPT_TIMEOUT should be in event log");
 Console.WriteLine("✅ Interactive Session Prompts Repository & Presets Passed.");
 
+// Window extension (usage.schedule_end_extended)
+var extDate = DateOnly.FromDateTime(DateTime.Now);
+ScheduleRepository.DeleteDaySchedule(user.Id, extDate.DayOfWeek);
+ScheduleExceptionRepository.DeleteForUserAndDate(user.Id, extDate);
+LimitRepository.Upsert(new LimitConfig { UserId = user.Id, DailyMinutes = 120, ScheduleStart = new TimeOnly(8, 0), ScheduleEnd = new TimeOnly(17, 0) });
+UsageRepository.SetBonusAndExtension(user.Id, extDate, 30, new TimeOnly(17, 30));
+var eff = ScheduleRepository.GetEffectiveLimit(user.Id, extDate.DayOfWeek, extDate)!;
+Debug.Assert(eff.ScheduleEnd == new TimeOnly(17, 30), "Extension should move effective end");
+Debug.Assert(ScheduleRepository.GetEffectiveLimit(user.Id, extDate.DayOfWeek, extDate, applyExtension: false)!.ScheduleEnd == new TimeOnly(17, 0), "Base end without extension");
+UsageRepository.SetBonusAndExtension(user.Id, extDate, 30, new TimeOnly(16, 0));
+Debug.Assert(ScheduleRepository.GetEffectiveLimit(user.Id, extDate.DayOfWeek, extDate)!.ScheduleEnd == new TimeOnly(17, 0), "Earlier extension is ignored");
+Debug.Assert(UsageRepository.GetUsage(user.Id, extDate)!.BonusMinutes == 30, "Bonus stored");
+Console.WriteLine("✅ Schedule Extension Verification Passed.");
+
 // Cleanup test user
 UserRepository.DeleteBySid(testSid);
 ScheduleRepository.DeleteForUser(user.Id);
