@@ -2,363 +2,43 @@
 <html lang="id">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="app-version" content="__APP_VERSION__">
   <script>try{var m=localStorage.getItem('pc.theme');if(m==='light'||m==='dark')document.documentElement.dataset.theme=m}catch(e){}</script>
   <link rel="stylesheet" href="/assets/css/tokens.css">
   <link rel="stylesheet" href="/assets/css/base.css">
+  <link rel="stylesheet" href="/assets/css/components.css">
   <link rel="stylesheet" href="/assets/css/admin.css">
+  <link rel="stylesheet" href="/assets/css/admin/home.css">
+  <link rel="stylesheet" href="/assets/css/admin/screen.css">
+  <link rel="stylesheet" href="/assets/css/admin/schedule.css">
+  <link rel="stylesheet" href="/assets/css/admin/activity.css">
+  <link rel="stylesheet" href="/assets/css/admin/settings.css">
   <title data-i18n="admin.title">Parental Control — Web Admin</title>
 </head>
 <body>
-  <header>
-    <div class="header-brand">
-      <h1 data-i18n="admin.header.title"></h1>
-      <div style="display:flex;align-items:center;gap:0.5rem">
-        <span class="badge badge-neutral" id="versionBadge">__APP_VERSION__</span>
-        <button type="button" id="btnUpdateNotice" class="badge update-notice" data-action="check-update" hidden></button>
+  <div class="app">
+    <header class="app-header">
+      <div class="app-brand">
+        <h1 data-i18n="admin.app.title"></h1>
+        <div id="clock" class="app-clock"></div>
       </div>
-    </div>
-    <div class="actions">
-      <select id="themeSelect" class="field" style="padding:0.4rem;font-size:0.8rem" data-i18n-aria="admin.theme.label" data-i18n-title="admin.theme.label">
-        <option value="system" data-i18n="common.theme.system"></option>
-        <option value="light" data-i18n="common.theme.light"></option>
-        <option value="dark" data-i18n="common.theme.dark"></option>
-      </select>
-      <button type="button" class="btn btn-secondary" id="btnLang" data-action="toggle-lang" data-i18n-title="admin.lang.label"></button>
-      <button type="button" class="btn btn-secondary" data-action="open-settings" data-i18n="admin.header.settings"></button>
-      <button type="button" class="btn btn-secondary" data-action="check-update" data-i18n="admin.header.check_update"></button>
-      <button type="button" class="btn btn-secondary" data-action="refresh" data-i18n="admin.header.refresh"></button>
-      <a href="/api/admin/logout" class="btn btn-secondary button" data-i18n="admin.header.logout"></a>
-    </div>
-  </header>
+      <button type="button" id="btnLang" class="icon-btn" data-i18n-aria="admin.header.lang_aria"></button>
+      <button type="button" id="btnTheme" class="icon-btn" data-i18n-aria="admin.header.theme_aria"></button>
+    </header>
 
-  <div id="loadError" class="banner banner-danger" role="alert" hidden>
-    <span data-i18n="admin.error.load"></span>
-    <button type="button" class="btn btn-secondary" data-action="refresh" data-i18n="common.retry"></button>
+    <div class="app-content">
+      <div id="offlineBanner" class="banner banner-warning offline-banner" role="status" hidden>
+        <strong data-i18n="admin.offline.title"></strong>
+        <span id="offlineBody"></span>
+        <button type="button" id="btnRetry" class="btn" data-i18n="admin.offline.retry"></button>
+      </div>
+      <main id="view"></main>
+    </div>
+
+    <nav id="nav" class="app-nav" data-i18n-aria="admin.nav.label"></nav>
+    <div class="app-version">__APP_VERSION__</div>
   </div>
-
-  <div class="grid">
-    <!-- ═══ ACTIVE USER SESSIONS ═══ -->
-    <div class="card">
-      <h2 data-i18n="admin.sessions.title"></h2>
-      <div id="sessionsContainer"><span data-i18n="admin.sessions.loading"></span></div>
-    </div>
-
-    <!-- ═══ PENDING EXTRA TIME REQUESTS ═══ -->
-    <div class="card">
-      <h2 data-i18n="admin.requests.title"></h2>
-      <div id="requestsContainer"><span data-i18n="admin.requests.loading"></span></div>
-    </div>
-  </div>
-
-  <!-- ═══ MANAGED ACCOUNTS & SCHEDULES ═══ -->
-  <div class="card" style="margin-bottom: 2rem;">
-    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:1rem;margin-bottom:1rem">
-      <div>
-        <h2 data-i18n="admin.users.title"></h2>
-        <div class="muted" style="font-size:0.8rem" data-i18n="admin.users.subtitle"></div>
-      </div>
-    </div>
-    <div id="usersScheduleContainer"><span data-i18n="admin.users.loading"></span></div>
-  </div>
-
-  <!-- ═══ LIVE SCREEN SUPERVISION CARD ═══ -->
-  <div class="card" style="margin-bottom: 2rem;">
-    <div class="card-header-flex" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:1rem;margin-bottom:1rem">
-      <div style="display:flex;align-items:center;gap:0.75rem;flex-wrap:wrap">
-        <h2 style="margin:0" data-i18n="admin.capture.title"></h2>
-        <span id="watchBadge" class="badge watch-badge" data-i18n="admin.capture.watch_active" hidden></span>
-      </div>
-      <div class="btn-group-responsive" style="display:flex;gap:0.5rem;flex-wrap:wrap">
-        <button type="button" class="btn btn-primary" id="btnSnapScreen" data-action="capture-now" data-i18n="admin.capture.now"></button>
-        <button type="button" class="btn btn-secondary" id="btnToggleWatch" data-action="toggle-watch"></button>
-        <button type="button" class="btn btn-secondary" id="btnSendTelegram" data-action="send-telegram" data-i18n="admin.capture.send_telegram"></button>
-      </div>
-    </div>
-
-    <div id="captureContainer" style="display:flex;flex-direction:column;gap:1rem">
-      <!-- Main Viewport -->
-      <div class="capture-viewport">
-        <img id="captureImg" src="" alt="" data-action="open-lightbox" style="display:none;max-width:100%;max-height:460px;object-fit:contain;cursor:zoom-in;border-radius:0.4rem">
-        <div id="capturePlaceholder" class="muted" style="font-size:0.875rem;padding:2.5rem 1rem;text-align:center"></div>
-        <div id="captureMetaBar" class="capture-meta" hidden>
-          <span id="captureMetaUserTime"></span>
-          <span id="captureMetaDetails"></span>
-        </div>
-      </div>
-
-      <!-- Recent Thumbnails Strip -->
-      <div>
-        <div class="muted" style="font-size:0.8rem;margin-bottom:0.4rem;display:flex;justify-content:space-between">
-          <span data-i18n="admin.capture.recent_title"></span>
-          <span id="captureCountBadge"></span>
-        </div>
-        <div id="captureThumbnails" style="display:flex;gap:0.6rem;overflow-x:auto;padding-bottom:0.5rem;align-items:center">
-          <span class="muted" style="font-size:0.75rem;font-style:italic" data-i18n="admin.capture.none"></span>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- ═══ ACTIVITYWATCH TELEMETRY TIMELINE ═══ -->
-  <div class="card">
-    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:1rem;margin-bottom:1.25rem">
-      <div>
-        <h2 style="margin-bottom:0.25rem" data-i18n="admin.activity.title"></h2>
-        <div class="muted" style="font-size:0.8rem" data-i18n="admin.activity.subtitle"></div>
-      </div>
-      <div id="statTotalTime" class="total-time"></div>
-    </div>
-
-    <!-- Filter Navigation Row -->
-    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:1rem;margin-bottom:1.25rem;border-bottom:1px solid var(--line);padding-bottom:1rem">
-      <!-- User Pills -->
-      <div style="display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap" id="userPills">
-        <button type="button" class="pill-btn active" data-action="user-filter" data-user="all" data-i18n="admin.activity.all_users"></button>
-      </div>
-
-      <!-- Date Preset Buttons & Input -->
-      <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap">
-        <button type="button" class="pill-btn active" id="btnDateToday" data-action="date-preset" data-preset="today" data-i18n="admin.activity.today"></button>
-        <button type="button" class="pill-btn" id="btnDateYesterday" data-action="date-preset" data-preset="yesterday" data-i18n="admin.activity.yesterday"></button>
-        <button type="button" class="pill-btn" id="btnDateWeek" data-action="date-preset" data-preset="week" data-i18n="admin.activity.week"></button>
-        <input type="date" id="dateInput" class="field" style="padding:0.35rem 0.65rem;font-size:0.8rem">
-      </div>
-    </div>
-
-    <!-- 24-Hour Timeline Bar Chart -->
-    <div class="timeline-card">
-      <div class="timeline-header">
-        <span><strong data-i18n="admin.activity.timeline_title"></strong> (00:00 – 23:00)</span>
-        <span id="timelineSelectedLabel" class="text"></span>
-      </div>
-      <div class="timeline-grid" id="timelineGrid">
-        <!-- 24 hourly columns -->
-      </div>
-      <div class="timeline-labels">
-        <span>00</span><span>01</span><span>02</span><span>03</span><span>04</span><span>05</span>
-        <span>06</span><span>07</span><span>08</span><span>09</span><span>10</span><span>11</span>
-        <span>12</span><span>13</span><span>14</span><span>15</span><span>16</span><span>17</span>
-        <span>18</span><span>19</span><span>20</span><span>21</span><span>22</span><span>23</span>
-      </div>
-    </div>
-
-    <!-- Proportional Stacked App Usage Bar -->
-    <div class="muted" style="margin-bottom:0.5rem;display:flex;justify-content:space-between;font-size:0.8rem">
-      <span data-i18n="admin.activity.proportion"></span>
-      <span id="stackedBarSummary"></span>
-    </div>
-    <div class="stacked-bar-container" id="stackedBar">
-      <div class="stacked-bar-empty"></div>
-    </div>
-
-    <!-- Top Applications Ranked Table -->
-    <div id="appUsageContainer"><span data-i18n="admin.activity.loading"></span></div>
-
-    <footer class="muted" style="margin-top:2rem;text-align:center;font-size:0.75rem;border-top:1px solid var(--line);padding-top:1rem">
-      <span data-i18n="admin.footer.product"></span> &bull; <span data-i18n="admin.footer.adapted"></span> <a href="https://github.com/ActivityWatch/activitywatch" target="_blank" rel="noopener">ActivityWatch</a>
-    </footer>
-  </div>
-
-  <!-- ═══ LOCK MODAL ═══ -->
-  <div id="lockModal" class="modal-backdrop">
-    <div class="modal-box">
-      <h3 style="margin-bottom:0.75rem" data-i18n="admin.lock.title"></h3>
-      <p id="lockIntro" class="text" style="font-size:0.85rem;margin-bottom:1rem"></p>
-      <label for="lockDelaySelect" class="muted" style="display:block;font-size:0.8rem;margin-bottom:0.35rem" data-i18n="admin.lock.delay_label"></label>
-      <select id="lockDelaySelect" class="field" style="width:100%;padding:0.6rem;margin-bottom:1.25rem">
-        <option value="0" data-i18n="admin.lock.delay_0"></option>
-        <option value="15" selected data-i18n="admin.lock.delay_15"></option>
-        <option value="30" data-i18n="admin.lock.delay_30"></option>
-        <option value="60" data-i18n="admin.lock.delay_60"></option>
-      </select>
-      <div style="display:flex;justify-content:flex-end;gap:0.5rem">
-        <button type="button" class="btn btn-secondary" data-action="close-lock" data-i18n="common.cancel"></button>
-        <button type="button" class="btn btn-warning" data-action="confirm-lock" data-i18n="admin.lock.confirm"></button>
-      </div>
-    </div>
-  </div>
-
-  <!-- ═══ INTERACTIVE PROMPT MODAL ═══ -->
-  <div id="promptModal" class="modal-backdrop">
-    <div class="modal-box">
-      <h3 style="margin-bottom:0.75rem"><span data-i18n="admin.prompt.title"></span> <span id="modalPromptUser"></span></h3>
-      <p class="text" style="font-size:0.85rem;margin-bottom:1rem" data-i18n="admin.prompt.intro"></p>
-      <label for="promptMessageInput" class="muted" style="display:block;font-size:0.8rem;margin-bottom:0.35rem" data-i18n="admin.prompt.message_label"></label>
-      <textarea id="promptMessageInput" class="field" rows="3" style="width:100%;padding:0.6rem;margin-bottom:1rem;resize:vertical" data-i18n-placeholder="admin.prompt.message_placeholder"></textarea>
-
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem;margin-bottom:1rem">
-        <div>
-          <label for="promptMonitorSelect" class="muted" style="display:block;font-size:0.8rem;margin-bottom:0.35rem" data-i18n="admin.prompt.monitor_label"></label>
-          <select id="promptMonitorSelect" class="field" style="width:100%;padding:0.5rem">
-            <option value="-1" data-i18n="admin.prompt.monitor_auto"></option>
-            <option value="0" data-i18n="admin.prompt.monitor_1"></option>
-            <option value="1" data-i18n="admin.prompt.monitor_2"></option>
-          </select>
-        </div>
-        <div>
-          <label for="promptUrgencySelect" class="muted" style="display:block;font-size:0.8rem;margin-bottom:0.35rem" data-i18n="admin.prompt.urgency_label"></label>
-          <select id="promptUrgencySelect" class="field" style="width:100%;padding:0.5rem">
-            <option value="NORMAL" data-i18n="admin.prompt.urgency_normal"></option>
-            <option value="URGENT" data-i18n="admin.prompt.urgency_urgent"></option>
-          </select>
-        </div>
-      </div>
-
-      <label for="promptCustomOptionsInput" class="muted" style="display:block;font-size:0.8rem;margin-bottom:0.35rem" data-i18n="admin.prompt.options_label"></label>
-      <input id="promptCustomOptionsInput" type="text" class="field" style="width:100%;padding:0.5rem;margin-bottom:1.25rem" data-i18n-placeholder="admin.prompt.options_placeholder">
-
-      <div style="display:flex;justify-content:flex-end;gap:0.5rem">
-        <button type="button" class="btn btn-secondary" data-action="close-prompt" data-i18n="common.cancel"></button>
-        <button type="button" class="btn btn-primary" data-action="send-prompt" data-i18n="admin.prompt.send"></button>
-      </div>
-    </div>
-  </div>
-
-  <!-- ═══ CAPTURE LIGHTBOX MODAL ═══ -->
-  <div id="lightboxModal" class="modal-backdrop" data-action="close-lightbox">
-    <div style="position:relative;max-width:94vw;max-height:94vh;display:flex;align-items:center;justify-content:center" data-action="none">
-      <img id="lightboxImg" class="lightbox-img" src="" alt="">
-      <button type="button" class="lightbox-close" data-action="close-lightbox" data-i18n-aria="admin.close">✕</button>
-    </div>
-  </div>
-
-  <!-- ═══ SCHEDULE MANAGEMENT MODAL ═══ -->
-  <div id="scheduleModal" class="modal-backdrop">
-    <div class="modal-box" style="max-width: 650px; max-height: 90vh; overflow-y: auto;">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem">
-        <h3 style="margin:0"><span data-i18n="admin.schedule.title"></span> <span id="schModalUsername"></span></h3>
-        <button type="button" class="btn-icon" data-action="close-schedule" data-i18n-aria="admin.close">✕</button>
-      </div>
-
-      <input type="hidden" id="schModalUserId">
-
-      <!-- Base Limits -->
-      <div class="panel" style="padding:0.85rem;margin-bottom:1rem">
-        <div class="strong" style="font-weight:700;font-size:0.85rem;margin-bottom:0.5rem" data-i18n="admin.schedule.base_title"></div>
-        <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(140px, 1fr));gap:0.75rem">
-          <div>
-            <label for="baseMinutes" class="muted" style="font-size:0.75rem" data-i18n="admin.schedule.base_minutes"></label>
-            <input type="number" id="baseMinutes" class="field" min="1" max="1440" style="width:100%;padding:0.4rem">
-          </div>
-          <div>
-            <label for="baseStart" class="muted" style="font-size:0.75rem" data-i18n="admin.schedule.base_start"></label>
-            <input type="time" id="baseStart" class="field" style="width:100%;padding:0.4rem">
-          </div>
-          <div>
-            <label for="baseEnd" class="muted" style="font-size:0.75rem" data-i18n="admin.schedule.base_end"></label>
-            <input type="time" id="baseEnd" class="field" style="width:100%;padding:0.4rem">
-          </div>
-        </div>
-      </div>
-
-      <!-- Preset Toolbar -->
-      <div style="display:flex;gap:0.4rem;flex-wrap:wrap;margin-bottom:1rem">
-        <button type="button" class="btn btn-secondary" style="font-size:0.75rem;padding:0.3rem 0.6rem" data-action="preset" data-preset="school" data-i18n="admin.schedule.preset_school"></button>
-        <button type="button" class="btn btn-secondary" style="font-size:0.75rem;padding:0.3rem 0.6rem" data-action="preset" data-preset="weekend" data-i18n="admin.schedule.preset_weekend"></button>
-        <button type="button" class="btn btn-secondary" style="font-size:0.75rem;padding:0.3rem 0.6rem" data-action="preset" data-preset="reset" data-i18n="admin.schedule.preset_reset"></button>
-      </div>
-
-      <!-- 7-Day Matrix Table -->
-      <div class="table-responsive" style="border:1px solid var(--line);border-radius:0.5rem;margin-bottom:1.25rem">
-        <table style="width:100%;font-size:0.8rem;min-width:440px">
-          <thead>
-            <tr>
-              <th style="padding:0.5rem;text-align:left" data-i18n="admin.schedule.col_day"></th>
-              <th style="padding:0.5rem;text-align:center" data-i18n="admin.schedule.col_custom"></th>
-              <th style="padding:0.5rem;text-align:left" data-i18n="admin.schedule.col_minutes"></th>
-              <th style="padding:0.5rem;text-align:left" data-i18n="admin.schedule.col_window"></th>
-            </tr>
-          </thead>
-          <tbody id="schDaysTableBody"></tbody>
-        </table>
-      </div>
-
-      <!-- Single-Day Schedule Exceptions Section -->
-      <div style="border-top:1px solid var(--line);padding-top:1rem;margin-top:1rem;margin-bottom:1.25rem">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.6rem">
-          <span class="strong" style="font-size:0.9rem;font-weight:700" data-i18n="admin.exceptions.title"></span>
-        </div>
-        <div class="table-responsive" style="border:1px solid var(--line);border-radius:0.5rem;margin-bottom:0.75rem">
-          <table style="width:100%;font-size:0.8rem;min-width:380px">
-            <thead>
-              <tr>
-                <th style="padding:0.4rem;text-align:left" data-i18n="admin.exceptions.col_date"></th>
-                <th style="padding:0.4rem;text-align:left" data-i18n="admin.schedule.col_minutes"></th>
-                <th style="padding:0.4rem;text-align:left" data-i18n="admin.schedule.col_window"></th>
-                <th style="padding:0.4rem;text-align:center" data-i18n="admin.exceptions.col_action"></th>
-              </tr>
-            </thead>
-            <tbody id="schExceptionsTableBody"></tbody>
-          </table>
-        </div>
-
-        <!-- Add Exception Form -->
-        <div class="panel" style="display:flex;gap:0.4rem;flex-wrap:wrap;align-items:center;padding:0.5rem">
-          <input type="date" id="newExcDate" class="field" data-i18n-aria="admin.exceptions.col_date" style="padding:0.25rem 0.4rem;font-size:0.75rem">
-          <input type="number" id="newExcMinutes" class="field" data-i18n-placeholder="admin.exceptions.minutes_placeholder" data-i18n-aria="admin.exceptions.minutes_placeholder" value="120" style="width:70px;padding:0.25rem 0.4rem;font-size:0.75rem">
-          <input type="time" id="newExcStart" class="field" data-i18n-aria="admin.schedule.base_start" value="08:00" style="padding:0.25rem 0.4rem;font-size:0.75rem">
-          <input type="time" id="newExcEnd" class="field" data-i18n-aria="admin.schedule.base_end" value="22:00" style="padding:0.25rem 0.4rem;font-size:0.75rem">
-          <button type="button" class="btn btn-secondary" style="font-size:0.75rem;padding:0.25rem 0.6rem" data-action="add-exception" data-i18n="admin.exceptions.add"></button>
-        </div>
-      </div>
-
-      <div id="schFeedback" class="banner banner-danger" role="alert" hidden></div>
-
-      <div style="display:flex;justify-content:flex-end;gap:0.5rem">
-        <button type="button" class="btn btn-secondary" data-action="close-schedule" data-i18n="common.cancel"></button>
-        <button type="button" class="btn btn-primary" id="btnSaveSchedule" data-action="save-schedule" data-i18n="admin.schedule.save"></button>
-      </div>
-    </div>
-  </div>
-
-  <!-- ═══ UPDATE MODAL ═══ -->
-  <div id="updateModal" class="modal-backdrop">
-    <div class="modal-box" style="max-width: 520px">
-      <h3 style="margin-bottom:0.75rem" data-i18n="admin.update.title"></h3>
-      <div id="updateModalBody"></div>
-      <div style="display:flex;justify-content:flex-end;gap:0.5rem;margin-top:1rem">
-        <button type="button" class="btn btn-secondary" data-action="close-update" data-i18n="admin.close"></button>
-        <button type="button" class="btn btn-primary" id="btnApplyUpdate" data-action="apply-update" data-i18n="admin.update.apply" hidden></button>
-      </div>
-    </div>
-  </div>
-
-  <!-- ═══ SETTINGS MODAL ═══ -->
-  <div id="settingsModal" class="modal-backdrop">
-    <div class="modal-box" style="max-width: 520px">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1.25rem">
-        <h3 style="margin:0" data-i18n="admin.settings.title"></h3>
-        <button type="button" class="btn-icon" data-action="close-settings" data-i18n-aria="admin.close">✕</button>
-      </div>
-      <div class="text" style="font-size:0.875rem;margin-bottom:1rem" data-i18n="admin.settings.intro"></div>
-      <div id="settingsTelegramWarning" class="banner banner-warning" data-i18n="admin.settings.telegram_warning" hidden></div>
-      <div style="display:flex;flex-direction:column;gap:0.75rem;margin-bottom:1.5rem">
-        <label style="display:flex;align-items:center;gap:0.6rem;cursor:pointer">
-          <input type="checkbox" id="cfgNotifySignIn" style="width:1.1rem;height:1.1rem">
-          <span data-i18n="admin.settings.notify_signin"></span>
-        </label>
-        <label style="display:flex;align-items:center;gap:0.6rem;cursor:pointer">
-          <input type="checkbox" id="cfgNotifySignOut" style="width:1.1rem;height:1.1rem">
-          <span data-i18n="admin.settings.notify_signout"></span>
-        </label>
-        <label style="display:flex;align-items:center;gap:0.6rem;cursor:pointer">
-          <input type="checkbox" id="cfgNotifyAdminLogon" style="width:1.1rem;height:1.1rem">
-          <span data-i18n="admin.settings.notify_admin"></span>
-        </label>
-
-        <div style="margin-top:0.5rem">
-          <label for="cfgPromptPresets" class="muted" style="display:block;font-size:0.8rem;margin-bottom:0.35rem" data-i18n="admin.settings.presets_label"></label>
-          <textarea id="cfgPromptPresets" class="field" rows="4" style="width:100%;padding:0.6rem;font-size:0.85rem;resize:vertical"></textarea>
-        </div>
-      </div>
-      <div style="display:flex;justify-content:flex-end;gap:0.5rem">
-        <button type="button" class="btn btn-secondary" data-action="close-settings" data-i18n="common.cancel"></button>
-        <button type="button" class="btn btn-primary" id="btnSaveSettings" data-action="save-settings" data-i18n="admin.settings.save"></button>
-      </div>
-    </div>
-  </div>
-
-  <script type="module" src="/assets/js/admin.js"></script>
+  <script type="module" src="/assets/js/admin/main.js"></script>
 </body>
 </html>
