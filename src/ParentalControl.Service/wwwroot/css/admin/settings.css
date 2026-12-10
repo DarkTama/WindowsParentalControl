@@ -1,1 +1,22 @@
-/* Styles for the settings view. */
+/* Settings tab. Colours come from tokens.css only; buttons, chips, fields and switches are in components.css. */
+
+.section-title { margin: 0; font-size: 15px; overflow-wrap: anywhere; }
+
+.chip-row { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.setting-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
+.setting-label { min-width: 0; color: var(--fg); font-size: 15px; overflow-wrap: anywhere; }
+
+.settings-group { display: flex; flex-direction: column; gap: 6px; }
+.field-error { margin: 0; color: var(--danger); font-size: 13px; }
+
+.update-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.update-status { margin: 0; flex: 1; min-width: 0; color: var(--fg-muted); font-size: 14px; overflow-wrap: anywhere; }
+
+.release-notes {
+  display: flex; flex-direction: column; gap: 6px; max-height: 40dvh; overflow-y: auto;
+  color: var(--fg); font-size: 14px; line-height: 1.5; overflow-wrap: anywhere;
+}
+.release-line { margin: 0; }
+
+.settings-signout { align-self: stretch; }
