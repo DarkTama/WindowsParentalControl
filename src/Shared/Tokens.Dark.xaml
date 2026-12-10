@@ -1,0 +1,32 @@
+<!-- Same names and values as wwwroot/css/tokens.css; UiChecks fails if the two drift. -->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <SolidColorBrush x:Key="--ink-950" Color="#12141F" />
+    <SolidColorBrush x:Key="--ink-900" Color="#1B1E2E" />
+    <SolidColorBrush x:Key="--ink-800" Color="#2A2D40" />
+    <SolidColorBrush x:Key="--ink-700" Color="#3A3D52" />
+    <SolidColorBrush x:Key="--gold-400" Color="#D8B46A" />
+    <SolidColorBrush x:Key="--gold-600" Color="#A9822F" />
+    <SolidColorBrush x:Key="--mist-300" Color="#B7C9D6" />
+    <SolidColorBrush x:Key="--bg" Color="#12141F" />
+    <SolidColorBrush x:Key="--surface" Color="#1B1E2E" />
+    <SolidColorBrush x:Key="--raised" Color="#2A2D40" />
+    <SolidColorBrush x:Key="--line" Color="#3A3D52" />
+    <SolidColorBrush x:Key="--fg-strong" Color="#ECEAE3" />
+    <SolidColorBrush x:Key="--fg" Color="#C9CBD6" />
+    <SolidColorBrush x:Key="--fg-muted" Color="#8B8FA3" />
+    <SolidColorBrush x:Key="--accent" Color="#D8B46A" />
+    <SolidColorBrush x:Key="--on-accent" Color="#12141F" />
+    <SolidColorBrush x:Key="--accent-text" Color="#D8B46A" />
+    <SolidColorBrush x:Key="--accent-soft" Color="#272519" />
+    <SolidColorBrush x:Key="--info" Color="#B7C9D6" />
+    <SolidColorBrush x:Key="--success" Color="#6DB88B" />
+    <SolidColorBrush x:Key="--success-bg" Color="#1B2C28" />
+    <SolidColorBrush x:Key="--warning" Color="#E0A858" />
+    <SolidColorBrush x:Key="--warning-bg" Color="#2A231D" />
+    <SolidColorBrush x:Key="--danger" Color="#E48282" />
+    <SolidColorBrush x:Key="--danger-bg" Color="#2B1A22" />
+    <SolidColorBrush x:Key="--danger-solid" Color="#B83D3D" />
+    <SolidColorBrush x:Key="--on-danger" Color="#ECEAE3" />
+    <DropShadowEffect x:Key="--shadow-elevated" BlurRadius="24" ShadowDepth="8" Direction="270" Opacity="0.36" Color="#000000" />
+</ResourceDictionary>

@@ -6,6 +6,7 @@ using ParentalControl.Core.Models;
 using ParentalControl.Core.Security;
 using ParentalControl.Core;
 using ParentalControl.Core.Services;
+using ParentalControl.Tests.Phase2c;
 
 Console.WriteLine("=== Running ParentalControl Self-Checks ===");
 
@@ -570,10 +571,10 @@ Debug.Assert(remainingEvents.Any(e => e.Details == "trim-test-4"), "Newest event
 Console.WriteLine("✅ Event Log Cap Verification Passed.");
 
 // Web tokens: contrast, token values and banned CSS
-var wwwRoot = Path.Combine(RepoRoot(), "src/ParentalControl.Service/wwwroot");
+var wwwRoot = Path.Combine(TestPaths.RepoRoot(), "src/ParentalControl.Service/wwwroot");
 var tokensCss = File.ReadAllText(Path.Combine(wwwRoot, "css/tokens.css"));
-var darkTokens = CssVars(tokensCss, ":root");
-var lightTokens = CssVars(tokensCss, ":root[data-theme=light]");
+var darkTokens = TestPaths.CssVars(tokensCss, ":root");
+var lightTokens = TestPaths.CssVars(tokensCss, ":root[data-theme=light]");
 foreach (var (themeTokens, themeName) in new[] { (darkTokens, "dark"), (lightTokens, "light") })
 {
     foreach (var (fgVar, bgVar) in new[] { ("--fg-strong", "--bg"), ("--fg-strong", "--surface"), ("--fg", "--surface"), ("--fg", "--raised"),
@@ -603,12 +604,12 @@ foreach (var (refFile, assetRef) in assetRefs)
     var target = Path.Combine(wwwRoot, assetRef["/assets/".Length..]);
     Debug.Assert(assetRef.EndsWith('/') ? Directory.Exists(target) : File.Exists(target), $"Missing {assetRef} referenced in {refFile}");
 }
-var serviceCsproj = File.ReadAllText(Path.Combine(RepoRoot(), "src/ParentalControl.Service/ParentalControl.Service.csproj"));
+var serviceCsproj = File.ReadAllText(Path.Combine(TestPaths.RepoRoot(), "src/ParentalControl.Service/ParentalControl.Service.csproj"));
 Debug.Assert(serviceCsproj.Contains("GenerateEmbeddedFilesManifest") && serviceCsproj.Contains("wwwroot\\**"), "wwwroot must be embedded");
 Console.WriteLine("✅ Web Asset References Passed.");
 
 // i18n: id/en parity, used keys exist, no old terminology
-var i18nWww = Path.Combine(RepoRoot(), "src/ParentalControl.Service/wwwroot");
+var i18nWww = Path.Combine(TestPaths.RepoRoot(), "src/ParentalControl.Service/wwwroot");
 var idKeys = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(i18nWww, "i18n/id.json"))).RootElement.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString()!);
 var enKeys = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(i18nWww, "i18n/en.json"))).RootElement.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString()!);
 Debug.Assert(idKeys.Keys.OrderBy(k => k).SequenceEqual(enKeys.Keys.OrderBy(k => k)), "id.json and en.json must have the same keys");
@@ -727,9 +728,9 @@ foreach (var (type, details, kind) in new[] {
 Console.WriteLine("✅ Dashboard Read Model Passed.");
 
 // Web API routes: every /api reference in wwwroot is mapped by the host
-var hostSrc = File.ReadAllText(Path.Combine(RepoRoot(), "src/ParentalControl.Service/Web/WebServerHost.cs"));
+var hostSrc = File.ReadAllText(Path.Combine(TestPaths.RepoRoot(), "src/ParentalControl.Service/Web/WebServerHost.cs"));
 var apiRoutes = Regex.Matches(hostSrc, @"Map(?:Get|Post|Put|Delete)\(""(/api/[^""]*)""").Select(m => m.Groups[1].Value).ToHashSet();
-var apiRefs = Directory.EnumerateFiles(Path.Combine(RepoRoot(), "src/ParentalControl.Service/wwwroot"), "*.*", SearchOption.AllDirectories)
+var apiRefs = Directory.EnumerateFiles(Path.Combine(TestPaths.RepoRoot(), "src/ParentalControl.Service/wwwroot"), "*.*", SearchOption.AllDirectories)
     .Where(p => p.EndsWith(".js") || p.EndsWith(".html"))
     .SelectMany(p => Regex.Matches(File.ReadAllText(p), @"/api/[A-Za-z0-9_/-]+").Select(m => (File: p, Route: m.Value))).ToList();
 Debug.Assert(apiRefs.Count > 0 && apiRoutes.Count > 0, "Expected API references and routes");
@@ -738,11 +739,11 @@ foreach (var (apiFile, route) in apiRefs)
 Console.WriteLine("✅ Web API Routes Passed.");
 
 // Reusable web components: decline reasons match Telegram, and components stay independent of the admin app
-var declineJs = File.ReadAllText(Path.Combine(RepoRoot(), "src/ParentalControl.Service/wwwroot/js/components/decline-sheet.js"));
-var botSrc = File.ReadAllText(Path.Combine(RepoRoot(), "src/ParentalControl.Core/Services/TelegramBotService.cs"));
+var declineJs = File.ReadAllText(Path.Combine(TestPaths.RepoRoot(), "src/ParentalControl.Service/wwwroot/js/components/decline-sheet.js"));
+var botSrc = File.ReadAllText(Path.Combine(TestPaths.RepoRoot(), "src/ParentalControl.Core/Services/TelegramBotService.cs"));
 foreach (var sentence in new[] { "Selesaikan tugas sekolah terlebih dahulu.", "Sudah waktunya tidur/istirahat.", "Waktunya makan bersama keluarga.", "Waktu bermain dibatasi karena melanggar aturan.", "Permintaan ditolak oleh orang tua." })
     Debug.Assert(declineJs.Contains(sentence) && botSrc.Contains(sentence), $"Web and Telegram decline reason differ: {sentence}");
-foreach (var f in Directory.EnumerateFiles(Path.Combine(RepoRoot(), "src/ParentalControl.Service/wwwroot/js/components"), "*.js"))
+foreach (var f in Directory.EnumerateFiles(Path.Combine(TestPaths.RepoRoot(), "src/ParentalControl.Service/wwwroot/js/components"), "*.js"))
 {
     Debug.Assert(!File.ReadAllText(f).Contains("/assets/js/admin/"), $"Component depends on the admin app: {f}");
     Debug.Assert(!File.ReadAllText(f).Contains("innerHTML"), $"Component uses innerHTML: {f}");
@@ -762,7 +763,7 @@ UserRepository.DeleteBySid(freeChild.Sid);
 Console.WriteLine("✅ Schedule Without A Limit Passed.");
 
 // Web admin guards: no old script, no HTML injection or browser dialogs, no loops or stray colours, no dead copy
-var webRoot = Path.Combine(RepoRoot(), "src/ParentalControl.Service/wwwroot");
+var webRoot = Path.Combine(TestPaths.RepoRoot(), "src/ParentalControl.Service/wwwroot");
 Debug.Assert(!File.Exists(Path.Combine(webRoot, "js/admin.js")), "Old admin.js must be gone");
 foreach (var dir in new[] { "js/admin", "js/components" })
     foreach (var f in Directory.EnumerateFiles(Path.Combine(webRoot, dir), "*.js", SearchOption.AllDirectories))
@@ -781,6 +782,11 @@ var webSources = string.Join("\n", Directory.EnumerateFiles(webRoot, "*.*", Sear
 var unused = idKeys.Keys.Where(k => (k.StartsWith("admin.") || k.StartsWith("component.")) && !webSources.Contains($"'{k}'") && !webSources.Contains($"\"{k}\"")).ToList();
 Debug.Assert(unused.Count == 0, "Unused i18n keys: " + string.Join(", ", unused));
 Console.WriteLine("✅ Web Admin Guards Passed.");
+
+UiChecks.Run();
+MessageChecks.Run();
+SetupChecks.Run();
+GuardChecks.Run();
 
 // Cleanup test user
 UserRepository.DeleteBySid(testSid);
@@ -803,34 +809,6 @@ finally
 }
 
 // ---- Test helpers (file-based checks) ----
-static string RepoRoot()
-{
-    var dir = new DirectoryInfo(AppContext.BaseDirectory);
-    while (dir != null && !File.Exists(Path.Combine(dir.FullName, "ParentalControl.slnx")))
-        dir = dir.Parent;
-    return dir?.FullName ?? throw new InvalidOperationException("Repo root (ParentalControl.slnx) not found");
-}
-
-static Dictionary<string, string> CssVars(string css, string selector)
-{
-    var withoutComments = Regex.Replace(css, @"/\*.*?\*/", "", RegexOptions.Singleline);
-    foreach (Match block in Regex.Matches(withoutComments, @"([^{}]+)\{([^{}]*)\}"))
-    {
-        if (block.Groups[1].Value.Trim() != selector) continue;
-        var vars = new Dictionary<string, string>();
-        foreach (var decl in block.Groups[2].Value.Split(';'))
-        {
-            var idx = decl.IndexOf(':');
-            if (idx <= 0) continue;
-            var name = decl[..idx].Trim();
-            if (!name.StartsWith("--")) continue;
-            vars[name] = decl[(idx + 1)..].Trim().ToUpperInvariant();
-        }
-        return vars;
-    }
-    throw new InvalidOperationException($"Selector '{selector}' not found");
-}
-
 static double Contrast(string hexA, string hexB)
 {
     static double Luminance(string hex)
