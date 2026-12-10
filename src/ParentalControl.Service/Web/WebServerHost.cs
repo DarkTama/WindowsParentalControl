@@ -147,9 +147,8 @@ public sealed class WebServerHost : BackgroundService
                 ?? UserRepository.GetAll().FirstOrDefault(u => u.Username.Equals(targetUsername, StringComparison.OrdinalIgnoreCase));
             if (user != null)
             {
-                var today = DateOnly.FromDateTime(DateTime.Now);
-                UsageRepository.AddBonusMinutes(user.Id, today, minutes);
-                EventRepository.LogEvent(user.Sid, EventType.LOGIN, $"Admin menambahkan +{minutes}m via Telegram");
+                var result = BonusGrant.Grant(user.Id, minutes, DateTime.Now);
+                EventRepository.LogEvent(user.Sid, EventType.LOGIN, $"Admin menambahkan +{minutes}m via Telegram{result.UntilText}");
                 return Task.FromResult(true);
             }
             return Task.FromResult(false);
@@ -958,24 +957,32 @@ public sealed class WebServerHost : BackgroundService
             var userId = doc.RootElement.GetProperty("userId").GetInt32();
             var minutes = doc.RootElement.GetProperty("minutes").GetInt32();
 
-            var today = DateOnly.FromDateTime(DateTime.Now);
-            UsageRepository.AddBonusMinutes(userId, today, minutes);
+            if (minutes == 0) return Results.BadRequest(new { error = "minutes must not be 0" });
+
+            // Negative minutes take time away; positive grant it (and may move today's window end).
+            var result = minutes > 0
+                ? BonusGrant.Grant(userId, minutes, DateTime.Now)
+                : BonusGrant.Take(userId, -minutes, DateTime.Now);
             var user = UserRepository.GetAll().FirstOrDefault(u => u.Id == userId);
-            if (user != null)
+            if (user != null && minutes < 0)
             {
-                EventRepository.LogEvent(user.Sid, EventType.LOGIN, $"Web Admin granted +{minutes}m bonus");
+                EventRepository.LogEvent(user.Sid, EventType.BONUS_TAKEN, $"Web Admin took {minutes}m");
+            }
+            else if (user != null)
+            {
+                EventRepository.LogEvent(user.Sid, EventType.LOGIN, $"Web Admin granted +{minutes}m bonus{result.UntilText}");
                 var active = SessionManager.GetActiveSessions().FirstOrDefault(s => s.Sid == user.Sid);
                 if (active.Sid != null)
                 {
                     var msg = SettingsRepository.GetMessage(SettingsRepository.KeyMsgBonusGranted, new Dictionary<string, string>
                     {
                         ["minutes"] = minutes.ToString()
-                    });
+                    }) + result.UntilText;
                     NotificationManager.SendMessage(active.SessionId, "Parental Control", msg, false, 15);
                 }
             }
 
-            return Results.Ok(new { success = true });
+            return Results.Ok(new { success = true, scheduleEndExtendedTo = result.ScheduleEndExtendedTo?.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture) });
         });
 
         // Web Admin Force Logoff API
@@ -1115,18 +1122,23 @@ public sealed class WebServerHost : BackgroundService
             if (action == "approve")
             {
                 GraceRequestRepository.Resolve(requestId, "APPROVED");
-                UsageRepository.AddBonusMinutes(req.UserId, req.Date, minutes);
+                // Only a grant for today can move today's window; a future-dated one just adds minutes.
+                var until = "";
+                if (req.Date == DateOnly.FromDateTime(DateTime.Now))
+                    until = BonusGrant.Grant(req.UserId, minutes, DateTime.Now).UntilText;
+                else
+                    UsageRepository.AddBonusMinutes(req.UserId, req.Date, minutes);
                 var user = UserRepository.GetAll().FirstOrDefault(u => u.Id == req.UserId);
                 if (user != null)
                 {
-                    EventRepository.LogEvent(user.Sid, EventType.LOGIN, $"Web Admin approved Request #{requestId} (+{minutes}m)");
+                    EventRepository.LogEvent(user.Sid, EventType.LOGIN, $"Web Admin approved Request #{requestId} (+{minutes}m){until}");
                     var active = SessionManager.GetActiveSessions().FirstOrDefault(s => s.Sid == user.Sid);
                     if (active.Sid != null)
                     {
                         var msg = SettingsRepository.GetMessage(SettingsRepository.KeyMsgBonusGranted, new Dictionary<string, string>
                         {
                             ["minutes"] = minutes.ToString()
-                        });
+                        }) + until;
                         NotificationManager.SendMessage(active.SessionId, "Parental Control", msg, false, 15);
                     }
                 }

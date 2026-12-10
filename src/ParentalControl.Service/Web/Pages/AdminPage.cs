@@ -609,6 +609,9 @@ public static class AdminPage
                                         <button class="btn btn-warning" style="padding:0.25rem 0.5rem" onclick="openLockModal(${s.sessionId}, '${s.username}')">🔒 Lock</button>
                                         <button class="btn btn-success" style="padding:0.25rem 0.5rem" onclick="grantTime(${s.userId}, 15)">+15m</button>
                                         <button class="btn btn-success" style="padding:0.25rem 0.5rem" onclick="grantTime(${s.userId}, 30)">+30m</button>
+                                        <button class="btn btn-secondary" style="padding:0.25rem 0.5rem" onclick="grantTime(${s.userId}, -15)">−15m</button>
+                                        <button class="btn btn-secondary" style="padding:0.25rem 0.5rem" onclick="grantTime(${s.userId}, -30)">−30m</button>
+                                        <button class="btn btn-secondary" style="padding:0.25rem 0.5rem" onclick="grantTime(${s.userId}, -60)">−60m</button>
                                         <button class="btn btn-danger" style="padding:0.25rem 0.5rem" onclick="forceLogoff(${s.sessionId})">Logoff</button>
                                 </td>
                             </tr>`;
@@ -781,7 +784,10 @@ public static class AdminPage
                 }
 
                 async function grantTime(userId, minutes) {
-                    if (!confirm(`Grant +${minutes} bonus minutes to this user?`)) return;
+                    const ask = minutes > 0
+                        ? `Grant +${minutes} bonus minutes to this user?`
+                        : `Take ${-minutes} minutes away from this user today?`;
+                    if (!confirm(ask)) return;
                     await fetch('/api/admin/grant', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },

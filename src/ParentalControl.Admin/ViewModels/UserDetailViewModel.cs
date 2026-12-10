@@ -128,11 +128,10 @@ public partial class UserDetailViewModel : ObservableObject
 
     private void GrantBonus(int minutes)
     {
-        var today = DateOnly.FromDateTime(DateTime.Now);
-        UsageRepository.AddBonusMinutes(User.Id, today, minutes);
-        EventRepository.LogEvent(User.Sid, EventType.LOGIN, $"Admin granted +{minutes}m bonus time");
+        var result = BonusGrant.Grant(User.Id, minutes, DateTime.Now);
+        EventRepository.LogEvent(User.Sid, EventType.LOGIN, $"Admin granted +{minutes}m bonus time{result.UntilText}");
         RefreshUser();
-        MessageBox.Show($"Granted +{minutes} minutes bonus screen time for today.", "Bonus Added", MessageBoxButton.OK, MessageBoxImage.Information);
+        MessageBox.Show($"Granted +{minutes} minutes bonus screen time for today.{result.UntilText}", "Bonus Added", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     public void LoadWeeklySchedule()

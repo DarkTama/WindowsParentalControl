@@ -2,7 +2,13 @@ using ParentalControl.Core.Data;
 
 namespace ParentalControl.Core.Models;
 
-public sealed record BonusGrantResult(int TotalBonusMinutes, TimeOnly? ScheduleEndExtendedTo);
+public sealed record BonusGrantResult(int TotalBonusMinutes, TimeOnly? ScheduleEndExtendedTo)
+{
+    /// <summary>" (boleh sampai HH:mm)" when the window end moved, else empty. For confirmation messages.</summary>
+    public string UntilText => ScheduleEndExtendedTo is { } e
+        ? $" (boleh sampai {e.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture)})"
+        : "";
+}
 
 /// <summary>
 /// Granting or taking time. "+N" gives the user N minutes more than they had left: what they had left ends

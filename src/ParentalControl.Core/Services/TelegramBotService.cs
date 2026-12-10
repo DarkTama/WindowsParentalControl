@@ -351,7 +351,12 @@ public sealed class TelegramBotService
         if (action == "approve")
         {
             GraceRequestRepository.Resolve(requestId, "APPROVED");
-            UsageRepository.AddBonusMinutes(req.UserId, req.Date, bonusMins);
+            // Only a grant for today can move today's window; a future-dated one just adds minutes.
+            var until = "";
+            if (req.Date == DateOnly.FromDateTime(DateTime.Now))
+                until = BonusGrant.Grant(req.UserId, bonusMins, DateTime.Now).UntilText;
+            else
+                UsageRepository.AddBonusMinutes(req.UserId, req.Date, bonusMins);
 
             var user = UserRepository.GetAll().FirstOrDefault(u => u.Id == req.UserId);
             if (user != null)
@@ -363,14 +368,14 @@ public sealed class TelegramBotService
                 if (userSession.Sid != null)
                 {
                     NotificationManager.SendMessage(userSession.SessionId, "Parental Control — Tambahan Waktu Disetujui!",
-                        $"Kabar baik! Administrator telah menyetujui tambahan waktu layar sebesar +{bonusMins} menit untuk hari ini.",
+                        $"Kabar baik! Administrator telah menyetujui tambahan waktu layar sebesar +{bonusMins} menit untuk hari ini{until}.",
                         isWarning: false, timeoutSeconds: 20);
                 }
             }
 
             await AnswerCallbackQueryAsync(botToken, callbackId, $"Approved +{bonusMins}m!");
             await EditMessageTextAsync(botToken, configuredChatId, messageId,
-                $"✅ *Screen Time Request #{requestId} APPROVED* (+{bonusMins} mins)\nResolved at {DateTime.Now:HH:mm:ss}");
+                $"✅ *Screen Time Request #{requestId} APPROVED* (+{bonusMins} mins){until}\nResolved at {DateTime.Now:HH:mm:ss}");
         }
         else if (action == "app_exc")
         {

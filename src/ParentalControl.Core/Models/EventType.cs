@@ -15,5 +15,6 @@ public enum EventType
     SECURITY_ALERT,
     PROMPT_SENT,
     PROMPT_ANSWERED,
-    PROMPT_TIMEOUT
+    PROMPT_TIMEOUT,
+    BONUS_TAKEN
 }
