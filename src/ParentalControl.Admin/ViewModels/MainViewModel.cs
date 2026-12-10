@@ -1,133 +1,88 @@
-using ParentalControl.Core.Data;
-using System.ServiceProcess;
-using System.Windows.Media;
+using System.Diagnostics;
+using System.Windows;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
+using ParentalControl.Admin.Services;
+using ParentalControl.Core;
+using ParentalControl.Core.Setup;
+using ParentalControl.Shared;
 
 namespace ParentalControl.Admin.ViewModels;
 
+/// <summary>The shell: sidebar state plus the page shown, either the setup wizard or the status page.</summary>
 public partial class MainViewModel : ObservableObject
 {
-    private const string ServiceName = "ParentalControl.Service";
-
-    private readonly DashboardViewModel _dashboardVm;
-    private readonly DispatcherTimer _serviceTimer;
-    private SettingsViewModel? _settingsVm;
+    private readonly Func<ServiceState> _probe;
+    private readonly Func<IEnumerable<NetworkCandidate>> _network;
+    private DispatcherTimer? _timer;
 
     [ObservableProperty]
-    private ObservableObject _currentView = null!;
+    [NotifyPropertyChangedFor(nameof(IsWizard))]
+    private ObservableObject _current = null!;
 
     [ObservableProperty]
-    private string _serviceStatusText = "Service: ...";
+    private ServiceState _service;
 
     [ObservableProperty]
-    private SolidColorBrush _serviceStatusColor = Brushes.Gray;
+    private string _versionPort = "";
 
     [ObservableProperty]
-    private bool _isServiceRunning;
+    private string? _loadError;
 
-    public MainViewModel()
+    /// <param name="probe">Replaced by UiSmoke, so rendering never asks about the real service.</param>
+    /// <param name="network">Replaced by UiSmoke with a fixed address.</param>
+    public MainViewModel(Func<ServiceState>? probe = null, Func<IEnumerable<NetworkCandidate>>? network = null)
     {
-        _dashboardVm = new DashboardViewModel(NavigateToUserDetail);
-        CurrentView = _dashboardVm;
-        _dashboardVm.LoadAll();
-        _dashboardVm.LoadAll();
-        CheckFirstLaunchLanguagePreset();
-        UpdateServiceStatus();
-        _serviceTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
-        _serviceTimer.Tick += (_, _) => UpdateServiceStatus();
-        _serviceTimer.Start();
+        _probe = probe ?? ServiceMonitor.Check;
+        _network = network ?? WebAddress.Detect;
+        if (SetupState.NeedsWizard()) ShowWizard();
+        else ShowStatus();
+        Refresh();
     }
 
-    public void StopServicePolling() => _serviceTimer.Stop();
+    public static int WebPort => WebAddress.Port(Environment.GetEnvironmentVariable("PARENTAL_CONTROL_WEB_PORT"));
 
-    private void UpdateServiceStatus()
+    public bool IsWizard => Current is WizardViewModel;
+
+    public bool IsThemeSystem { get => ThemeManager.Mode == "system"; set => SetTheme(value, "system"); }
+    public bool IsThemeLight { get => ThemeManager.Mode == "light"; set => SetTheme(value, "light"); }
+    public bool IsThemeDark { get => ThemeManager.Mode == "dark"; set => SetTheme(value, "dark"); }
+
+    private static void SetTheme(bool chosen, string mode)
+    {
+        if (chosen) ThemeManager.SetMode(mode);
+    }
+
+    /// <summary>Opens through Explorer, so the browser does not inherit this app's administrator rights.</summary>
+    public static void OpenWeb()
     {
         try
         {
-            using var sc = new ServiceController(ServiceName);
-            if (sc.Status == ServiceControllerStatus.Running)
-            {
-                ServiceStatusText = "Service: Up";
-                ServiceStatusColor = Brushes.Green;
-                IsServiceRunning = true;
-                return;
-            }
+            Process.Start("explorer.exe", WebAddress.AdminUrl("localhost", WebPort))?.Dispose();
         }
-        catch
+        catch (Exception ex)
         {
-            // Service not registered in Windows Service Manager (e.g. running in console / dev mode)
+            MessageBox.Show(L.T("admin.error", ex.Message), L.T("admin.window_title"), MessageBoxButton.OK, MessageBoxImage.Error);
         }
-
-        try
-        {
-            var processes = System.Diagnostics.Process.GetProcessesByName("ParentalControl.Service");
-            if (processes.Length > 0)
-            {
-                ServiceStatusText = "Service: Up (Console)";
-                ServiceStatusColor = Brushes.Green;
-                IsServiceRunning = true;
-                return;
-            }
-        }
-        catch
-        {
-        }
-
-        ServiceStatusText = "Service: Down";
-        ServiceStatusColor = Brushes.Red;
-        IsServiceRunning = false;
     }
 
-    private void NavigateToUserDetail(UserRow user)
+    public void ShowStatus() => Current = new StatusViewModel(ShowWizard, _network);
+
+    public void ShowWizard() => Current = new WizardViewModel(ShowStatus);
+
+    public void Start()
     {
-        var detailVm = new UserDetailViewModel(user, _dashboardVm.SidToUsername, NavigateBack);
-        CurrentView = detailVm;
-        detailVm.LoadAll();
+        _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+        _timer.Tick += (_, _) => Refresh();
+        _timer.Start();
     }
 
-    [CommunityToolkit.Mvvm.Input.RelayCommand]
-    private void ShowDashboard()
-    {
-        NavigateBack();
-    }
+    public void Stop() => _timer?.Stop();
 
-    [CommunityToolkit.Mvvm.Input.RelayCommand]
-    private void ShowSettings()
+    private void Refresh()
     {
-        _settingsVm = new SettingsViewModel(NavigateBack);
-        CurrentView = _settingsVm;
-    }
-
-    private void NavigateBack()
-    {
-        _dashboardVm.LoadAll();
-        CurrentView = _dashboardVm;
-    }
-
-    private void CheckFirstLaunchLanguagePreset()
-    {
-        var existing = SettingsRepository.Get(SettingsRepository.KeyLanguagePreset);
-        if (string.IsNullOrWhiteSpace(existing))
-        {
-            var result = System.Windows.MessageBox.Show(
-                "Welcome to Parental Control!\n\n" +
-                "Please choose your default language preset for child notifications, screen warnings, and the time request portal:\n\n" +
-                "• Click [YES] for Bahasa Indonesia (Default)\n" +
-                "• Click [NO] for English\n\n" +
-                "(Note: You can customize every alert message or change presets anytime later under Settings.)",
-                "Parental Control — Initial Setup",
-                System.Windows.MessageBoxButton.YesNo,
-                System.Windows.MessageBoxImage.Question);
-
-            if (result == System.Windows.MessageBoxResult.Yes)
-            {
-                SettingsRepository.ApplyLanguagePreset("id");
-            }
-            else
-            {
-                SettingsRepository.ApplyLanguagePreset("en");
-            }
-        }
+        Service = _probe();
+        VersionPort = L.T("admin.service.version_port", AppVersion.DisplayName, WebPort);
+        (Current as StatusViewModel)?.Web.Refresh();
     }
 }

@@ -1,0 +1,99 @@
+<UserControl x:Class="ParentalControl.Admin.Views.TotpSection"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Focusable="False">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="Visible" />
+    </UserControl.Resources>
+    <Border Style="{StaticResource Card}">
+        <StackPanel>
+            <TextBlock Style="{StaticResource Text.Title}" FontSize="16" Text="{DynamicResource admin.totp.title}" />
+            <TextBlock Style="{StaticResource Text.Body}" Text="{DynamicResource admin.totp.intro}" Margin="0,8,0,0" />
+
+            <TextBlock Style="{StaticResource Text.Body}" FontWeight="SemiBold" Foreground="{DynamicResource --success}"
+                       Text="{DynamicResource admin.totp.on}" Margin="0,12,0,0"
+                       Visibility="{Binding IsSettled, Converter={StaticResource Visible}}" />
+            <TextBlock Margin="0,12,0,0" Text="{DynamicResource admin.totp.off}">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Body}">
+                        <Setter Property="Foreground" Value="{DynamicResource --warning}" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsEnabled}" Value="True">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+            <TextBlock Style="{StaticResource Text.Body}" Foreground="{DynamicResource --warning}" Margin="0,12,0,0"
+                       Text="{DynamicResource admin.totp.new_key_warning}"
+                       Visibility="{Binding IsReplacing, Converter={StaticResource Visible}}" />
+
+            <Grid Margin="0,12,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Image Source="{Binding Qr}" Width="160" Height="160" VerticalAlignment="Top"
+                       RenderOptions.BitmapScalingMode="NearestNeighbor"
+                       AutomationProperties.Name="{DynamicResource admin.totp.scan}" />
+                <StackPanel Grid.Column="1" Margin="16,0,0,0">
+                    <TextBlock Style="{StaticResource Text.Body}" Text="{DynamicResource admin.totp.scan}" />
+                    <TextBlock Style="{StaticResource Text.Label}" Text="{DynamicResource admin.totp.key}" Margin="0,12,0,6" />
+                    <TextBox Text="{Binding Secret, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" FontFamily="Consolas"
+                             AutomationProperties.Name="{DynamicResource admin.totp.key}" />
+                    <Button HorizontalAlignment="Left" Margin="0,8,0,0" Command="{Binding CopyCommand}">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource Btn.Secondary}">
+                                <Setter Property="Content" Value="{DynamicResource admin.copy}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Copied}" Value="True">
+                                        <Setter Property="Content" Value="{DynamicResource admin.copied}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+                </StackPanel>
+            </Grid>
+
+            <StackPanel Margin="0,16,0,0" Visibility="{Binding NeedsCode, Converter={StaticResource Visible}}">
+                <TextBlock Style="{StaticResource Text.Label}" Text="{DynamicResource admin.totp.code}" Margin="0,0,0,6" />
+                <WrapPanel>
+                    <TextBox Width="160" MaxLength="7" Margin="0,0,8,8" VerticalAlignment="Center"
+                             Text="{Binding Code, UpdateSourceTrigger=PropertyChanged}"
+                             AutomationProperties.Name="{DynamicResource admin.totp.code}">
+                        <TextBox.InputBindings>
+                            <KeyBinding Key="Enter" Command="{Binding ActivateCommand}" />
+                        </TextBox.InputBindings>
+                    </TextBox>
+                    <Button Style="{StaticResource Btn.Primary}" Margin="0,0,8,8"
+                            Content="{DynamicResource admin.totp.activate}" Command="{Binding ActivateCommand}" />
+                    <Button Style="{StaticResource Btn.Secondary}" Margin="0,0,0,8" VerticalAlignment="Center"
+                            Content="{DynamicResource admin.cancel}" Command="{Binding CancelCommand}"
+                            Visibility="{Binding IsReplacing, Converter={StaticResource Visible}}" />
+                </WrapPanel>
+            </StackPanel>
+
+            <WrapPanel Margin="0,16,0,0" Visibility="{Binding IsSettled, Converter={StaticResource Visible}}">
+                <Button Style="{StaticResource Btn.Secondary}" Margin="0,0,8,0"
+                        Content="{DynamicResource admin.totp.new_key}" Command="{Binding NewKeyCommand}" />
+                <Button Style="{StaticResource Btn.Danger}"
+                        Content="{DynamicResource admin.totp.disable}" Command="{Binding DisableCommand}" />
+            </WrapPanel>
+
+            <TextBlock Margin="0,8,0,0" Text="{Binding Error}">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Body}">
+                        <Setter Property="Foreground" Value="{DynamicResource --danger}" />
+                        <Style.Triggers>
+                            <Trigger Property="Text" Value="">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </Trigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+        </StackPanel>
+    </Border>
+</UserControl>

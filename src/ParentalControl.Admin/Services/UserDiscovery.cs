@@ -1,17 +1,13 @@
 using System.Security.Principal;
 using System.DirectoryServices.AccountManagement;
+using ParentalControl.Core.Setup;
 
 namespace ParentalControl.Admin.Services;
 
 public static class UserDiscovery
 {
-    public static List<(string Sid, string Username)> GetNonAdminLocalUsers()
-    {
-        return GetAllLocalUsers()
-            .Where(u => !u.IsAdmin)
-            .Select(u => (u.Sid, u.Username))
-            .ToList();
-    }
+    public static List<WindowsAccount> GetAccounts() =>
+        GetAllLocalUsers().Select(u => new WindowsAccount(u.Sid, u.Username, u.IsAdmin)).ToList();
 
     public static List<(string Sid, string Username, bool IsAdmin)> GetAllLocalUsers()
     {
