@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using ParentalControl.Shared;
 using WinFormsScreen = System.Windows.Forms.Screen;
 
 namespace ParentalControl.Agent;
@@ -13,6 +14,7 @@ public partial class FullscreenSettingsWindow : Window
     public FullscreenSettingsWindow(WidgetSettings settings, Action<WidgetSettings>? onSave = null, Action<WidgetSettings>? onPreview = null)
     {
         InitializeComponent();
+        ThemeManager.Attach(this);
         _settings = settings;
         _onSave = onSave;
         _onPreview = onPreview;
@@ -27,8 +29,8 @@ public partial class FullscreenSettingsWindow : Window
         var screens = WinFormsScreen.AllScreens;
         for (int i = 0; i < screens.Length; i++)
         {
-            var isPrimary = screens[i].Primary ? " (Utama)" : "";
-            var text = $"Monitor {i + 1}{isPrimary} [{screens[i].Bounds.Width}x{screens[i].Bounds.Height}]";
+            var text = L.T("agent.settings.monitor_item", i + 1, screens[i].Bounds.Width, screens[i].Bounds.Height);
+            if (screens[i].Primary) text += " " + L.T("agent.settings.primary");
             var item = new ComboBoxItem { Content = text, Tag = i };
             MonitorCombo.Items.Add(item);
         }
@@ -58,6 +60,16 @@ public partial class FullscreenSettingsWindow : Window
 
         // Auto collapse
         AutoCollapseCheck.IsChecked = _settings.AutoCollapseSingleScreen;
+
+        // Theme: the current mode, changed only on Save
+        foreach (ComboBoxItem item in ThemeCombo.Items)
+        {
+            if (item.Tag?.ToString() == ThemeManager.Mode)
+            {
+                ThemeCombo.SelectedItem = item;
+                break;
+            }
+        }
     }
 
     private WidgetSettings ReadFromUI()
@@ -75,6 +87,9 @@ public partial class FullscreenSettingsWindow : Window
         };
         return settings;
     }
+
+    private string SelectedTheme() =>
+        ThemeCombo.SelectedItem is ComboBoxItem { Tag: string mode } ? mode : ThemeManager.Mode;
 
     private void OpacitySlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
@@ -95,6 +110,7 @@ public partial class FullscreenSettingsWindow : Window
         var newSettings = ReadFromUI();
         newSettings.Save();
         _onSave?.Invoke(newSettings);
+        ThemeManager.SetMode(SelectedTheme());
         Close();
     }
 
