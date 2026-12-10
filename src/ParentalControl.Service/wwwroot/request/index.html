@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script>try{var m=localStorage.getItem('pc.theme');if(m==='light'||m==='dark')document.documentElement.dataset.theme=m}catch(e){}</script>
+  <link rel="stylesheet" href="/assets/css/tokens.css">
+  <link rel="stylesheet" href="/assets/css/base.css">
+  <link rel="stylesheet" href="/assets/css/request.css">
+  <title>Parental Control</title>
+</head>
+<body>
+  <div class="top-controls">
+    <button type="button" class="control" id="theme-toggle" hidden></button>
+    <button type="button" class="control" id="lang-toggle" hidden></button>
+  </div>
+
+  <div class="card" id="loadError" role="alert" hidden>
+    <div class="banner banner-error">⚠️ <span data-i18n="request.load.error"></span></div>
+    <button type="button" class="submit-btn" id="retryBtn" data-i18n="request.load.retry"></button>
+  </div>
+
+  <main class="card" id="portal" hidden>
+    <div class="header-row">
+      <h1>🎮 <span data-i18n="request.heading"></span></h1>
+      <div class="header-badges">
+        <span class="session-badge" id="sessionBadge"></span>
+        <div class="user-badge"><span data-i18n="request.account"></span> <strong id="username"></strong></div>
+      </div>
+    </div>
+
+    <div class="timer-panel">
+      <div class="timer-label" data-i18n="request.timer.label"></div>
+      <div class="timer-value" id="countdownTimer">--:--</div>
+      <div class="timer-curfew"><span data-i18n="request.timer.curfew"></span> <strong id="curfew"></strong></div>
+    </div>
+
+    <div class="banner-decline" id="declineBanner" hidden>
+      <div class="decline-header">
+        <span>🚫</span>
+        <span class="decline-title" id="declineTitle"></span>
+      </div>
+      <div class="decline-text" id="declineText"></div>
+    </div>
+
+    <div class="schedule-panel" id="schedulePanel" hidden>
+      <div class="schedule-header">
+        <span class="schedule-title">📅 <span data-i18n="request.schedule.title"></span></span>
+        <span class="schedule-baseline" id="scheduleBaseline"></span>
+      </div>
+
+      <div class="day-strip" id="dayStrip"></div>
+
+      <div class="active-day-card">
+        <div class="card-day-header">
+          <div>
+            <span class="card-day-title" id="activeDayTitle"></span>
+            <span class="card-day-subtitle" id="activeDaySubtitle"></span>
+          </div>
+          <span class="badge-tag" id="activeDayBadge"></span>
+        </div>
+        <div class="card-day-metrics">
+          <div class="metric-box">
+            <span class="metric-label" data-i18n="request.day.quota_label"></span>
+            <span class="metric-val" id="activeDayMinutes"></span>
+          </div>
+          <div class="metric-box">
+            <span class="metric-label" data-i18n="request.day.window_label"></span>
+            <span class="metric-val" id="activeDayCurfew"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="banner banner-info" id="adminBanner" hidden></div>
+    <div class="banner banner-error" id="offlineAlert" hidden>⚠️ <span data-i18n="request.offline"></span></div>
+    <div class="banner" id="limitAlert" hidden></div>
+    <div class="banner" id="feedback" role="status" hidden></div>
+
+    <div class="tabs">
+      <button type="button" class="tab-btn active" id="tabBtnExt">⏱️ <span data-i18n="request.tab.today"></span></button>
+      <button type="button" class="tab-btn" id="tabBtnSched">📅 <span data-i18n="request.tab.schedule"></span></button>
+    </div>
+
+    <form id="formExt">
+      <span class="field-label" data-i18n="request.ext.choose"></span>
+      <div class="radio-group">
+        <div class="radio-btn">
+          <input type="radio" id="m15" name="minutes" value="15" checked>
+          <label for="m15" data-i18n="request.ext.m15"></label>
+        </div>
+        <div class="radio-btn">
+          <input type="radio" id="m30" name="minutes" value="30">
+          <label for="m30" data-i18n="request.ext.m30"></label>
+        </div>
+        <div class="radio-btn">
+          <input type="radio" id="m60" name="minutes" value="60">
+          <label for="m60" data-i18n="request.ext.m60"></label>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="extReason" class="field-label" data-i18n="request.ext.reason"></label>
+        <textarea id="extReason" data-i18n-placeholder="request.ext.placeholder" required></textarea>
+      </div>
+
+      <button type="submit" class="submit-btn" id="btnExt"></button>
+    </form>
+
+    <form id="formSched" hidden>
+      <div class="form-row">
+        <div>
+          <label for="schedDate" class="field-label" data-i18n="request.sched.date"></label>
+          <input type="date" id="schedDate" required>
+        </div>
+        <div>
+          <label for="schedMinutes" class="field-label" data-i18n="request.sched.minutes"></label>
+          <select id="schedMinutes">
+            <option value="60" data-i18n="request.sched.opt60"></option>
+            <option value="90" data-i18n="request.sched.opt90"></option>
+            <option value="120" data-i18n="request.sched.opt120" selected></option>
+            <option value="150" data-i18n="request.sched.opt150"></option>
+            <option value="180" data-i18n="request.sched.opt180"></option>
+            <option value="240" data-i18n="request.sched.opt240"></option>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div>
+          <label for="schedStart" class="field-label" data-i18n="request.sched.start"></label>
+          <input type="time" id="schedStart" value="08:00" required>
+        </div>
+        <div>
+          <label for="schedEnd" class="field-label" data-i18n="request.sched.end"></label>
+          <input type="time" id="schedEnd" value="21:00" required>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="schedReason" class="field-label" data-i18n="request.sched.reason"></label>
+        <textarea id="schedReason" data-i18n-placeholder="request.sched.placeholder" required></textarea>
+      </div>
+
+      <button type="submit" class="submit-btn" id="btnSched"></button>
+    </form>
+  </main>
+
+  <script type="module" src="/assets/js/request.js"></script>
+</body>
+</html>
