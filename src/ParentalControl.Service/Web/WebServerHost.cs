@@ -760,7 +760,7 @@ public sealed class WebServerHost : BackgroundService
 
             if (isTotpEnabled && !IsAdminAuthenticated(ctx))
             {
-                return Results.Content(AdminPage.RenderLogin(), "text/html");
+                return WebAssets.Html("admin/login.html");
             }
 
             return Results.Content(AdminPage.RenderDashboard(), "text/html");
@@ -802,7 +802,7 @@ public sealed class WebServerHost : BackgroundService
                 return Results.Redirect("/admin");
             }
 
-            return Results.Content(AdminPage.RenderLogin("Invalid code. Please try again."), "text/html");
+            return Results.Redirect("/admin?error=1");
         });
 
         app.MapGet("/api/admin/logout", (HttpContext ctx) =>

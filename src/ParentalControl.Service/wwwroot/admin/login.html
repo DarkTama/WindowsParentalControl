@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script>try{var m=localStorage.getItem('pc.theme');if(m==='light'||m==='dark')document.documentElement.dataset.theme=m}catch(e){}</script>
+  <link rel="stylesheet" href="/assets/css/tokens.css">
+  <link rel="stylesheet" href="/assets/css/base.css">
+  <title data-i18n="login.title">Parental Control Admin</title>
+  <style>
+    body {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      padding: 1rem;
+      box-sizing: border-box;
+    }
+
+    .top-controls {
+      display: flex;
+      justify-content: flex-end;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+      width: 100%;
+      max-width: 400px;
+      margin: 0 auto;
+    }
+
+    .control {
+      background-color: var(--raised);
+      color: var(--fg-strong);
+      border: 1px solid var(--line);
+      border-radius: 0.5rem;
+      padding: 0.45rem 0.85rem;
+      font: inherit;
+      font-size: 0.8rem;
+      font-weight: 600;
+    }
+
+    .page {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .card {
+      background-color: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 1rem;
+      padding: 2rem;
+      max-width: 400px;
+      width: 100%;
+      box-shadow: var(--shadow-elevated);
+      transition: background-color 200ms, border-color 200ms;
+    }
+
+    h1 {
+      font-size: 1.25rem;
+      margin: 0 0 0.5rem;
+      color: var(--fg-strong);
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .intro {
+      font-size: 0.875rem;
+      color: var(--fg-muted);
+      margin: 0 0 1.5rem;
+    }
+
+    .banner {
+      padding: 0.75rem 1rem;
+      border-radius: 0.5rem;
+      margin: 0 0 1.5rem;
+      font-size: 0.875rem;
+      background-color: var(--danger-bg);
+      color: var(--danger);
+      border: 1px solid var(--danger);
+    }
+
+    .banner[hidden] {
+      display: none;
+    }
+
+    label {
+      display: block;
+      font-size: 0.875rem;
+      color: var(--fg);
+      margin-bottom: 0.5rem;
+      font-weight: 500;
+    }
+
+    input[type="text"] {
+      width: 100%;
+      box-sizing: border-box;
+      background-color: var(--bg);
+      color: var(--fg-strong);
+      border: 2px solid var(--line);
+      border-radius: 0.5rem;
+      padding: 0.875rem;
+      font: inherit;
+      font-size: 1.5rem;
+      text-align: center;
+      letter-spacing: 0.5rem;
+      margin-bottom: 1.5rem;
+    }
+
+    .primary {
+      width: 100%;
+      background-color: var(--accent);
+      color: var(--on-accent);
+      border: none;
+      border-radius: 0.5rem;
+      padding: 0.875rem;
+      font: inherit;
+      font-size: 1rem;
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+  <div class="top-controls">
+    <button type="button" class="control" id="theme-toggle"></button>
+    <button type="button" class="control" id="lang-toggle"></button>
+  </div>
+
+  <main class="page">
+    <section class="card">
+      <h1>🛡️ <span data-i18n="login.heading"></span></h1>
+      <p class="intro" data-i18n="login.intro"></p>
+
+      <div class="banner" id="login-error" role="alert" hidden>❌ <span data-i18n="login.error.invalid"></span></div>
+
+      <form method="POST" action="/api/admin/login">
+        <label for="code" data-i18n="login.code.label"></label>
+        <input type="text" id="code" name="code" maxlength="6" pattern="[0-9]{6}" inputmode="numeric" autocomplete="one-time-code" autofocus required data-i18n-placeholder="login.code.placeholder">
+        <button type="submit" class="primary" data-i18n="login.submit"></button>
+      </form>
+    </section>
+  </main>
+
+  <script type="module" src="/assets/js/login.js"></script>
+</body>
+</html>

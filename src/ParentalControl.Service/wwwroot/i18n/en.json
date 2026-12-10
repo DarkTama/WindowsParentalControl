@@ -6,5 +6,19 @@
   "common.lang.en": "English",
   "common.retry": "Try again",
   "common.cancel": "Cancel",
-  "common.save": "Save"
+  "common.save": "Save",
+  "login.title": "Parental Control Admin — Login",
+  "login.heading": "Admin Authentication",
+  "login.intro": "Enter the 6-digit code from your Authenticator app.",
+  "login.code.label": "Authenticator code",
+  "login.code.placeholder": "000000",
+  "login.submit": "Verify & log in",
+  "login.error.invalid": "Invalid code. Please try again.",
+  "login.theme.label": "Theme",
+  "login.theme.system": "System",
+  "login.theme.light": "Light",
+  "login.theme.dark": "Dark",
+  "login.lang.label": "Language",
+  "login.lang.id": "ID",
+  "login.lang.en": "EN"
 }

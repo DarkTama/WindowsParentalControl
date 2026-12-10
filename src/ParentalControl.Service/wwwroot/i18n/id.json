@@ -6,5 +6,19 @@
   "common.lang.en": "English",
   "common.retry": "Coba lagi",
   "common.cancel": "Batal",
-  "common.save": "Simpan"
+  "common.save": "Simpan",
+  "login.title": "Parental Control Admin — Masuk",
+  "login.heading": "Autentikasi Admin",
+  "login.intro": "Masukkan kode 6 digit dari aplikasi Authenticator Anda.",
+  "login.code.label": "Kode Authenticator",
+  "login.code.placeholder": "000000",
+  "login.submit": "Verifikasi & Masuk",
+  "login.error.invalid": "Kode salah. Silakan coba lagi.",
+  "login.theme.label": "Tema",
+  "login.theme.system": "Sistem",
+  "login.theme.light": "Terang",
+  "login.theme.dark": "Gelap",
+  "login.lang.label": "Bahasa",
+  "login.lang.id": "ID",
+  "login.lang.en": "EN"
 }
