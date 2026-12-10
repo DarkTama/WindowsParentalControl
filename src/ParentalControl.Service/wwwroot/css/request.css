@@ -384,7 +384,9 @@ h1 {
 
 .radio-btn { position: relative; }
 
-.radio-btn input {
+/* :disabled repeated so the generic input:disabled opacity cannot show the radio. */
+.radio-btn input,
+.radio-btn input:disabled {
   position: absolute;
   opacity: 0;
   pointer-events: none;
