@@ -1,0 +1,62 @@
+/* Base styles shared by every web page. Colours come from tokens.css only. */
+
+html {
+  color-scheme: light dark;
+}
+
+body {
+  margin: 0;
+  background-color: var(--bg);
+  color: var(--fg);
+  font-family: 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  transition: background-color 200ms, color 200ms;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+button,
+[role="button"],
+a.button {
+  cursor: pointer;
+  transition: transform 160ms var(--ease-out), background-color 200ms, border-color 200ms, color 200ms;
+}
+
+button:active,
+[role="button"]:active,
+a.button:active {
+  transform: scale(0.97);
+}
+
+.surface {
+  background-color: var(--surface);
+  border-color: var(--line);
+  transition: background-color 200ms, color 200ms, border-color 200ms;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  button:hover:not(:disabled),
+  [role="button"]:hover,
+  a.button:hover {
+    filter: brightness(1.06);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button,
+  [role="button"],
+  a.button,
+  body,
+  .surface {
+    transition: none;
+  }
+
+  button:active,
+  [role="button"]:active,
+  a.button:active {
+    transform: none;
+  }
+}

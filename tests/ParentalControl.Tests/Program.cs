@@ -1,5 +1,6 @@
 using ParentalControl.Core.Platform;
 using System.Diagnostics;
+using System.Text.RegularExpressions;
 using ParentalControl.Core.Data;
 using ParentalControl.Core.Models;
 using ParentalControl.Core.Security;
@@ -559,6 +560,31 @@ Debug.Assert(remainingEvents.Count <= 3, "At most 3 events remain");
 Debug.Assert(remainingEvents.Any(e => e.Details == "trim-test-4"), "Newest event survives");
 Console.WriteLine("✅ Event Log Cap Verification Passed.");
 
+// Web tokens: contrast, token values and banned CSS
+var wwwRoot = Path.Combine(RepoRoot(), "src/ParentalControl.Service/wwwroot");
+var tokensCss = File.ReadAllText(Path.Combine(wwwRoot, "css/tokens.css"));
+var darkTokens = CssVars(tokensCss, ":root");
+var lightTokens = CssVars(tokensCss, ":root[data-theme=light]");
+foreach (var (themeTokens, themeName) in new[] { (darkTokens, "dark"), (lightTokens, "light") })
+{
+    foreach (var (fgVar, bgVar) in new[] { ("--fg-strong", "--bg"), ("--fg-strong", "--surface"), ("--fg", "--surface"), ("--fg", "--raised"),
+        ("--fg-muted", "--surface"), ("--fg-muted", "--bg"), ("--on-accent", "--accent"), ("--accent-text", "--surface"),
+        ("--info", "--surface"), ("--success", "--success-bg"), ("--warning", "--warning-bg"), ("--danger", "--danger-bg"), ("--on-danger", "--danger-solid") })
+        Debug.Assert(Contrast(themeTokens[fgVar], themeTokens[bgVar]) >= 4.5, $"{themeName}: {fgVar} on {bgVar} is {Contrast(themeTokens[fgVar], themeTokens[bgVar]):F2}");
+}
+Debug.Assert(darkTokens["--bg"] == "#12141F" && darkTokens["--accent"] == "#D8B46A" && lightTokens["--accent-text"] == "#7A5C1E", "Token values");
+foreach (var cssFile in Directory.EnumerateFiles(wwwRoot, "*.*", SearchOption.AllDirectories)
+             .Where(p => p.EndsWith(".css") || p.EndsWith(".html") || p.EndsWith(".js")))
+{
+    var cssSrc = File.ReadAllText(cssFile);
+    foreach (var banned in new[] { "gradient", "backdrop-filter", "drop-shadow", "transition: all", "transition-all" })
+        Debug.Assert(!cssSrc.Contains(banned, StringComparison.OrdinalIgnoreCase), $"{banned} in {cssFile}");
+    if (cssFile.EndsWith(".css"))
+        foreach (var cssBlock in cssSrc.Split('}'))
+            Debug.Assert(!(cssBlock.Contains("var(--raised)") && cssBlock.Contains("var(--fg-muted)")), $"muted text on raised in {cssFile}");
+}
+Console.WriteLine("✅ Web Tokens Contrast & Style Rules Passed.");
+
 // Cleanup test user
 UserRepository.DeleteBySid(testSid);
 ScheduleRepository.DeleteForUser(user.Id);
@@ -576,4 +602,50 @@ finally
         }
     }
     catch { }
+}
+
+// ---- Test helpers (file-based checks) ----
+static string RepoRoot()
+{
+    var dir = new DirectoryInfo(AppContext.BaseDirectory);
+    while (dir != null && !File.Exists(Path.Combine(dir.FullName, "ParentalControl.slnx")))
+        dir = dir.Parent;
+    return dir?.FullName ?? throw new InvalidOperationException("Repo root (ParentalControl.slnx) not found");
+}
+
+static Dictionary<string, string> CssVars(string css, string selector)
+{
+    var withoutComments = Regex.Replace(css, @"/\*.*?\*/", "", RegexOptions.Singleline);
+    foreach (Match block in Regex.Matches(withoutComments, @"([^{}]+)\{([^{}]*)\}"))
+    {
+        if (block.Groups[1].Value.Trim() != selector) continue;
+        var vars = new Dictionary<string, string>();
+        foreach (var decl in block.Groups[2].Value.Split(';'))
+        {
+            var idx = decl.IndexOf(':');
+            if (idx <= 0) continue;
+            var name = decl[..idx].Trim();
+            if (!name.StartsWith("--")) continue;
+            vars[name] = decl[(idx + 1)..].Trim().ToUpperInvariant();
+        }
+        return vars;
+    }
+    throw new InvalidOperationException($"Selector '{selector}' not found");
+}
+
+static double Contrast(string hexA, string hexB)
+{
+    static double Luminance(string hex)
+    {
+        var h = hex.TrimStart('#');
+        double Channel(int i)
+        {
+            var c = Convert.ToInt32(h.Substring(i, 2), 16) / 255.0;
+            return c <= 0.03928 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4);
+        }
+        return 0.2126 * Channel(0) + 0.7152 * Channel(2) + 0.0722 * Channel(4);
+    }
+    var l1 = Luminance(hexA);
+    var l2 = Luminance(hexB);
+    return (Math.Max(l1, l2) + 0.05) / (Math.Min(l1, l2) + 0.05);
 }
