@@ -365,6 +365,7 @@
   "component.request.title": "Permintaan waktu · {time}",
   "component.request.body": "{user} minta +{minutes} menit",
   "component.request.schedule_body": "{user} minta jadwal {date}: {minutes} mnt, {start}–{end}",
+  "component.request.schedule_body_one": "{user} minta jadwal {date}: {minutes} menit, {start}–{end}",
   "component.request.approve": "Setujui",
   "component.request.give15": "Beri 15",
   "component.request.decline": "Tolak",
