@@ -210,7 +210,7 @@ public sealed class UsageMonitorWorker : BackgroundService
         var eventsCutoff = DateTime.Now.AddDays(-DatabaseManager.RetentionDays);
         var usageCutoff = today.AddDays(-DatabaseManager.RetentionDays);
 
-        var eventsDeleted = EventRepository.DeleteOlderThan(eventsCutoff);
+        var eventsDeleted = EventRepository.DeleteOlderThan(eventsCutoff) + EventRepository.TrimToNewest();
         var usageDeleted = UsageRepository.DeleteOlderThan(usageCutoff);
         var appUsageDeleted = AppUsageRepository.DeleteOlderThan(usageCutoff);
         var capturesDeleted = ScreenCaptureRepository.PruneOldCaptures(DatabaseManager.CapturesRetentionDays, DatabaseManager.MaxCapturesStorageBytes);

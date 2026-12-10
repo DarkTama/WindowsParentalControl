@@ -305,6 +305,10 @@ Contributions, suggestions, and issue reports are welcome!
 
 ---
 
+## Credits
+
+Several fixes (bonus time that extends the schedule window, administrator detection by SID, times without a colon, event log cap) were ported from [ituzlukov/WindowsParentalControl](https://github.com/ituzlukov/WindowsParentalControl) by Ihor Tuzlukov (MIT).
+
 ## License
 
 This project is licensed under the [MIT License](LICENSE).

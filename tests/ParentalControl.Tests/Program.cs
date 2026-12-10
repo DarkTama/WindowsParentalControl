@@ -539,6 +539,15 @@ foreach (var s in new[] { "", null, "24:00", "2460", "12:60", "abc", "12345", "-
     Debug.Assert(!TimeInput.TryParse(s, out _), $"should reject {s}");
 Console.WriteLine("✅ TimeInput Verification Passed.");
 
+// Event log cap: keep only the newest N rows
+for (var i = 0; i < 5; i++) EventRepository.LogEvent(testSid, EventType.LOGIN, $"trim-test-{i}");
+var trimmed = EventRepository.TrimToNewest(3);
+var remainingEvents = EventRepository.GetEvents();
+Debug.Assert(trimmed >= 2, "Trim should delete at least the 2 oldest");
+Debug.Assert(remainingEvents.Count <= 3, "At most 3 events remain");
+Debug.Assert(remainingEvents.Any(e => e.Details == "trim-test-4"), "Newest event survives");
+Console.WriteLine("✅ Event Log Cap Verification Passed.");
+
 // Cleanup test user
 UserRepository.DeleteBySid(testSid);
 ScheduleRepository.DeleteForUser(user.Id);

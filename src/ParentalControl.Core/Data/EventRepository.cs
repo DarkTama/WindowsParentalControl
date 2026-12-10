@@ -67,6 +67,16 @@ public static class EventRepository
         return events;
     }
 
+    /// <summary>Keeps only the newest <paramref name="keep"/> events; returns rows deleted.</summary>
+    public static int TrimToNewest(int keep = 50_000)
+    {
+        using var connection = DatabaseManager.CreateConnection();
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText = "DELETE FROM events WHERE id NOT IN (SELECT id FROM events ORDER BY id DESC LIMIT @keep)";
+        cmd.Parameters.AddWithValue("@keep", keep);
+        return cmd.ExecuteNonQuery();
+    }
+
     public static int DeleteOlderThan(DateTime cutoff)
     {
         using var connection = DatabaseManager.CreateConnection();
