@@ -429,6 +429,8 @@
   "admin.editor.remove_exception": "Remove exception",
   "admin.editor.remove_confirm": "Remove the exception for {date}?",
   "admin.editor.remove": "Remove",
+  "admin.editor.exception_added": "Exception for {date} saved",
+  "admin.editor.exception_removed": "Exception for {date} removed",
   "admin.editor.dirty": "You have unsaved changes",
   "admin.editor.saved": "{user}'s schedule saved",
   "admin.editor.discard_title": "Discard changes?",
