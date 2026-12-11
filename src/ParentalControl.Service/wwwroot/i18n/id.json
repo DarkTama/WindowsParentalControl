@@ -450,5 +450,7 @@
   "admin.event.turn_passed": "Giliran {user} berakhir",
   "admin.set.turn_wrapup": "Menit untuk menyelesaikan saat ganti giliran",
   "admin.set.turn_wrapup_hint": "Waktu yang didapat anak yang sedang bermain sebelum layarnya dikunci. 1–60.",
-  "admin.set.turn_wrapup_invalid": "Isi angka 1–60."
+  "admin.set.turn_wrapup_invalid": "Isi angka 1–60.",
+  "login.remember": "Ingat perangkat ini (30 hari)",
+  "login.error.throttled": "Terlalu banyak percobaan salah. Coba lagi dalam 5 menit."
 }

@@ -53,7 +53,12 @@ Name: "{group}\{#MyAppName}"; Filename: "{app}\admin\{#MyAppExeName}"; \
 Name: "{commondesktop}\{#MyAppName}"; Filename: "{app}\admin\{#MyAppExeName}"; \
     IconFilename: "{app}\admin\{#MyAppExeName}"; Comment: "Launch Parental Control Admin"
 
+[Dirs]
+; The data folder holds the database and the VPS secret: SYSTEM and Administrators only (the service also applies this at start)
+Name: "{commonappdata}\ParentalControl"
+
 [Run]
+Filename: "{sys}\icacls.exe"; Parameters: """{commonappdata}\ParentalControl"" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F";     StatusMsg: "Securing the data folder..."; Flags: runhidden waituntilterminated
 Filename: "{app}\admin\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent runascurrentuser
 
 [UninstallRun]
