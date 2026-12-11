@@ -127,8 +127,8 @@ public sealed class WebServerHost : BackgroundService
             var promptId = SessionPromptRepository.Create(user.Sid, user.Username, message, urgency, targetDisplay, customOptions);
             EventRepository.LogEvent(user.Sid, EventType.PROMPT_SENT, $"Pesan interaktif dikirim ke {user.Username}: \"{message}\" (Prioritas: {urgency})");
 
-            var activeSession = _sessionTracker.ActiveSessions.Values.FirstOrDefault(s => s.UserSid == user.Sid && !s.IsLocked);
-            if (activeSession != null)
+            var activeSession = SessionManager.GetConnectedSessions().FirstOrDefault(s => s.Sid == user.Sid);
+            if (activeSession.Sid != null)
             {
                 _sessionTracker.EnsureAgentRunning(activeSession.SessionId);
             }
@@ -165,9 +165,10 @@ public sealed class WebServerHost : BackgroundService
 
         TelegramBotService.OnGetActiveSessionsRequested = () =>
         {
-            var list = _sessionTracker.ActiveSessions.Values
-                .Where(s => !s.IsLocked)
-                .Select(s => (s.SessionId, s.Username, s.UserSid))
+            // A Win+L locked child can still be sent a message, so this is not the tracker's unlocked list.
+            var list = SessionManager.GetConnectedSessions()
+                .Where(s => s.Sid != null)
+                .Select(s => (s.SessionId, s.Username, s.Sid!))
                 .ToList();
             return Task.FromResult(list);
         };
@@ -890,7 +891,7 @@ public sealed class WebServerHost : BackgroundService
             else if (user != null)
             {
                 EventRepository.LogEvent(user.Sid, EventType.LOGIN, $"Web Admin granted +{minutes}m bonus{result.UntilText}");
-                var active = SessionManager.GetActiveSessions().FirstOrDefault(s => s.Sid == user.Sid);
+                var active = SessionManager.GetConnectedSessions().FirstOrDefault(s => s.Sid == user.Sid);
                 if (active.Sid != null)
                 {
                     var msg = SettingsRepository.GetMessage(SettingsRepository.KeyMsgBonusGranted, new Dictionary<string, string>
@@ -1003,8 +1004,8 @@ public sealed class WebServerHost : BackgroundService
                 var promptId = SessionPromptRepository.Create(user.Sid, user.Username, message, urgency, targetDisplay, customOptions);
                 EventRepository.LogEvent(user.Sid, EventType.PROMPT_SENT, $"Pesan interaktif dikirim ke {user.Username}: \"{message}\" (Prioritas: {urgency})");
 
-                var activeSession = _sessionTracker.ActiveSessions.Values.FirstOrDefault(s => s.UserSid == user.Sid && !s.IsLocked);
-                if (activeSession != null)
+                var activeSession = SessionManager.GetConnectedSessions().FirstOrDefault(s => s.Sid == user.Sid);
+                if (activeSession.Sid != null)
                 {
                     _sessionTracker.EnsureAgentRunning(activeSession.SessionId);
 
@@ -1094,7 +1095,7 @@ public sealed class WebServerHost : BackgroundService
                 isWarning = true;
             }
 
-            var active = SessionManager.GetActiveSessions().FirstOrDefault(s => s.Sid == user.Sid);
+            var active = SessionManager.GetConnectedSessions().FirstOrDefault(s => s.Sid == user.Sid);
             if (active.Sid != null)
             {
                 NotificationManager.SendMessage(active.SessionId, title, popup, isWarning, timeoutSeconds);

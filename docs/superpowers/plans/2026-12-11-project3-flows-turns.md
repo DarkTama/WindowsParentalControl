@@ -79,7 +79,8 @@ Merge each wave into `feat/project3-flows-turns` and rerun the gates before the 
 
 **Interfaces (produced):**
 - `SessionManager.IsSessionLocked(bool disconnected, int? sessionFlags)` → `disconnected || sessionFlags == 0`.
-- `SessionManager.GetSessionFlags(int sessionId)` → `int?`: `WTSQuerySessionInformationW` with `WTSSessionInfoEx` (25); `null` unless the returned bytes are ≥ 20 and `Level` (offset 0) is 1; value is the Int32 at offset 16 (Windows 10/11: 0 locked, 1 unlocked). `GetLoggedOnSessions` uses both, so its `IsLocked` is true for a `Win+L` lock.
+- `SessionManager.GetSessionFlags(int sessionId)` → `int?`: `WTSQuerySessionInformationW` with `WTSSessionInfoEx` (25); `null` unless the returned bytes are ≥ 20 and `Level` (offset 0) is 1; value is the Int32 at offset 16 (Windows 10/11: 0 locked, 1 unlocked). `GetSignedInSessions` uses both, so its `IsLocked` is true for a `Win+L` lock.
+- Session lists on `SessionManager`: `GetSignedInSessions()` → every signed-in session with `IsLocked` and `Disconnected`; `GetConnectedSessions()` → not disconnected, `Win+L` locked or not (result popups and messages); `GetUnlockedSessions()` → in use now (not disconnected, not locked). The service's own lock disconnects, so a time-out, curfew or turn lock is in neither of the last two.
 - `ParentalControl.Core.Models.ErrorCodes` string constants, with these values: `request.invalid`, `request.minutes_extension`, `request.minutes_schedule`, `request.no_child`, `request.disabled`, `request.pending`, `request.limit_reached`, `request.bad_date`, `turn.unknown_child`, `turn.no_holder`, `turn.holder_not_child`, `turn.same_child`, `turn.not_your_time`, `turn.already_open`, `turn.cooldown`, `turn.gone`, `exception.bad_date`, `exception.bad_window`, `exception.bad_minutes`, `exception.range`.
 - `ParentalControl.Service.Web.ApiError.Result(string code, string message, int status = 400, object? args = null)` → JSON `{ error, code, args }`.
 - Extension methods, empty bodies, called from `WebServerHost` before `app.RunAsync`: `app.MapScheduleEndpoints(Func<HttpContext,bool> checkAuth)`, `app.MapAppUsageEndpoints(checkAuth)`, `app.MapTurnEndpoints(checkAuth, SessionTracker tracker, TelegramBotService telegram, Serilog.ILogger logger)`.
@@ -405,7 +406,7 @@ Console.WriteLine("✅ Schedule Exception Range Passed.");
 **Interfaces:**
 - Consumes Task 3.
 - `SessionTracker.GetConsoleUser()` → `User?`: the user of `GetConsoleSession()` when it is not locked.
-- `TurnWorker : BackgroundService`, 5 s, registered in `Program.cs`, skips while `!IsAwake`. Effects: `LockHolder` → lock every unlocked session of the holder (`SessionManager.LockSession` + `OnSessionLock(id, "Turn passed to {name}")`), log `TURN_PASSED` once per request; `WarnHolder` → `NotificationManager.SendMessage(…, timeoutSeconds: 30)` with `PopupText.TurnWarning(lang, requester)`; `Escalated` → log `TURN_ESCALATED`, send Telegram.
+- `TurnWorker : BackgroundService`, 5 s, registered in `Program.cs`, skips while `!IsAwake`. Effects: `LockHolder` → lock every session of the holder in `SessionManager.GetUnlockedSessions()` (`SessionManager.LockSession` + `OnSessionLock(id, "Turn passed to {name}")`), log `TURN_PASSED` once per request; `WarnHolder` → `NotificationManager.SendMessage(…, timeoutSeconds: 30)` with `PopupText.TurnWarning(lang, requester)`; `Escalated` → log `TURN_ESCALATED`, send Telegram.
 - Hold: in `OnSessionUnlock`, `TurnService.HeldBy` joins curfew and limit as a rejection reason, with `PopupText.TurnHeld(lang, requester)` and the same re-lock path; in `OnUserLogon`, the same denial and `ForceLogoff` as an expired child. Held applies to restricted users only.
 - `TurnEndpoints`:
   - `GET /api/turn/state?user=` (`no-store`) → `{ children: [name], me, holder, next, nextAt, canAsk, code, request: { id, status, lockSeconds, answerSeconds, holder, declineReason } | null }`. `request` is this child's newest of today. Unknown `user` → `me: null`, `code: "turn.unknown_child"`.
@@ -516,6 +517,10 @@ Needs a test PC with two standard child accounts (here K = Kakak, A = Adik), a p
 - [ ] L1. As K (a child with a limit) note the used minutes on web Beranda, press `Win+L`, leave the lock screen up (do not switch user) and watch from the phone for 5 minutes: K shows as locked within 60 s and stays locked, and used minutes rise by at most 1. On the `main` build (the "before") K shows as in use again within 60 s and the minutes keep rising.
 - [ ] L2. Unlock K with the password: within 60 s K shows as in use, and the minutes rise again.
 - [ ] L3. Repeat L1 with "Switch user" in place of `Win+L`: the same result.
+- [ ] L4. With K on the `Win+L` screen, give K extra time from the web, then within 15 s unlock: note whether the popup showed on the lock screen, after unlock, or not at all. Repeat with a declined request from Telegram.
+- [ ] L5. With K on the `Win+L` screen, send a message from the web and one with `/ask` (K is in the `/ask` list), unlock within 2 minutes: the message dialog is there and the answer reaches the parent. Left longer, it reports a timeout.
+- [ ] L6. With K on the `Win+L` screen, ask for a screen capture on the web and with `/capture K`: both say the session is locked or not active.
+- [ ] L7. Let K's time run out while on the `Win+L` screen, then unlock: K is told and locked again.
 
 **Turns**
 - [ ] T1. Same windows for both. K is playing. On the phone, open `/request`, choose A, ask: K gets the popup with three choices.

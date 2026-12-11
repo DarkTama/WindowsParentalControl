@@ -363,8 +363,8 @@ public sealed class TelegramBotService
             {
                 EventRepository.LogEvent(user.Sid, EventType.LOGIN, $"Grace granted: +{bonusMins}m by Admin (Request #{requestId})");
 
-                var activeSessions = SessionManager.GetActiveSessions();
-                var userSession = activeSessions.FirstOrDefault(s => s.Sid == user.Sid);
+                var connected = SessionManager.GetConnectedSessions();
+                var userSession = connected.FirstOrDefault(s => s.Sid == user.Sid);
                 if (userSession.Sid != null)
                 {
                     var lang = PopupText.Language();
@@ -396,8 +396,8 @@ public sealed class TelegramBotService
             if (user != null)
             {
                 EventRepository.LogEvent(user.Sid, EventType.LOGIN, $"Schedule exception approved for {targetDate:yyyy-MM-dd}: {mins}m ({start:HH:mm}-{end:HH:mm}) (Request #{requestId})");
-                var activeSessions = SessionManager.GetActiveSessions();
-                var userSession = activeSessions.FirstOrDefault(s => s.Sid == user.Sid);
+                var connected = SessionManager.GetConnectedSessions();
+                var userSession = connected.FirstOrDefault(s => s.Sid == user.Sid);
                 if (userSession.Sid != null)
                 {
                     var lang = PopupText.Language();
@@ -430,8 +430,8 @@ public sealed class TelegramBotService
             if (user != null)
             {
                 EventRepository.LogEvent(user.Sid, EventType.LOGIN, $"Permanent schedule approved for {targetDayOfWeek}: {mins}m ({start:HH:mm}-{end:HH:mm}) (Request #{requestId})");
-                var activeSessions = SessionManager.GetActiveSessions();
-                var userSession = activeSessions.FirstOrDefault(s => s.Sid == user.Sid);
+                var connected = SessionManager.GetConnectedSessions();
+                var userSession = connected.FirstOrDefault(s => s.Sid == user.Sid);
                 if (userSession.Sid != null)
                 {
                     var lang = PopupText.Language();
@@ -481,8 +481,8 @@ public sealed class TelegramBotService
             if (user != null)
             {
                 EventRepository.LogEvent(user.Sid, EventType.LOGIN_DENIED, $"Grace declined by parent: {declineReason} (Request #{requestId})");
-                var activeSessions = SessionManager.GetActiveSessions();
-                var userSession = activeSessions.FirstOrDefault(s => s.Sid == user.Sid);
+                var connected = SessionManager.GetConnectedSessions();
+                var userSession = connected.FirstOrDefault(s => s.Sid == user.Sid);
                 if (userSession.Sid != null)
                 {
                     var lang = PopupText.Language();
@@ -517,8 +517,8 @@ public sealed class TelegramBotService
             {
                 EventRepository.LogEvent(user.Sid, EventType.LOGIN_DENIED, $"Grace declined by Admin (Request #{requestId})");
 
-                var activeSessions = SessionManager.GetActiveSessions();
-                var userSession = activeSessions.FirstOrDefault(s => s.Sid == user.Sid);
+                var connected = SessionManager.GetConnectedSessions();
+                var userSession = connected.FirstOrDefault(s => s.Sid == user.Sid);
                 if (userSession.Sid != null)
                 {
                     var lang = PopupText.Language();
@@ -597,8 +597,8 @@ public sealed class TelegramBotService
                 if (user != null)
                 {
                     EventRepository.LogEvent(user.Sid, EventType.LOGIN_DENIED, $"Grace declined with custom reason: {customReason} (Request #{pending.RequestId})");
-                    var activeSessions = SessionManager.GetActiveSessions();
-                    var userSession = activeSessions.FirstOrDefault(s => s.Sid == user.Sid);
+                    var connected = SessionManager.GetConnectedSessions();
+                    var userSession = connected.FirstOrDefault(s => s.Sid == user.Sid);
                     if (userSession.Sid != null)
                     {
                         var lang = PopupText.Language();

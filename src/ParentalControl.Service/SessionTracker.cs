@@ -39,8 +39,8 @@ public sealed class SessionTracker
 
     public void Initialize()
     {
-        var sessions = SessionManager.GetLoggedOnSessions();
-        foreach (var (sessionId, username, sid, isLocked) in sessions)
+        var sessions = SessionManager.GetSignedInSessions();
+        foreach (var (sessionId, username, sid, isLocked, _) in sessions)
         {
             if (sid is null) continue;
 
@@ -65,10 +65,10 @@ public sealed class SessionTracker
     {
         try
         {
-            var loggedOn = SessionManager.GetLoggedOnSessions();
+            var loggedOn = SessionManager.GetSignedInSessions();
             var loggedOnIds = new HashSet<int>();
 
-            foreach (var (sessionId, username, sid, isLocked) in loggedOn)
+            foreach (var (sessionId, username, sid, isLocked, _) in loggedOn)
             {
                 if (sid is null) continue;
                 loggedOnIds.Add(sessionId);
