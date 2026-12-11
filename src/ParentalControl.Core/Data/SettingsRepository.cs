@@ -17,6 +17,8 @@ public static class SettingsRepository
     public const string KeyPromptResponsePresets = "prompt_response_presets";
     public const string DefaultPromptResponsePresets = "Sebentar lagi selesai game\nSedang tugas sekolah\nOke, segera logout\nTanggung, minta waktu 5 menit lagi";
 
+    public const string KeyTurnWrapUpMinutes = "turn_wrapup_minutes"; // default: 10
+
     // Customizable message keys
     public const string KeyMsgLimitWarn = "msg_limit_warn";
     public const string KeyMsgCurfewWarn = "msg_curfew_warn";
@@ -42,6 +44,10 @@ public static class SettingsRepository
         var val = Get(KeyMaxDailyRequests, "1");
         return int.TryParse(val, out var max) && max >= 0 ? max : 1;
     }
+
+    /// <summary>Minutes left to the holder when a turn is forced or approved by the parent, 1-60.</summary>
+    public static int GetTurnWrapUpMinutes() =>
+        int.TryParse(Get(KeyTurnWrapUpMinutes), out var minutes) ? Math.Clamp(minutes, 1, 60) : 10;
 
     public static bool IsTelegramNotifySignInEnabled()
     {

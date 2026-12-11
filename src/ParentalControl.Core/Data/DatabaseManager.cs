@@ -201,6 +201,26 @@ public static class DatabaseManager
                 answered_at TEXT
             );
 
+            CREATE TABLE IF NOT EXISTS turn_requests (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                requester_id INTEGER NOT NULL,
+                holder_id INTEGER NOT NULL,
+                status TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                answer_by TEXT NOT NULL,
+                lock_at TEXT,
+                idle_since TEXT,
+                resolved_at TEXT,
+                decided_by TEXT,
+                escalation_reason TEXT,
+                decline_reason TEXT,
+                notified INTEGER NOT NULL DEFAULT 0,
+                warned INTEGER NOT NULL DEFAULT 0,
+                FOREIGN KEY (requester_id) REFERENCES users(id) ON DELETE CASCADE,
+                FOREIGN KEY (holder_id) REFERENCES users(id) ON DELETE CASCADE
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_turn_requests_status ON turn_requests (status);
             CREATE INDEX IF NOT EXISTS idx_events_timestamp ON events (timestamp);
             CREATE INDEX IF NOT EXISTS idx_events_user_timestamp ON events (user_sid, timestamp);
             CREATE INDEX IF NOT EXISTS idx_grace_user_date ON grace_requests (user_id, date);

@@ -38,7 +38,7 @@ Facts from the code that the turn design depends on:
 | Phone portal `/request` | **Yes, chosen** | Reachable from the sibling's phone on the home network while the other child holds the PC |
 | The requester's own widget | No | Their session is not on screen. Opening it means switching user, which already takes the PC |
 | Windows lock screen | No | Needs a credential provider |
-| The holder's widget | Not offered | The holder controls it, and the requester would act inside someone else's account (open decision 1) |
+| The holder's widget | Not offered | The holder controls it, and the requester would act inside someone else's account (decision 1) |
 
 Turns arbitrate; they do not stop Windows' own "Switch user". If a child in their own window switches user, they get the PC, as today.
 
@@ -63,7 +63,7 @@ Turns arbitrate; they do not stop Windows' own "Switch user". If a child in thei
 
 **Words.** *Holder*: the child using the console now. *Requester*: the child asking. A child **can use** the PC when today's window is open and minutes remain.
 
-**Slot rule.** It is the **requester's slot** when the requester can use the PC and either the holder no longer can, or the requester's window started later than the holder's. Otherwise it is still the holder's slot. A child without a limit has a window starting 00:00. With identical windows the holder always gets to choose (open decision 2).
+**Slot rule.** It is the **requester's slot** when the requester can use the PC and either the holder no longer can, or the requester's window started later than the holder's. Otherwise it is still the holder's slot. A child without a limit has a window starting 00:00. With identical windows the holder always gets to choose (decision 2).
 
 **Asking.** The phone portal gets a "Minta giliran" tab with a "Saya:" choice, remembered on that phone. A request is refused when: nobody is using the PC (sign in directly), the holder is not a child, the requester is the holder, the requester cannot use the PC now, another request is open, or the parent declined this requester in the last 15 minutes. Turn requests work without internet and do not count against the daily request limit.
 
@@ -77,11 +77,12 @@ Turns arbitrate; they do not stop Windows' own "Switch user". If a child in thei
 | `HANDOVER` | The holder is locked and **held**: unlock and sign-in are refused | `DONE` |
 | `DECLINED`, `CANCELLED`, `DONE` | Closed | — |
 
-- "Nanti dulu" is therefore usable once per request: it moves the request out of the holder's hands.
+- "Nanti dulu" is therefore usable once per request: it moves the request out of the holder's hands. An answer after the 5 minutes is not accepted.
+- Between parent decisions the first wins. Declining a running countdown is a separate, explicit act (cancel), so a late "Tolak" after someone else approved changes nothing.
 - Closing the popup is not an answer; the 5-minute timer decides.
 - `ASKING` / `ESCALATED`: if the requester or a third child gets the PC anyway, the request closes with no hold. If the holder only locks the screen, the timer keeps running.
 - `COUNTDOWN`: if the holder stops using the PC early (locks, signs out, switches), the turn passes at once.
-- **The hold ends** when the requester has not been using the PC for 10 minutes in a row (including never signing in), the requester can no longer use it, the parent releases it, or the day changes (open decision 3).
+- **The hold ends** when the requester has not been using the PC for 10 minutes in a row (including never signing in), the requester can no longer use it, the parent releases it, or the day changes (decision 3).
 - The requester or parent can cancel before the lock. Every request closes at midnight.
 - While held, the holder can still ask for a turn back; the normal rules apply.
 
@@ -129,11 +130,11 @@ Turns arbitrate; they do not stop Windows' own "Switch user". If a child in thei
 - **Taken minutes.** Taking time returns the minutes actually removed. The web toast and the event show that number; when it is 0 the toast says there was nothing to take and no event is logged.
 - **Error codes: yes, fix it in project 3, narrowly.** The turn screen adds several refusals a child must understand, and today an English portal shows only "could not send". Errors from `/api/request`, the turn routes and the new exception routes carry `code` (and `args`) beside the existing `error` text; the web shows `error.<code>` in the viewer's language. Telegram texts, stored event details and settings validation stay as they are.
 
-## Open decisions
+## Decisions
 
-The plan builds the recommendation. Each is small to change.
+Decided: the user confirmed all eight as recommended (2026-12-11).
 
-| # | Question | Recommendation |
+| # | Question | Decided |
 |---|---|---|
 | 1 | Also offer "Minta giliran" on the holder's widget, for a child without a phone? | No. Phone only. A child without a phone asks in person or asks the parent |
 | 2 | Windows overlap: whose slot is it? | The later-starting window; a tie goes to the holder |
@@ -142,7 +143,7 @@ The plan builds the recommendation. Each is small to change.
 | 5 | What does "Besok libur" give? | The child's Saturday schedule |
 | 6 | May a child ask again right after a "no" from the parent? | Not for 15 minutes |
 | 7 | School holiday range for all children at once? | No, per child as everything else on Jadwal |
-| 8 | Include the `Win+L` lock-state fix? | Yes, turns depend on it. Confirm the behaviour on a real PC first (plan checklist) |
+| 8 | Include the `Win+L` lock-state fix? | Yes, turns depend on it. Done in plan Task 1; the real-PC check is in the plan checklist |
 
 ## Verification
 

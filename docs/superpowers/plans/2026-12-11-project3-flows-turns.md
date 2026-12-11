@@ -8,7 +8,7 @@
 
 **Tech Stack:** .NET 8 (net8.0-windows), SQLite, ASP.NET Core minimal API, WPF, plain HTML/CSS/ES modules, `node` for the one pure JS test.
 
-**Spec:** `docs/superpowers/specs/2026-12-11-project3-flows-turns-design.md`. Its "Open decisions" recommendations are what this plan builds.
+**Spec:** `docs/superpowers/specs/2026-12-11-project3-flows-turns-design.md`. Its "Decisions" are what this plan builds.
 
 ## Global Constraints
 
@@ -171,7 +171,7 @@ public sealed record TurnBoard(int? NowUserId, int? NextUserId, TimeOnly? NextAt
 public static class TurnService {
   TurnCreateResult Create(int requesterId, int? activeUserId, DateTime now);
   bool Answer(int id, int holderId, string answer, DateTime now);   // "5" | "15" | "later"; only from ASKING
-  bool Decide(int id, string action, int? minutes, string? reason, DateTime now); // "approve" | "decline" | "release"
+  bool Decide(int id, string action, int? minutes, string? reason, DateTime now, bool cancelCountdown = false); // "approve" | "decline" | "release"
   bool Cancel(int id, int requesterId, DateTime now);
   IReadOnlyList<TurnEffect> Tick(int? activeUserId, DateTime now);
   int? HeldBy(int userId, DateTime now);   // requester id while userId is held today
@@ -186,7 +186,7 @@ public static class TurnService {
 
 **Create** checks in this order and returns the first failing code: requester not a restricted child → `turn.unknown_child`; `activeUserId` null → `turn.no_holder`; holder not restricted → `turn.holder_not_child`; same → `turn.same_child`; requester cannot use → `turn.not_your_time`; a request in ASKING/ESCALATED/COUNTDOWN exists → `turn.already_open`; this requester's last decline < 15 min ago → `turn.cooldown`. Requester's slot → `COUNTDOWN`, `DecidedBy="schedule"`, `LockAt = now + wrap-up`; else `ASKING`, `AnswerBy = now + 5 min`.
 
-**Decide:** approve from ASKING/ESCALATED → COUNTDOWN with `LockAt = now + (minutes ?? wrap-up)`, minutes 0–60; decline from ASKING/ESCALATED/COUNTDOWN → DECLINED; release from HANDOVER → DONE. **Cancel:** from ASKING/ESCALATED/COUNTDOWN, by the requester only → CANCELLED.
+**Decide:** approve from ASKING/ESCALATED → COUNTDOWN with `LockAt = now + (minutes ?? wrap-up)`, minutes 0–60; decline from ASKING/ESCALATED → DECLINED, from COUNTDOWN only with `cancelCountdown` (so a late decline after an approve changes nothing); release from HANDOVER → DONE. **Cancel:** from ASKING/ESCALATED/COUNTDOWN, by the requester only → CANCELLED.
 
 **Tick**, for each live row (the first matching branch only, so a row emits at most one effect per tick):
 
@@ -412,7 +412,7 @@ Console.WriteLine("✅ Schedule Exception Range Passed.");
   - `GET /api/turn/state?user=` (`no-store`) → `{ children: [name], me, holder, next, nextAt, canAsk, code, request: { id, status, lockSeconds, answerSeconds, holder, declineReason } | null }`. `request` is this child's newest of today. Unknown `user` → `me: null`, `code: "turn.unknown_child"`.
   - `POST /api/turn` `{ username }`; `POST /api/turn/cancel` `{ username, requestId }`. Refusals use the `turn.*` code with an Indonesian `error`; `turn.gone` → 409. Create logs `TURN_REQUESTED`.
   - `POST /api/agent/turn/respond` `{ username, requestId, answer }`: 403 unless `IPAddress.IsLoopback(RemoteIpAddress)`; 409 `turn.gone` when `Answer` is false.
-  - `POST /api/admin/turn/resolve` `{ requestId, action, minutes?, reason? }` (auth): 400 bad action, 404 unknown id, 409 when `Decide` is false. Decline reason trimmed to 200.
+  - `POST /api/admin/turn/resolve` `{ requestId, action, minutes?, reason?, cancelCountdown? }` (auth): 400 bad action, 404 unknown id, 409 when `Decide` is false. Decline reason trimmed to 200.
 - `WebServerHost`: `/api/agent/status` adds, for restricted users, `turn: { id, status, requester, forced, answerSeconds, lockSeconds } | null` (only the holder's ASKING or COUNTDOWN row) and `turnBoard: { now, next, nextAt } | null` (null with fewer than two children), and clamps `remainingSeconds` to `lockSeconds`. Dashboard adds `turn: { now, next, nextAt }` and `turns: [{ id, status, requester, holder, escalationReason, createdAt, lockAt }]` (live rows). `GET /api/admin/settings` adds `turnWrapUpMinutes`.
 - Telegram: `static (string Text, object Keyboard) BuildTurnEscalation(int requestId, string requester, string holder, string reason, int wrapUp, string lang)` with callbacks `turn_ok:{id}:{wrapUp}` and `turn_no:{id}:0`, handled **before** the grace-request lookup; a lost race answers "already decided". Send failure → `PendingNotificationRepository.Enqueue("TURN_ESCALATED", { requestId }, time)`; replay drops the item unless the row is still `ESCALATED`.
 
@@ -464,7 +464,7 @@ Console.WriteLine("✅ Turn Service Wiring Passed.");
 - Consumes Task 6's routes.
 - `js/request-turn.js`: `initTurn(root, { children, initialUser })`; a third portal tab `request.turn.tab` (`Minta giliran` / `Ask for a turn`), hidden with fewer than two children. "Saya:" chips stored in `localStorage` `pc.me` (try/catch); nothing preselected unless stored or in `?user=`. Polls `GET /api/turn/state` every 5 s while the tab is open or a request is live. Shows holder, next, the request's state (waiting for sibling / sent to parent / locks in mm:ss / your turn, sign in now / declined with reason), "ask" and "cancel". Refusals show `error.turn.*`. Not disabled by offline or the daily limit.
 - `createRequestCard`: accepts `requestType: 'turn'` with `holder` and `escalationReason`; body `component.request.turn_refused` (`{user} minta giliran. {holder} bilang nanti dulu.` / `{user} asked for a turn. {holder} said not now.`) or `component.request.turn_no_answer`; no "give 15"; approve calls `onApprove(requestedMinutes)`, which Beranda fills from `store.settings.turnWrapUpMinutes`.
-- Beranda: strip `admin.turn.board` above the child cards (two or more children); a card per `ESCALATED` row, approve → `{ action: 'approve' }`, decline → the existing `openDeclineSheet` then `{ action: 'decline', reason }`; busy keys `turn:{id}`. `COUNTDOWN` row: "locks at {time}" with cancel (`decline`). `HANDOVER` row: "{holder} is waiting" with `admin.turn.release`. `EVENT_KEYS` gains `turn_requested`, `turn_escalated`, `turn_passed`.
+- Beranda: strip `admin.turn.board` above the child cards (two or more children); a card per `ESCALATED` row, approve → `{ action: 'approve' }`, decline → the existing `openDeclineSheet` then `{ action: 'decline', reason }`; busy keys `turn:{id}`. `COUNTDOWN` row: "locks at {time}" with cancel (`decline` with `cancelCountdown: true`). `HANDOVER` row: "{holder} is waiting" with `admin.turn.release`. `EVENT_KEYS` gains `turn_requested`, `turn_escalated`, `turn_passed`.
 - Pengaturan: number field `admin.set.turn_wrapup` in the limits card, 1–60, saved with the other fields.
 - Keys: `request.turn.*`, `error.turn.*` (all eight), `component.request.turn_*`, `admin.turn.*`, `admin.event.turn_*`, `admin.set.turn_wrapup*`.
 
@@ -513,7 +513,7 @@ Console.WriteLine("✅ Project 3 Guards Passed.");
 
 Needs a test PC with two standard child accounts (here K = Kakak, A = Adik), a phone on the same Wi-Fi, and a Telegram bot. Run the build in console mode with a scratch `PARENTAL_CONTROL_DATA_DIR` after stopping the installed service, or install on the test PC.
 
-**Lock state (check before and after, open decision 8)**
+**Lock state (check before and after, decision 8)**
 - [ ] L1. As K (a child with a limit) note the used minutes on web Beranda, press `Win+L`, leave the lock screen up (do not switch user) and watch from the phone for 5 minutes: K shows as locked within 60 s and stays locked, and used minutes rise by at most 1. On the `main` build (the "before") K shows as in use again within 60 s and the minutes keep rising.
 - [ ] L2. Unlock K with the password: within 60 s K shows as in use, and the minutes rise again.
 - [ ] L3. Repeat L1 with "Switch user" in place of `Win+L`: the same result.
