@@ -34,6 +34,14 @@ export function toast(message, { kind = 'info', actionLabel, onAction } = {}) {
   if (!isError) toastTimer = setTimeout(dismissToast, INFO_MS);
 }
 
+// The translated text of a coded refusal, or null when the error has no code or no text for it.
+export function errorText(e) {
+  if (!e?.code) return null;
+  const key = `error.${e.code}`;
+  const text = t(key, e.args);
+  return text === key ? null : text;
+}
+
 const busy = new Set();
 
 export function isBusy(key) {
@@ -55,7 +63,11 @@ export async function runAction(args) {
     return true;
   } catch (e) {
     console.error(e);
-    if (e?.status === 409) {
+    const refusal = errorText(e);
+    if (refusal) {
+      // The service said no for a reason; sending the same thing again would not change it.
+      toast(refusal, { kind: 'error' });
+    } else if (e?.status === 409) {
       toast(t('component.request.already'), { kind: 'error' });
     } else {
       toast(failMessage, { kind: 'error', actionLabel: t('common.retry_action'), onAction: () => runAction(args) });

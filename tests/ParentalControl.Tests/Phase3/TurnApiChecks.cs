@@ -48,6 +48,11 @@ internal static class TurnApiChecks
         Debug.Assert(endpoints.Contains("IPAddress.IsLoopback"), "Only this PC answers for the holder");
         Debug.Assert(Regex.Matches(tracker, @"TurnService\.HeldBy").Count >= 2, "Hold applies to unlock and sign-in");
         Debug.Assert(File.ReadAllText(src + "Program.cs").Contains("AddHostedService<TurnWorker>"), "Worker registered");
+        var www = TestPaths.RepoRoot() + "/src/ParentalControl.Service/wwwroot/";
+        Debug.Assert(File.ReadAllText(www + "js/request-turn.js").Contains("pc.me"), "Portal asks who is asking");
+        Debug.Assert(File.ReadAllText(www + "js/components/request-card.js").Contains("'turn'"), "Card reused for turns");
+        Debug.Assert(File.ReadAllText(www + "js/admin/tabs/home.js").Contains("/api/admin/turn/resolve"), "Parent can decide");
+        Debug.Assert(File.ReadAllText(www + "js/admin/tabs/settings.js").Contains("turnWrapUpMinutes"), "Wrap-up setting");
         Console.WriteLine("✅ Turn Service Wiring Passed.");
     }
 }

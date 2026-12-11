@@ -1,6 +1,8 @@
 // Child portal: renders GET /api/request/state and posts requests to /api/request.
+// The turn tab is request-turn.js.
 import { initTheme, setTheme, getTheme } from '/assets/js/theme.js';
 import { initI18n, t, tn, setLang, applyI18n } from '/assets/js/i18n.js';
+import { initTurn } from '/assets/js/request-turn.js';
 
 const THEME_ORDER = ['system', 'light', 'dark'];
 
@@ -15,6 +17,7 @@ let sending = null;      // 'ext' | 'sched' while a submit is in flight
 let submitted = false;   // after a successful submit the forms stay hidden
 let feedback = null;     // { ok, text() } so it follows the language switch
 let activeTab = 'ext';
+let turn = null;         // only with two or more children
 
 function currentLang() {
   return document.documentElement.lang === 'en' ? 'en' : 'id';
@@ -245,6 +248,14 @@ function renderForms() {
   $('tabBtnSched').classList.toggle('active', activeTab === 'sched');
   $('formExt').hidden = submitted || activeTab !== 'ext';
   $('formSched').hidden = submitted || activeTab !== 'sched';
+
+  // The panels above the tabs belong to the account on this page, which on a sibling's phone is
+  // the child at the PC, not the one asking. They step aside on the turn tab.
+  const turnOpen = activeTab === 'turn';
+  $('portal').classList.toggle('turn-open', turnOpen);
+  $('tabBtnTurn').classList.toggle('active', turnOpen);
+  $('turnPanel').hidden = !turnOpen;
+  turn?.setActive(turnOpen);
 }
 
 function renderFeedback() {
@@ -276,6 +287,7 @@ function render() {
   renderLimitAlert();
   renderFeedback();
   renderForms();
+  turn?.render();
 }
 
 // Returns the new state, or null when the server sends the browser elsewhere.
@@ -368,7 +380,7 @@ $('formSched').addEventListener('submit', e => {
     'request.feedback.sched_failed');
 });
 
-for (const [id, tab] of [['tabBtnExt', 'ext'], ['tabBtnSched', 'sched']]) {
+for (const [id, tab] of [['tabBtnExt', 'ext'], ['tabBtnSched', 'sched'], ['tabBtnTurn', 'turn']]) {
   $(id).addEventListener('click', () => {
     activeTab = tab;
     renderForms();
@@ -393,12 +405,26 @@ async function load() {
     await initI18n(next.languagePreset);
     useState(next);
     $('portal').hidden = false;
+    if (!turn && next.availableUsers.length > 1) startTurns(next.availableUsers);
   } catch (e) {
     await initI18n('id');
     applyI18n();
     $('loadError').hidden = false;
   }
   render();
+}
+
+function startTurns(children) {
+  $('tabBtnTurn').hidden = false;
+  turn = initTurn($('turnPanel'), {
+    children,
+    initialUser: new URLSearchParams(location.search).get('user'),
+    // A reloaded phone goes straight back to the request it is waiting on.
+    onFirstLive: () => {
+      activeTab = 'turn';
+      renderForms();
+    }
+  });
 }
 
 $('retryBtn').addEventListener('click', load);
