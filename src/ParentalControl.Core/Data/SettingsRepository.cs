@@ -17,6 +17,13 @@ public static class SettingsRepository
     public const string KeyPromptResponsePresets = "prompt_response_presets";
     public const string DefaultPromptResponsePresets = "Sebentar lagi selesai game\nSedang tugas sekolah\nOke, segera logout\nTanggung, minta waktu 5 menit lagi";
 
+    // VPS tunnel (project 4). vps_secret holds a DPAPI blob, never the plain secret.
+    public const string KeyVpsEnabled = "vps_enabled";
+    public const string KeyVpsUrl = "vps_url";
+    public const string KeyVpsSecret = "vps_secret";
+    public const string KeyVpsNotifyNewSession = "vps_notify_new_session"; // default: true
+    public const string KeyLinkRequiresApproval = "link_requires_approval"; // default: false
+
     public const string KeyTurnWrapUpMinutes = "turn_wrapup_minutes"; // default: 10
 
     // Customizable message keys
@@ -48,6 +55,12 @@ public static class SettingsRepository
     /// <summary>Minutes left to the holder when a turn is forced or approved by the parent, 1-60.</summary>
     public static int GetTurnWrapUpMinutes() =>
         int.TryParse(Get(KeyTurnWrapUpMinutes), out var minutes) ? Math.Clamp(minutes, 1, 60) : 10;
+
+    public static bool IsVpsEnabled() => Get(KeyVpsEnabled, "false") == "true";
+
+    public static bool IsVpsNotifyNewSessionEnabled() => Get(KeyVpsNotifyNewSession, "true") == "true";
+
+    public static bool IsLinkApprovalRequired() => Get(KeyLinkRequiresApproval, "false") == "true";
 
     public static bool IsTelegramNotifySignInEnabled()
     {

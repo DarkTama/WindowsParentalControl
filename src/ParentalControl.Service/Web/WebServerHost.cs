@@ -1563,6 +1563,8 @@ public sealed class WebServerHost : BackgroundService
         app.MapScheduleEndpoints(CheckAuth);
         app.MapAppUsageEndpoints(CheckAuth);
         app.MapTurnEndpoints(CheckAuth, _sessionTracker, _telegramBotService, _logger);
+        app.MapVpsEndpoints(CheckAuth);
+        app.MapLinkEndpoints();
 
         _logger.Information("Starting embedded WebServer on http://0.0.0.0:{Port}", port);
         await app.RunAsync(stoppingToken);

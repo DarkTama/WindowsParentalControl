@@ -220,6 +220,20 @@ public static class DatabaseManager
                 FOREIGN KEY (holder_id) REFERENCES users(id) ON DELETE CASCADE
             );
 
+            CREATE TABLE IF NOT EXISTS admin_sessions (
+                token_hash TEXT PRIMARY KEY,
+                expires_at TEXT,
+                remember INTEGER,
+                created_at TEXT,
+                via TEXT
+            );
+
+            CREATE TABLE IF NOT EXISTS applied_queue (
+                seq INTEGER PRIMARY KEY,
+                applied_at TEXT,
+                result TEXT
+            );
+
             CREATE INDEX IF NOT EXISTS idx_turn_requests_status ON turn_requests (status);
             CREATE INDEX IF NOT EXISTS idx_events_timestamp ON events (timestamp);
             CREATE INDEX IF NOT EXISTS idx_events_user_timestamp ON events (user_sid, timestamp);

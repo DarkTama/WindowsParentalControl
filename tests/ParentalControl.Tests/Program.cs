@@ -8,6 +8,7 @@ using ParentalControl.Core;
 using ParentalControl.Core.Services;
 using ParentalControl.Tests.Phase2c;
 using ParentalControl.Tests.Phase3;
+using ParentalControl.Tests.Phase4;
 
 Console.WriteLine("=== Running ParentalControl Self-Checks ===");
 
@@ -841,6 +842,14 @@ ExceptionChecks.Run();
 TurnApiChecks.Run();
 PortalChecks.Run();
 GuardChecks3.Run();
+VpsCoreChecks.Run();
+TunnelChecks.Run();
+IdentityChecks.Run();
+AdminSessionChecks.Run();
+LinkChecks.Run();
+QueueApplyChecks.Run();
+EndToEndChecks.Run();
+GuardChecks4.Run();
 
 // Cleanup test user
 UserRepository.DeleteBySid(testSid);
