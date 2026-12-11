@@ -3,6 +3,9 @@ using ParentalControl.Core.Models;
 
 namespace ParentalControl.Core.Data;
 
+/// <summary>An app in the frequently-used list: minutes over the last 7 and 30 days.</summary>
+public sealed record AppRank(string ProcessName, string WindowTitle, int Minutes7, int Minutes30, DateOnly LastUsed);
+
 public static class AppUsageRepository
 {
     private sealed class ActivityAccumulator
@@ -242,6 +245,68 @@ public static class AppUsageRepository
             });
         }
         return list;
+    }
+
+    /// <summary>
+    /// One child's apps over the last 30 days (today−29..today), merged by process name without case.
+    /// The name and window title come from the newest row; Minutes7 covers today−6..today.
+    /// </summary>
+    public static List<AppRank> GetRanking(int userId, DateOnly today)
+    {
+        var from7 = today.AddDays(-6);
+        var from30 = today.AddDays(-29);
+
+        using var connection = DatabaseManager.CreateConnection();
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText = """
+            SELECT process_name, window_title, date, minutes
+            FROM app_usage
+            WHERE user_id = @userId AND date >= @from AND date <= @to
+            ORDER BY date DESC, id DESC
+            """;
+        cmd.Parameters.AddWithValue("@userId", userId);
+        cmd.Parameters.AddWithValue("@from", from30.ToString("yyyy-MM-dd"));
+        cmd.Parameters.AddWithValue("@to", today.ToString("yyyy-MM-dd"));
+
+        var groups = new Dictionary<string, RankAccumulator>(StringComparer.Ordinal);
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+        {
+            var processName = reader.GetString(0);
+            var key = processName.ToLowerInvariant();
+            var date = DateOnly.Parse(reader.GetString(2));
+            var minutes = reader.GetInt32(3);
+
+            // Rows arrive newest first, so the first row seen for a key supplies the name, title and last use.
+            if (!groups.TryGetValue(key, out var group))
+            {
+                group = new RankAccumulator
+                {
+                    ProcessName = processName,
+                    WindowTitle = reader.GetString(1),
+                    LastUsed = date
+                };
+                groups[key] = group;
+            }
+
+            group.Minutes30 += minutes;
+            if (date >= from7) group.Minutes7 += minutes;
+        }
+
+        return groups.Values
+            .OrderByDescending(g => g.Minutes30)
+            .ThenBy(g => g.ProcessName, StringComparer.OrdinalIgnoreCase)
+            .Select(g => new AppRank(g.ProcessName, g.WindowTitle, g.Minutes7, g.Minutes30, g.LastUsed))
+            .ToList();
+    }
+
+    private sealed class RankAccumulator
+    {
+        public string ProcessName = string.Empty;
+        public string WindowTitle = string.Empty;
+        public int Minutes7;
+        public int Minutes30;
+        public DateOnly LastUsed;
     }
 
     public static int DeleteOlderThan(DateOnly cutoff)

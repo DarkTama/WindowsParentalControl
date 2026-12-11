@@ -355,5 +355,15 @@
   "admin.act.events_none": "Belum ada kejadian pada tanggal ini.",
   "admin.act.events_count": "{shown} dari {total} kejadian",
   "admin.act.events_more": "Muat lebih banyak",
-  "admin.act.other_account": "Akun lain"
+  "admin.act.other_account": "Akun lain",
+  "admin.apps.title": "Aplikasi yang sering dipakai",
+  "admin.apps.pick_child": "Pilih satu anak untuk melihat aplikasinya.",
+  "admin.apps.chip7": "7 hari",
+  "admin.apps.chip30": "30 hari",
+  "admin.apps.totals": "7 hari {week} · 30 hari {month}",
+  "admin.apps.last_used": "Terakhir dipakai {date}",
+  "admin.apps.show_all": "Tampilkan semua ({n})",
+  "admin.apps.none": "Tidak ada aplikasi yang dipakai dalam periode ini.",
+  "admin.apps.note": "Hanya waktu aplikasi di latar depan, 30 hari terakhir.",
+  "admin.apps.fail": "Daftar aplikasi belum bisa dimuat."
 }

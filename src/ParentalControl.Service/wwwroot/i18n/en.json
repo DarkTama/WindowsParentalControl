@@ -355,5 +355,15 @@
   "admin.act.events_none": "No events on this day.",
   "admin.act.events_count": "{shown} of {total} events",
   "admin.act.events_more": "Load more",
-  "admin.act.other_account": "Another account"
+  "admin.act.other_account": "Another account",
+  "admin.apps.title": "Frequently used apps",
+  "admin.apps.pick_child": "Pick one child to see their apps.",
+  "admin.apps.chip7": "7 days",
+  "admin.apps.chip30": "30 days",
+  "admin.apps.totals": "7 days {week} · 30 days {month}",
+  "admin.apps.last_used": "Last used {date}",
+  "admin.apps.show_all": "Show all ({n})",
+  "admin.apps.none": "No apps were used in this period.",
+  "admin.apps.note": "Foreground time only, last 30 days.",
+  "admin.apps.fail": "The app list could not load."
 }

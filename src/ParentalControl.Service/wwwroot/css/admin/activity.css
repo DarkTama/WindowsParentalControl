@@ -55,6 +55,9 @@
   min-width: 0; overflow: hidden; color: var(--fg-muted); font-size: 12px;
   text-overflow: ellipsis; white-space: nowrap;
 }
+.act-app-foot { min-width: 0; color: var(--fg-muted); font-size: 12px; overflow-wrap: anywhere; }
+.act-apps-period { margin-bottom: 14px; }
+.act-apps-note { margin: 14px 0 0; }
 .act-app-track {
   display: block; height: 8px; border-radius: 4px; background-color: var(--raised); overflow: hidden;
 }
