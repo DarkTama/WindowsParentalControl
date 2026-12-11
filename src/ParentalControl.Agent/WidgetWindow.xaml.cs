@@ -1,18 +1,20 @@
 using System.ComponentModel;
-using System.Diagnostics;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
-using MediaColor = System.Windows.Media.Color;
+using ParentalControl.Shared;
 using WinFormsScreen = System.Windows.Forms.Screen;
 
 namespace ParentalControl.Agent;
 
 public partial class WidgetWindow : Window
 {
+    private const double FullWidth = 240, PillWidth = 145;
+
     private readonly DispatcherTimer _secondTimer;
     private readonly DispatcherTimer _fullscreenCheckTimer;
     private readonly DispatcherTimer _toastTimer;
@@ -31,6 +33,7 @@ public partial class WidgetWindow : Window
     private double _savedUserTop;
     private bool _savedUserCollapsed;
     private bool _isPulsing;
+    private double _toastShift;
 
     public WidgetWindow()
     {
@@ -68,7 +71,7 @@ public partial class WidgetWindow : Window
         _toastTimer.Tick += (s, e) =>
         {
             _toastTimer.Stop();
-            DeclineToastPanel.Visibility = Visibility.Collapsed;
+            SetToastVisible(false);
         };
     }
 
@@ -90,10 +93,17 @@ public partial class WidgetWindow : Window
     {
         if (e.ButtonState == MouseButtonState.Pressed && !_isFullscreenActive && !_isPreviewActive)
         {
+            var before = Left;
             DragMove();
-            _savedUserLeft = Left;
+            if (Left != before)
+            {
+                // The new place is the user's choice; the pill goes back to the window's left edge
+                _toastShift = 0;
+                CollapsedPanel.Margin = default;
+            }
+            _savedUserLeft = Left + _toastShift;
             _savedUserTop = Top;
-            _settings.LastUserX = Left;
+            _settings.LastUserX = _savedUserLeft;
             _settings.LastUserY = Top;
             _settings.Save();
         }
@@ -108,16 +118,16 @@ public partial class WidgetWindow : Window
             _isCurfewRestricted = isCurfewClamped;
             UserTitleText.Text = !string.IsNullOrWhiteSpace(username) ? username : Environment.UserName;
 
+            LockedIcon.Visibility = _isLocked ? Visibility.Visible : Visibility.Collapsed;
+            CurfewIcon.Visibility = !_isLocked && _isCurfewRestricted ? Visibility.Visible : Visibility.Collapsed;
+
+            // Resource references follow a language change at once; the server's own text is shown as sent.
             if (_isLocked)
-            {
-                CurfewText.Text = "⏸ Sesi Terkunci (Dijeda)";
-                CurfewIcon.Visibility = Visibility.Collapsed;
-            }
+                CurfewText.SetResourceReference(TextBlock.TextProperty, "agent.widget.locked");
+            else if (string.IsNullOrWhiteSpace(curfew))
+                CurfewText.SetResourceReference(TextBlock.TextProperty, "agent.widget.window_unknown");
             else
-            {
-                CurfewText.Text = !string.IsNullOrWhiteSpace(curfew) ? curfew : "Jam malam: --:--";
-                CurfewIcon.Visibility = _isCurfewRestricted ? Visibility.Visible : Visibility.Collapsed;
-            }
+                CurfewText.Text = curfew;
 
             UpdateDisplay();
         });
@@ -127,9 +137,12 @@ public partial class WidgetWindow : Window
     {
         Dispatcher.Invoke(() =>
         {
-            DeclineReasonText.Text = !string.IsNullOrWhiteSpace(reason) ? reason : "Permintaan ditolak oleh orang tua.";
+            if (string.IsNullOrWhiteSpace(reason))
+                DeclineReasonText.SetResourceReference(TextBlock.TextProperty, "agent.widget.declined_default");
+            else
+                DeclineReasonText.Text = reason;
             DeclineTimeText.Text = $"{time:HH:mm:ss}";
-            DeclineToastPanel.Visibility = Visibility.Visible;
+            SetToastVisible(true);
             _toastTimer.Stop();
             _toastTimer.Start();
         });
@@ -138,7 +151,47 @@ public partial class WidgetWindow : Window
     private void CloseToast_Click(object sender, RoutedEventArgs e)
     {
         _toastTimer.Stop();
-        DeclineToastPanel.Visibility = Visibility.Collapsed;
+        SetToastVisible(false);
+    }
+
+    private void SetToastVisible(bool visible)
+    {
+        DeclineToastPanel.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        UpdateWidth();
+    }
+
+    // The toast needs the full width, also under the mini pill. Height follows the content.
+    // Near the right screen edge the window grows to the left, and the pill does not move.
+    private void UpdateWidth()
+    {
+        ClearToastShift();
+        var toast = DeclineToastPanel.Visibility == Visibility.Visible;
+        Width = _isCollapsed && !toast ? PillWidth : FullWidth;
+        if (!_isCollapsed || !toast || double.IsNaN(Left)) return;
+
+        var scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        var pill = new System.Drawing.Rectangle((int)(Left * scale), (int)(Top * scale), (int)(PillWidth * scale), 1);
+        var edge = WorkArea(WinFormsScreen.FromRectangle(pill)).Right;
+        _toastShift = Math.Clamp(Left + FullWidth - edge, 0, FullWidth - PillWidth);
+        Left -= _toastShift;
+        CollapsedPanel.Margin = new Thickness(_toastShift, 0, 0, 0);
+    }
+
+    /// <summary>Puts Left back to where the pill is, before the position is read or replaced.</summary>
+    private void ClearToastShift()
+    {
+        if (_toastShift == 0) return;
+        Left += _toastShift;
+        _toastShift = 0;
+        CollapsedPanel.Margin = default;
+    }
+
+    /// <summary>A screen's work area in WPF units; Windows Forms reports pixels.</summary>
+    private Rect WorkArea(WinFormsScreen screen)
+    {
+        var dpi = VisualTreeHelper.GetDpi(this);
+        var area = screen.WorkingArea;
+        return new Rect(area.X / dpi.DpiScaleX, area.Y / dpi.DpiScaleY, area.Width / dpi.DpiScaleX, area.Height / dpi.DpiScaleY);
     }
 
     private void TickSecond()
@@ -156,52 +209,24 @@ public partial class WidgetWindow : Window
         CountdownText.Text = formatted;
         MiniCountdownText.Text = formatted;
 
-        if (_isLocked)
-        {
-            var pauseBrush = new SolidColorBrush(MediaColor.FromRgb(0xf5, 0x9e, 0x0b));
-            CountdownText.Foreground = pauseBrush;
-            MiniCountdownText.Foreground = pauseBrush;
-            StopPulsing();
-            return;
-        }
+        // Resource references, so a theme change recolours the current state.
+        var almostOut = !_isLocked && _remainingSeconds <= 900;
+        var fill = almostOut ? "--warning-bg" : "--surface";
+        var line = almostOut ? "--warning" : "--line";
+        var time = almostOut || _isLocked ? "--warning" : "--info";
 
-        // Visual Urgency States & Colors
-        SolidColorBrush borderBrush;
-        SolidColorBrush textBrush;
+        foreach (var panel in new[] { ExpandedPanel, CollapsedPanel })
+        {
+            panel.SetResourceReference(Border.BackgroundProperty, fill);
+            panel.SetResourceReference(Border.BorderBrushProperty, line);
+        }
+        CountdownText.SetResourceReference(TextBlock.ForegroundProperty, time);
+        MiniCountdownText.SetResourceReference(TextBlock.ForegroundProperty, time);
+        // Muted text does not go on the warning fill.
+        UserTitleText.SetResourceReference(TextBlock.ForegroundProperty, almostOut ? "--fg" : "--fg-muted");
 
-        if (_remainingSeconds <= 60)
-        {
-            // <= 1m: Critical Pulsing Red
-            borderBrush = new SolidColorBrush(MediaColor.FromRgb(0xef, 0x44, 0x44));
-            textBrush = borderBrush;
-            StartPulsing();
-        }
-        else if (_remainingSeconds <= 300)
-        {
-            // <= 5m: Red Border
-            borderBrush = new SolidColorBrush(MediaColor.FromRgb(0xef, 0x44, 0x44));
-            textBrush = borderBrush;
-            StopPulsing();
-        }
-        else if (_remainingSeconds <= 900)
-        {
-            // <= 15m: Amber Border
-            borderBrush = new SolidColorBrush(MediaColor.FromRgb(0xf5, 0x9e, 0x0b));
-            textBrush = borderBrush;
-            StopPulsing();
-        }
-        else
-        {
-            // Normal: Calm Blue Border
-            borderBrush = new SolidColorBrush(MediaColor.FromRgb(0x25, 0x63, 0xeb));
-            textBrush = new SolidColorBrush(MediaColor.FromRgb(0x38, 0xbd, 0xf8));
-            StopPulsing();
-        }
-
-        ExpandedPanel.BorderBrush = borderBrush;
-        CollapsedPanel.BorderBrush = borderBrush;
-        CountdownText.Foreground = textBrush;
-        MiniCountdownText.Foreground = textBrush;
+        if (!_isLocked && _remainingSeconds <= 60 && Motion.Enabled) StartPulsing();
+        else StopPulsing();
     }
 
     private void StartPulsing()
@@ -236,6 +261,7 @@ public partial class WidgetWindow : Window
         {
             // Entered Fullscreen
             _isFullscreenActive = true;
+            ClearToastShift();
             _savedUserLeft = Left;
             _savedUserTop = Top;
             _savedUserCollapsed = _isCollapsed;
@@ -260,7 +286,7 @@ public partial class WidgetWindow : Window
             if (targetIdx == 0 && screens.Length > 1) targetIdx = 1; // Default to secondary if monitor 0 selected
 
             var targetScreen = screens[targetIdx];
-            PositionAtCorner(targetScreen.WorkingArea, settings.CornerDock);
+            PositionAtCorner(WorkArea(targetScreen), settings.CornerDock);
             Opacity = settings.FullscreenOpacity;
         }
         else
@@ -271,15 +297,16 @@ public partial class WidgetWindow : Window
                 SetCollapsedState(true);
             }
             var primary = WinFormsScreen.PrimaryScreen ?? screens[0];
-            PositionAtCorner(primary.WorkingArea, settings.CornerDock);
+            PositionAtCorner(WorkArea(primary), settings.CornerDock);
             Opacity = settings.FullscreenOpacity;
         }
     }
 
-    private void PositionAtCorner(System.Drawing.Rectangle workArea, CornerPreset corner)
+    private void PositionAtCorner(Rect workArea, CornerPreset corner)
     {
         const int margin = 16;
-        var w = _isCollapsed ? 145 : 240;
+        ClearToastShift();
+        var w = _isCollapsed ? PillWidth : FullWidth;
         var h = _isCollapsed ? 36 : 192;
 
         switch (corner)
@@ -301,17 +328,20 @@ public partial class WidgetWindow : Window
                 Top = workArea.Bottom - h - margin;
                 break;
         }
+        UpdateWidth();
     }
 
     private void RestoreUserLayout()
     {
         Opacity = 1.0;
+        ClearToastShift();
         Left = _savedUserLeft;
         Top = _savedUserTop;
         if (_isCollapsed != _savedUserCollapsed)
         {
             SetCollapsedState(_savedUserCollapsed);
         }
+        UpdateWidth();
     }
 
     public void TriggerPreview(WidgetSettings previewSettings)
@@ -319,6 +349,7 @@ public partial class WidgetWindow : Window
         _isPreviewActive = true;
         _previewTimer?.Stop();
 
+        ClearToastShift();
         _savedUserLeft = Left;
         _savedUserTop = Top;
         _savedUserCollapsed = _isCollapsed;
@@ -336,23 +367,20 @@ public partial class WidgetWindow : Window
         _previewTimer.Start();
     }
 
-    private void SetCollapsedState(bool collapse)
+    public void SetCollapsedState(bool collapse)
     {
         _isCollapsed = collapse;
         if (collapse)
         {
             ExpandedPanel.Visibility = Visibility.Collapsed;
             CollapsedPanel.Visibility = Visibility.Visible;
-            Width = 145;
-            Height = 36;
         }
         else
         {
             CollapsedPanel.Visibility = Visibility.Collapsed;
             ExpandedPanel.Visibility = Visibility.Visible;
-            Width = 240;
-            Height = 192;
         }
+        UpdateWidth();
     }
 
     private static string FormatTime(int totalSec)
@@ -403,12 +431,7 @@ public partial class WidgetWindow : Window
 
     private void RequestBtn_Click(object sender, RoutedEventArgs e)
     {
-        try
-        {
-            var username = Uri.EscapeDataString(Environment.UserName);
-            Process.Start(new ProcessStartInfo($"http://localhost:5050/request?user={username}") { UseShellExecute = true });
-        }
-        catch { }
+        ServiceUrl.OpenRequestPage();
     }
 
     protected override void OnClosing(CancelEventArgs e)

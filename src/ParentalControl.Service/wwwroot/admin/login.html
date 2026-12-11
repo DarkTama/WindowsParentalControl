@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <script>
+    document.documentElement.classList.add('js');
+    try{var m=localStorage.getItem('pc.theme');if(m==='light'||m==='dark')document.documentElement.dataset.theme=m}catch(e){}
+  </script>
+  <link rel="stylesheet" href="/assets/css/tokens.css">
+  <link rel="stylesheet" href="/assets/css/base.css">
+  <title data-i18n="login.title">Parental Control Admin</title>
+  <style>
+    html, body {
+      min-height: 100%;
+    }
+
+    body {
+      min-height: 100vh;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    .top {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      padding: calc(12px + env(safe-area-inset-top)) 16px 0;
+    }
+
+    .control {
+      min-height: 40px;
+      min-width: 44px;
+      padding: 0 12px;
+      border-radius: 10px;
+      border: 1px solid var(--line);
+      background-color: var(--surface);
+      color: var(--fg-strong);
+      font: inherit;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .page {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 16px calc(32px + env(safe-area-inset-bottom));
+    }
+
+    .login {
+      width: 100%;
+      max-width: 400px;
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+    }
+
+    .brand {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      text-align: center;
+    }
+
+    .shield {
+      width: 56px;
+      height: 56px;
+      border-radius: 16px;
+      border: 1px solid var(--line);
+      background-color: var(--surface);
+      color: var(--accent-text);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 24px;
+      font-weight: 700;
+      color: var(--fg-strong);
+    }
+
+    .intro,
+    .hint {
+      margin: 0;
+      font-size: 15px;
+      line-height: 1.5;
+      color: var(--fg-muted);
+    }
+
+    .hint {
+      font-size: 13px;
+    }
+
+    .error {
+      margin: 0;
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--danger);
+      background-color: var(--danger-bg);
+      color: var(--danger);
+      font-size: 14px;
+    }
+
+    .form {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .code-label {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--fg-strong);
+    }
+
+    .code-wrap {
+      position: relative;
+    }
+
+    .code-boxes {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .code-box {
+      height: 56px;
+      border-radius: 12px;
+      border: 2px solid var(--line);
+      background-color: var(--surface);
+      color: var(--fg-strong);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 24px;
+      font-weight: 700;
+      transition: border-color 200ms;
+    }
+
+    .code-box.is-active {
+      border-color: var(--accent);
+    }
+
+    /* With JS: one real input sits over the boxes and takes every tap, paste and autofill. */
+    .js .code-input {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      opacity: 0;
+      font-size: 16px;
+    }
+
+    /* Without JS: a plain visible input. */
+    html:not(.js) .code-boxes {
+      display: none;
+    }
+
+    html:not(.js) .code-input {
+      width: 100%;
+      height: 56px;
+      box-sizing: border-box;
+      padding: 0 14px;
+      border-radius: 12px;
+      border: 1px solid var(--line);
+      background-color: var(--surface);
+      color: var(--fg-strong);
+      font: inherit;
+      font-size: 24px;
+      letter-spacing: 0.4em;
+      text-align: center;
+    }
+
+    .submit {
+      width: 100%;
+      height: 52px;
+      border: 0;
+      border-radius: 12px;
+      background-color: var(--accent);
+      color: var(--on-accent);
+      font: inherit;
+      font-size: 16px;
+      font-weight: 700;
+    }
+  </style>
+</head>
+<body>
+  <header class="top">
+    <button type="button" class="control" id="theme-toggle"></button>
+    <button type="button" class="control" id="lang-toggle"></button>
+  </header>
+
+  <main class="page">
+    <section class="login">
+      <div class="brand">
+        <div class="shield" aria-hidden="true">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z"></path></svg>
+        </div>
+        <h1 data-i18n="admin.app.title"></h1>
+        <p class="intro" data-i18n="login.intro"></p>
+      </div>
+
+      <p class="error" id="login-error" role="alert" hidden data-i18n="login.error.invalid"></p>
+
+      <form class="form" id="login-form" method="POST" action="/api/admin/login">
+        <label class="code-label" for="code" data-i18n="login.code.label"></label>
+        <div class="code-wrap">
+          <div class="code-boxes" aria-hidden="true">
+            <span class="code-box"></span>
+            <span class="code-box"></span>
+            <span class="code-box"></span>
+            <span class="code-box"></span>
+            <span class="code-box"></span>
+            <span class="code-box"></span>
+          </div>
+          <input class="code-input" id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" autofocus required data-i18n-placeholder="login.code.placeholder" aria-describedby="code-hint">
+        </div>
+        <p class="hint" id="code-hint" data-i18n="login.hint"></p>
+        <button type="submit" class="submit" data-i18n="login.submit"></button>
+      </form>
+    </section>
+  </main>
+
+  <script type="module" src="/assets/js/login.js"></script>
+</body>
+</html>

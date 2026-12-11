@@ -1,70 +1,179 @@
 <Window x:Class="ParentalControl.Admin.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:md="http://materialdesigninxaml.net/winfx/xaml/themes"
         xmlns:vm="clr-namespace:ParentalControl.Admin.ViewModels"
         xmlns:views="clr-namespace:ParentalControl.Admin.Views"
-        Icon="pack://application:,,,/icon.ico"
-        Title="Parental Control - Administration"
-        Height="700" Width="1100"
-        WindowStartupLocation="CenterScreen"
-        Style="{StaticResource MaterialDesignWindow}">
-    <Window.DataContext>
-        <vm:MainViewModel />
-    </Window.DataContext>
+        Icon="/ParentalControl.Admin;component/icon.ico"
+        Title="{DynamicResource admin.window_title}"
+        Width="960" Height="640" MinWidth="800" MinHeight="560"
+        Background="{DynamicResource --bg}"
+        WindowStartupLocation="CenterScreen">
     <Window.Resources>
-        <DataTemplate DataType="{x:Type vm:DashboardViewModel}">
-            <views:DashboardView />
+        <BooleanToVisibilityConverter x:Key="Visible" />
+        <views:StepStateConverter x:Key="StepState" />
+        <DataTemplate DataType="{x:Type vm:StatusViewModel}">
+            <views:StatusView />
         </DataTemplate>
-        <DataTemplate DataType="{x:Type vm:UserDetailViewModel}">
-            <views:UserDetailView />
+        <DataTemplate DataType="{x:Type vm:WizardViewModel}">
+            <views:WizardView />
         </DataTemplate>
-        <DataTemplate DataType="{x:Type vm:SettingsViewModel}">
-            <views:SettingsView />
-        </DataTemplate>
+
+        <!-- One wizard step in the sidebar: Tag is its number, Content its title. -->
+        <Style x:Key="Step" TargetType="ContentControl">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Margin" Value="0,0,0,4" />
+            <Setter Property="Foreground" Value="{DynamicResource --fg-muted}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ContentControl">
+                        <Border x:Name="Face" MinHeight="40" CornerRadius="8" BorderThickness="1" BorderBrush="Transparent" Padding="10,6">
+                            <DockPanel>
+                                <Grid DockPanel.Dock="Left" Width="20" VerticalAlignment="Center">
+                                    <TextBlock x:Name="Number" Text="{TemplateBinding Tag}" HorizontalAlignment="Center" />
+                                    <Path x:Name="Check" Data="M 3,8.5 L 6.5,12 L 13,4.5" Stroke="{DynamicResource --success}"
+                                          StrokeThickness="2" Width="16" Height="16" Visibility="Collapsed" />
+                                </Grid>
+                                <TextBlock Text="{TemplateBinding Content}" TextWrapping="Wrap" Margin="8,0,0,0" VerticalAlignment="Center" />
+                            </DockPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <DataTrigger Value="current">
+                                <DataTrigger.Binding>
+                                    <MultiBinding Converter="{StaticResource StepState}">
+                                        <Binding Path="Current.StepIndex" />
+                                        <Binding Path="Tag" RelativeSource="{RelativeSource Self}" />
+                                    </MultiBinding>
+                                </DataTrigger.Binding>
+                                <Setter TargetName="Face" Property="Background" Value="{DynamicResource --raised}" />
+                                <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource --accent}" />
+                                <Setter Property="Foreground" Value="{DynamicResource --fg-strong}" />
+                                <Setter Property="FontWeight" Value="SemiBold" />
+                            </DataTrigger>
+                            <DataTrigger Value="done">
+                                <DataTrigger.Binding>
+                                    <MultiBinding Converter="{StaticResource StepState}">
+                                        <Binding Path="Current.StepIndex" />
+                                        <Binding Path="Tag" RelativeSource="{RelativeSource Self}" />
+                                    </MultiBinding>
+                                </DataTrigger.Binding>
+                                <Setter Property="Foreground" Value="{DynamicResource --success}" />
+                                <Setter TargetName="Number" Property="Visibility" Value="Collapsed" />
+                                <Setter TargetName="Check" Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
-    <DockPanel>
-        <Border DockPanel.Dock="Top" Background="#1e293b" Padding="12,4">
-            <DockPanel>
-                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button Content="Dashboard"
-                            Command="{Binding ShowDashboardCommand}"
-                            Style="{StaticResource MaterialDesignFlatButton}"
-                            Foreground="White" Height="28" Padding="12,2" Margin="0,0,4,0" />
-                    <Button Content="⚙️ Settings"
-                            Command="{Binding ShowSettingsCommand}"
-                            Style="{StaticResource MaterialDesignFlatButton}"
-                            Foreground="White" Height="28" Padding="12,2" />
-                </StackPanel>
+    <Grid x:Name="ThemeRoot" TextElement.Foreground="{DynamicResource --fg}" TextElement.FontSize="14">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="240" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
 
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding ServiceStatusText}"
-                               Foreground="{Binding ServiceStatusColor}"
-                               FontSize="11"
-                               VerticalAlignment="Center" />
-                    <md:PackIcon Kind="CircleSmall" Width="14" Height="14"
-                                 Foreground="{Binding ServiceStatusColor}"
-                                 VerticalAlignment="Center"
-                                 Visibility="{Binding IsServiceRunning, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                    <md:PackIcon Kind="Close" Width="11" Height="11"
-                                 Foreground="{Binding ServiceStatusColor}"
-                                 VerticalAlignment="Center"
-                                 Margin="2,0,0,0">
-                        <md:PackIcon.Style>
-                            <Style TargetType="md:PackIcon">
-                                <Setter Property="Visibility" Value="Visible" />
+        <Border Background="{DynamicResource --surface}" BorderBrush="{DynamicResource --line}" BorderThickness="0,0,1,0" Padding="16,20">
+            <DockPanel LastChildFill="False">
+                <StackPanel DockPanel.Dock="Top">
+                    <StackPanel Visibility="{Binding IsWizard, Converter={StaticResource Visible}}">
+                        <TextBlock Style="{StaticResource Text.Hint}" FontWeight="SemiBold" Margin="10,0,10,8"
+                                   Text="{DynamicResource admin.first_setup}" />
+                        <ContentControl Style="{StaticResource Step}" Tag="1" Content="{DynamicResource admin.step.children}" />
+                        <ContentControl Style="{StaticResource Step}" Tag="2" Content="{DynamicResource admin.step.schedule}" />
+                        <ContentControl Style="{StaticResource Step}" Tag="3" Content="{DynamicResource admin.step.connect}" />
+                        <ContentControl Style="{StaticResource Step}" Tag="4" Content="{DynamicResource admin.step.done}" />
+                    </StackPanel>
+                    <TextBlock Margin="10,0" Text="{DynamicResource admin.window_title}">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Title}">
+                                <Setter Property="FontSize" Value="16" />
                                 <Style.Triggers>
-                                    <DataTrigger Binding="{Binding IsServiceRunning}" Value="True">
+                                    <DataTrigger Binding="{Binding IsWizard}" Value="True">
                                         <Setter Property="Visibility" Value="Collapsed" />
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
-                        </md:PackIcon.Style>
-                    </md:PackIcon>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </StackPanel>
+
+                <Border DockPanel.Dock="Bottom" Style="{StaticResource Card}" Background="{DynamicResource --bg}" Padding="12">
+                    <StackPanel>
+                        <DockPanel>
+                            <Ellipse DockPanel.Dock="Left" Width="8" Height="8" VerticalAlignment="Center" Margin="0,0,8,0">
+                                <Ellipse.Style>
+                                    <Style TargetType="Ellipse">
+                                        <Setter Property="Fill" Value="{DynamicResource --success}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Service}" Value="Stopped">
+                                                <Setter Property="Fill" Value="{DynamicResource --danger}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Ellipse.Style>
+                            </Ellipse>
+                            <TextBlock>
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Label}">
+                                        <Setter Property="Foreground" Value="{DynamicResource --fg-strong}" />
+                                        <Setter Property="Text" Value="{DynamicResource admin.service.running}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Service}" Value="Console">
+                                                <Setter Property="Text" Value="{DynamicResource admin.service.console}" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Service}" Value="Stopped">
+                                                <Setter Property="Text" Value="{DynamicResource admin.service.stopped}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </DockPanel>
+                        <TextBlock Margin="0,6,0,0" Text="{DynamicResource admin.service.stopped_hint}">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Hint}">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Service}" Value="Stopped">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <TextBlock Style="{StaticResource Text.Hint}" Margin="0,6,0,0" Text="{Binding VersionPort}" />
+                    </StackPanel>
+                </Border>
+
+                <StackPanel DockPanel.Dock="Bottom" Margin="0,0,0,8">
+                    <TextBlock Style="{StaticResource Text.Label}" Text="{DynamicResource admin.theme}" Margin="0,0,0,8" />
+                    <WrapPanel>
+                        <RadioButton Style="{StaticResource Chip}" GroupName="Theme" Margin="0,0,6,6"
+                                     Content="{DynamicResource admin.theme.system}" IsChecked="{Binding IsThemeSystem}" />
+                        <RadioButton Style="{StaticResource Chip}" GroupName="Theme" Margin="0,0,6,6"
+                                     Content="{DynamicResource admin.theme.light}" IsChecked="{Binding IsThemeLight}" />
+                        <RadioButton Style="{StaticResource Chip}" GroupName="Theme" Margin="0,0,0,6"
+                                     Content="{DynamicResource admin.theme.dark}" IsChecked="{Binding IsThemeDark}" />
+                    </WrapPanel>
                 </StackPanel>
             </DockPanel>
         </Border>
-        <ContentControl Content="{Binding CurrentView}" />
-    </DockPanel>
+
+        <DockPanel Grid.Column="1">
+            <Border DockPanel.Dock="Top" Background="{DynamicResource --danger-bg}" Padding="32,10">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding LoadError}" Value="{x:Null}">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <TextBlock Style="{StaticResource Text.Body}" Foreground="{DynamicResource --danger}" Text="{Binding LoadError}" />
+            </Border>
+            <ContentControl Content="{Binding Current}" Focusable="False" />
+        </DockPanel>
+    </Grid>
 </Window>

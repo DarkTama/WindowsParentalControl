@@ -135,7 +135,8 @@ public sealed class UsageMonitorWorker : BackgroundService
             if (limit is null) continue;
 
             var usage = UsageRepository.GetUsage(user.Id, today);
-            var totalAllowed = limit.DailyMinutes + (usage?.BonusMinutes ?? 0);
+            var totalAllowed = ChildStatus.Total(limit.DailyMinutes, usage);
+            var bonus = totalAllowed - limit.DailyMinutes; // as applied, not the raw stored value
             var used = usage?.MinutesUsed ?? 0;
             var remainingDaily = Math.Max(0, totalAllowed - used);
 
@@ -153,9 +154,9 @@ public sealed class UsageMonitorWorker : BackgroundService
             if (used >= totalAllowed)
             {
                 _logger.Information("Daily limit reached for {Username} ({MinutesUsed}/{DailyMinutes} min, bonus: {Bonus} min)",
-                    session.Username, used, limit.DailyMinutes, usage?.BonusMinutes ?? 0);
+                    session.Username, used, limit.DailyMinutes, bonus);
                 EventRepository.LogEvent(session.UserSid, EventType.LIMIT_REACHED,
-                    $"Used {used} of {totalAllowed} minutes (base: {limit.DailyMinutes}, bonus: {usage?.BonusMinutes ?? 0})");
+                    $"Used {used} of {totalAllowed} minutes (base: {limit.DailyMinutes}, bonus: {bonus})");
                 NotificationManager.SendMessage(sessionId, "Parental Control", SettingsRepository.GetMessage(SettingsRepository.KeyMsgLimitReached), isWarning: true, timeoutSeconds: 5, wait: true);
                 SessionManager.LockSession(sessionId);
                 _sessionTracker.OnSessionLock(sessionId, "Daily limit reached - workstation locked");

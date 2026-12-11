@@ -4,7 +4,9 @@ namespace ParentalControl.Core.Logging;
 
 public static class LoggingConfig
 {
-    private const string DefaultLogDirectory = @"C:\ProgramData\ParentalControl\logs";
+    // Follows PARENTAL_CONTROL_DATA_DIR like the database, so test and scratch hosts keep their logs to themselves.
+    private static string DefaultLogDirectory => Path.Combine(
+        Environment.GetEnvironmentVariable("PARENTAL_CONTROL_DATA_DIR") ?? @"C:\ProgramData\ParentalControl", "logs");
 
     public static ILogger CreateLogger(string componentName, string? customLogDirectory = null)
     {

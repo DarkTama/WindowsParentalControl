@@ -1,0 +1,72 @@
+/* Styles for the activity view. Colours come from tokens.css only; charts use --info. */
+
+.act-filters { gap: 10px; }
+.act-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.act-filters .field { max-width: 240px; }
+/* Child names are one pill each; a very long one is cut, with the full name in its title. */
+.act-row .chip {
+  display: block; max-width: 100%; overflow: hidden; line-height: 38px; text-overflow: ellipsis; white-space: nowrap;
+}
+
+.act-total { display: flex; flex-direction: column; gap: 4px; }
+.act-label { margin: 0; font-size: 13px; }
+.act-total-value { margin: 0; color: var(--fg-strong); font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.act-card-title { margin: 0 0 12px; color: var(--fg-strong); font-size: 15px; font-weight: 600; }
+
+/* Timeline: 24 columns, each a button so it is focusable. The column is the hit target. */
+.act-cols {
+  display: flex; align-items: stretch; gap: 2px;
+  height: 120px; border-bottom: 1px solid var(--line);
+}
+.act-col {
+  flex: 1 1 0; min-width: 0; max-width: 24px; height: 100%;
+  display: flex; align-items: flex-end; padding: 0; margin: 0;
+  border: 0; border-radius: 4px; background: none; cursor: pointer;
+  touch-action: manipulation;
+}
+.act-col:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.act-bar {
+  display: block; width: 100%; min-height: 0;
+  border-radius: 4px 4px 0 0; background-color: var(--info);
+}
+.act-col:active .act-bar { opacity: .7; }
+@media (hover: hover) and (pointer: fine) {
+  .act-col:hover .act-bar { opacity: .85; }
+}
+
+.act-hours { display: flex; gap: 2px; margin-top: 6px; }
+.act-hours span {
+  flex: 1 1 0; min-width: 0; max-width: 24px;
+  color: var(--fg-muted); font-size: 11px; white-space: nowrap;
+}
+.act-readout { min-height: 22px; margin: 10px 0 0; color: var(--fg); font-size: 14px; }
+
+/* Top apps: one row per process, bar relative to the first row. */
+.act-apps { display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.act-app { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.act-app-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; min-width: 0; }
+.act-app-name {
+  min-width: 0; overflow: hidden; color: var(--fg-strong); font-size: 14px; font-weight: 600;
+  text-overflow: ellipsis; white-space: nowrap;
+}
+.act-app-min { flex-shrink: 0; color: var(--fg); font-size: 13px; font-variant-numeric: tabular-nums; }
+.act-app-meta {
+  min-width: 0; overflow: hidden; color: var(--fg-muted); font-size: 12px;
+  text-overflow: ellipsis; white-space: nowrap;
+}
+.act-app-track {
+  display: block; height: 8px; border-radius: 4px; background-color: var(--raised); overflow: hidden;
+}
+.act-app-fill {
+  display: block; height: 100%; min-width: 0; border-radius: 4px; background-color: var(--info);
+}
+
+/* All events of the day: time column, label, then the stored detail text. */
+.act-events { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.act-event { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
+.act-event-time { flex-shrink: 0; width: 44px; color: var(--fg-muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.act-event-main { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+.act-event-text { color: var(--fg); font-size: 14px; overflow-wrap: anywhere; }
+.act-event-detail { color: var(--fg-muted); font-size: 12px; overflow-wrap: anywhere; }
+.act-events-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; }

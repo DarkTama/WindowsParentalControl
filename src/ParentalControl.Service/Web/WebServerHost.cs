@@ -11,7 +11,6 @@ using ParentalControl.Core.Models;
 using ParentalControl.Core.Platform;
 using ParentalControl.Core.Security;
 using ParentalControl.Core.Services;
-using ParentalControl.Service.Web.Pages;
 using ParentalControl.Core;
 
 namespace ParentalControl.Service.Web;
@@ -36,14 +35,24 @@ public sealed class WebServerHost : BackgroundService
     {
         var builder = WebApplication.CreateBuilder();
 
+        var port = WebAddress.Port(Environment.GetEnvironmentVariable("PARENTAL_CONTROL_WEB_PORT"));
+
         builder.WebHost.ConfigureKestrel(options =>
         {
-            options.ListenAnyIP(5050);
+            options.ListenAnyIP(port);
         });
 
         builder.Services.AddRouting();
 
         var app = builder.Build();
+
+        app.UseStaticFiles(new StaticFileOptions
+        {
+            FileProvider = WebAssets.Provider,
+            RequestPath = "/assets",
+            // Revalidate every time, so an updated service is never paired with stale modules.
+            OnPrepareResponse = ctx => ctx.Context.Response.Headers.CacheControl = "no-cache"
+        });
 
         // Setup Telegram Bot command hooks
         TelegramBotService.OnCaptureRequested = async (userArg) =>
@@ -77,7 +86,7 @@ public sealed class WebServerHost : BackgroundService
             {
                 var limit = ScheduleRepository.GetEffectiveLimit(u.Id, dayOfWeek, today);
                 var usage = UsageRepository.GetUsage(u.Id, today);
-                var totalAllowed = (limit?.DailyMinutes ?? 120) + (usage?.BonusMinutes ?? 0);
+                var totalAllowed = ChildStatus.Total(limit?.DailyMinutes ?? 120, usage);
                 var used = usage?.MinutesUsed ?? 0;
                 var remaining = Math.Max(0, totalAllowed - used);
 
@@ -166,178 +175,15 @@ public sealed class WebServerHost : BackgroundService
         app.MapGet("/", () => Results.Redirect("/request"));
 
         // User Grace Request Portal
-        app.MapGet("/request", async (HttpContext ctx) =>
+        app.MapGet("/request", (HttpContext ctx) =>
+            RequestState.ResolveRequestUser(ctx, _sessionTracker).Redirect ?? WebAssets.Html("request/index.html"));
+
+        app.MapGet("/api/request/state", async (HttpContext ctx) =>
         {
-            var today = DateOnly.FromDateTime(DateTime.Now);
-            var dayOfWeek = DateTime.Now.DayOfWeek;
-
-            var allUsers = UserRepository.GetAll();
-            var restrictedUsers = allUsers.Where(u => u.IsRestricted).ToList();
-
-            // Check if specific restricted user was requested via query parameter ?user=...
-            var queryUser = ctx.Request.Query["user"].ToString();
-            User? targetUser = null;
-            if (!string.IsNullOrWhiteSpace(queryUser))
-            {
-                targetUser = restrictedUsers.FirstOrDefault(u => string.Equals(u.Username, queryUser, StringComparison.OrdinalIgnoreCase));
-            }
-
-            var consoleSession = _sessionTracker.GetConsoleSession();
-            User? consoleUser = consoleSession != null ? UserRepository.GetBySid(consoleSession.UserSid) : null;
-
-            // If no explicit ?user= query:
-            if (targetUser == null)
-            {
-                // If console user is Administrator or unrestricted, redirect directly to /admin
-                if (consoleUser != null && !consoleUser.IsRestricted)
-                {
-                    return Results.Redirect("/admin");
-                }
-
-                // If console user is restricted, target them
-                if (consoleUser != null && consoleUser.IsRestricted)
-                {
-                    targetUser = consoleUser;
-                }
-            }
-
-            bool isAdminTesting = false;
-            if (targetUser == null)
-            {
-                // Fallback for query testing or preview
-                if (restrictedUsers.Count > 0)
-                {
-                    targetUser = restrictedUsers.FirstOrDefault();
-                    isAdminTesting = true;
-                }
-                else
-                {
-                    return Results.Redirect("/admin");
-                }
-            }
-
-            var limit = ScheduleRepository.GetEffectiveLimit(targetUser!.Id, dayOfWeek, today);
-            var usage = UsageRepository.GetUsage(targetUser.Id, today);
-            var totalAllowed = (limit?.DailyMinutes ?? 120) + (usage?.BonusMinutes ?? 0);
-            var used = usage?.MinutesUsed ?? 0;
-            var dailyRemaining = Math.Max(0, totalAllowed - used);
-
-            var sessions = _sessionTracker.ActiveSessions.Values.ToList();
-            var activeTargetSession = sessions.FirstOrDefault(s => s.UserSid == targetUser.Sid);
-            bool isSessionActive = activeTargetSession != null;
-            bool isSessionLocked = activeTargetSession?.IsLocked ?? false;
-
-            var elapsedSec = activeTargetSession != null && !isSessionLocked ? (int)(DateTime.Now - activeTargetSession.LastTick).TotalSeconds : 0;
-            var dailySec = Math.Max(0, (dailyRemaining * 60) - Math.Min(59, Math.Max(0, elapsedSec)));
-
-            var nowTime = DateTime.Now.TimeOfDay;
-            var curfewSec = int.MaxValue;
-            if (limit != null)
-            {
-                var startSpan = limit.ScheduleStart.ToTimeSpan();
-                var endSpan = limit.ScheduleEnd.ToTimeSpan();
-                if (nowTime < startSpan || nowTime >= endSpan)
-                {
-                    curfewSec = 0;
-                }
-                else
-                {
-                    curfewSec = Math.Max(0, (int)(endSpan - nowTime).TotalSeconds);
-                }
-            }
-
-            var remainingSeconds = Math.Min(dailySec, curfewSec);
-            var remaining = (remainingSeconds + 59) / 60;
-            var curfew = limit != null ? $"{limit.ScheduleStart:HH:mm} – {limit.ScheduleEnd:HH:mm}" : "08:00 – 22:00";
-
-            var isOffline = !await TelegramBotService.CheckConnectivityAsync();
-            var maxRequests = SettingsRepository.GetMaxDailyRequests();
-            var countToday = GraceRequestRepository.GetTodayRequestCount(targetUser.Id, today);
-            var hasPending = GraceRequestRepository.HasPendingRequest(targetUser.Id, today);
-            var latestReq = GraceRequestRepository.GetTodayRequest(targetUser.Id, today);
-            var lastOverallReq = GraceRequestRepository.GetLatestRequest(targetUser.Id);
-            string? latestDeclineReason = null;
-            DateTime? latestResolvedAt = null;
-            if (lastOverallReq != null && string.Equals(lastOverallReq.Status, "DECLINED", StringComparison.OrdinalIgnoreCase))
-            {
-                latestDeclineReason = lastOverallReq.DeclineReason;
-                latestResolvedAt = lastOverallReq.ResolvedAt;
-            }
-
-            var availableUsernames = restrictedUsers.Select(u => u.Username).ToList();
-
-            var baseLimit = LimitRepository.GetByUserId(targetUser.Id);
-            var customSchedules = ScheduleRepository.GetWeeklySchedule(targetUser.Id);
-            var upcomingExceptions = ScheduleExceptionRepository.GetUpcomingForUser(targetUser.Id, today);
-            var defaultSummary = baseLimit != null
-                ? $"{baseLimit.DailyMinutes}m ({baseLimit.ScheduleStart:HH:mm}–{baseLimit.ScheduleEnd:HH:mm})"
-                : "120m (08:00–22:00)";
-
-            var dayNames = new (DayOfWeek Day, string Code, string Name)[]
-            {
-                (DayOfWeek.Monday, "Sen", "Senin"),
-                (DayOfWeek.Tuesday, "Sel", "Selasa"),
-                (DayOfWeek.Wednesday, "Rab", "Rabu"),
-                (DayOfWeek.Thursday, "Kam", "Kamis"),
-                (DayOfWeek.Friday, "Jum", "Jumat"),
-                (DayOfWeek.Saturday, "Sab", "Sabtu"),
-                (DayOfWeek.Sunday, "Min", "Minggu")
-            };
-
-            var weeklySchedule = dayNames.Select(dn =>
-            {
-                var custom = customSchedules.FirstOrDefault(s => s.DayOfWeek == dn.Day);
-                int mins = custom != null ? custom.DailyMinutes : (baseLimit?.DailyMinutes ?? 120);
-                var start = custom != null ? custom.ScheduleStart : (baseLimit?.ScheduleStart ?? new TimeOnly(8, 0));
-                var end = custom != null ? custom.ScheduleEnd : (baseLimit?.ScheduleEnd ?? new TimeOnly(22, 0));
-
-                bool hasExc = false;
-                string? excNote = null;
-                if (dn.Day == dayOfWeek)
-                {
-                    var todayExc = upcomingExceptions.FirstOrDefault(e => e.ExceptionDate == today);
-                    if (todayExc != null)
-                    {
-                        hasExc = true;
-                        mins = todayExc.DailyMinutes;
-                        start = todayExc.ScheduleStart;
-                        end = todayExc.ScheduleEnd;
-                        excNote = "Pengecualian Hari Ini";
-                    }
-                }
-
-                return new RequestPage.ScheduleDayView(
-                    dn.Day,
-                    dn.Code,
-                    dn.Name,
-                    mins,
-                    $"{start:HH:mm} – {end:HH:mm}",
-                    custom != null,
-                    dn.Day == dayOfWeek,
-                    hasExc,
-                    excNote
-                );
-            }).ToList();
-
-            var html = RequestPage.Render(
-                targetUser.Username,
-                remaining,
-                remainingSeconds,
-                curfew,
-                isOffline,
-                countToday,
-                maxRequests,
-                hasPending,
-                latestReq?.Status ?? lastOverallReq?.Status,
-                latestDeclineReason,
-                latestResolvedAt,
-                isAdminTesting,
-                availableUsernames,
-                isSessionActive,
-                isSessionLocked,
-                weeklySchedule,
-                defaultSummary);
-            return Results.Content(html, "text/html");
+            var (user, redirect, isAdminTesting) = RequestState.ResolveRequestUser(ctx, _sessionTracker);
+            ctx.Response.Headers.CacheControl = "no-store";
+            if (redirect != null) return Results.Json(new { redirect = "/admin" });
+            return Results.Json(await RequestState.BuildAsync(user!, isAdminTesting, _sessionTracker));
         });
 
         // User Grace Request Submission API
@@ -499,6 +345,7 @@ public sealed class WebServerHost : BackgroundService
                     remainingSeconds = 0,
                     curfew = "Akun tidak dibatasi",
                     isLocked = false,
+                    language = SettingsRepository.Get(SettingsRepository.KeyLanguagePreset, "id"),
                     activePrompt = activePromptObj
                 });
             }
@@ -507,7 +354,7 @@ public sealed class WebServerHost : BackgroundService
             var dayOfWeek = DateTime.Now.DayOfWeek;
             var limit = ScheduleRepository.GetEffectiveLimit(user.Id, dayOfWeek, today);
             var usage = UsageRepository.GetUsage(user.Id, today);
-            var totalAllowed = (limit?.DailyMinutes ?? 120) + (usage?.BonusMinutes ?? 0);
+            var totalAllowed = ChildStatus.Total(limit?.DailyMinutes ?? 120, usage);
             var used = usage?.MinutesUsed ?? 0;
             var remMinutes = Math.Max(0, totalAllowed - used);
 
@@ -577,6 +424,7 @@ public sealed class WebServerHost : BackgroundService
                 lastDeclinedTime,
                 captureRequested,
                 watchIntervalSeconds = watchInterval,
+                language = SettingsRepository.Get(SettingsRepository.KeyLanguagePreset, "id"),
                 activePrompt = activePromptObj
             });
         });
@@ -758,10 +606,13 @@ public sealed class WebServerHost : BackgroundService
 
             if (isTotpEnabled && !IsAdminAuthenticated(ctx))
             {
-                return Results.Content(AdminPage.RenderLogin(), "text/html");
+                return WebAssets.Html("admin/login.html");
             }
 
-            return Results.Content(AdminPage.RenderDashboard(), "text/html");
+            // The version badge is the one server-filled value on the page.
+            using var page = new StreamReader(WebAssets.Provider.GetFileInfo("admin/index.html").CreateReadStream());
+            ctx.Response.Headers.CacheControl = "no-cache";
+            return Results.Content(page.ReadToEnd().Replace("__APP_VERSION__", AppVersion.DisplayName), "text/html; charset=utf-8");
         });
 
         // Web Admin Login API
@@ -800,7 +651,7 @@ public sealed class WebServerHost : BackgroundService
                 return Results.Redirect("/admin");
             }
 
-            return Results.Content(AdminPage.RenderLogin("Invalid code. Please try again."), "text/html");
+            return Results.Redirect("/admin?error=1");
         });
 
         app.MapGet("/api/admin/logout", (HttpContext ctx) =>
@@ -856,22 +707,8 @@ public sealed class WebServerHost : BackgroundService
                 var isRestricted = user.IsRestricted;
                 var limit = isRestricted ? ScheduleRepository.GetEffectiveLimit(user.Id, dayOfWeek, today) : null;
                 var usage = isRestricted ? UsageRepository.GetUsage(user.Id, today) : null;
-                var totalAllowed = limit != null ? (limit.DailyMinutes + (usage?.BonusMinutes ?? 0)) : 0;
-                var used = usage?.MinutesUsed ?? 0;
-                var remaining = limit != null ? Math.Max(0, totalAllowed - used) : 0;
-
-                string currentApp = "Inactive / Idle";
-                bool isAppLive = false;
-                if (_liveActivities.TryGetValue(activeSession.Username, out var live))
-                {
-                    if (DateTime.Now - live.LastSeen < TimeSpan.FromMinutes(2))
-                    {
-                        currentApp = string.IsNullOrWhiteSpace(live.WindowTitle)
-                            ? live.ProcessName
-                            : $"{live.ProcessName} — {live.WindowTitle}";
-                        isAppLive = true;
-                    }
-                }
+                var status = ChildStatus.Compute(limit, usage);
+                var (currentApp, isAppLive) = CurrentApp(activeSession.Username);
 
                 sessionList.Add(new
                 {
@@ -880,19 +717,61 @@ public sealed class WebServerHost : BackgroundService
                     userId = user.Id,
                     isRestricted,
                     isLocked = activeSession.IsLocked,
-                    remainingMinutes = remaining,
-                    totalAllowed,
+                    remainingMinutes = status.RemainingMinutes,
+                    totalAllowed = status.TotalAllowed,
                     curfew = limit != null ? $"{limit.ScheduleStart:HH:mm}–{limit.ScheduleEnd:HH:mm}" : "None",
                     currentApp,
                     isAppLive
                 });
             }
 
-            var recentRequests = GraceRequestRepository.GetRecentRequests(10)
+            var invariant = System.Globalization.CultureInfo.InvariantCulture;
+            var dayEvents = EventRepository.GetEvents(from: DateTime.Now.AddHours(-24)); // newest first
+
+            var children = restrictedUsers.OrderBy(u => u.Username, StringComparer.OrdinalIgnoreCase).Select(u =>
+            {
+                var limit = ScheduleRepository.GetEffectiveLimit(u.Id, dayOfWeek, today);
+                var status = ChildStatus.Compute(limit, UsageRepository.GetUsage(u.Id, today));
+                var session = ChildStatus.PickSession(_sessionTracker.ActiveSessions.Values.Where(s => s.UserSid == u.Sid), s => s.IsLocked);
+                var (currentApp, isAppLive) = session != null ? CurrentApp(session.Username) : ("", false);
+                var lastLogout = session != null ? null : dayEvents.FirstOrDefault(e => e.UserSid == u.Sid
+                    && e.EventType is EventType.LOGOUT or EventType.FORCED_LOGOUT
+                    && DateOnly.FromDateTime(e.Timestamp) == today);
+
+                return new
+                {
+                    userId = u.Id,
+                    username = u.Username,
+                    hasLimit = status.HasLimit,
+                    remainingMinutes = status.RemainingMinutes,
+                    usedMinutes = status.UsedMinutes,
+                    totalAllowed = status.TotalAllowed,
+                    windowStart = limit?.ScheduleStart.ToString("HH:mm", invariant),
+                    windowEnd = limit?.ScheduleEnd.ToString("HH:mm", invariant),
+                    session = session == null ? null : new { sessionId = session.SessionId, isLocked = session.IsLocked, currentApp, isAppLive },
+                    lastSeen = lastLogout?.Timestamp.ToString("HH:mm", invariant)
+                };
+            }).ToList();
+
+            var usernamesBySid = users.Values.ToDictionary(u => u.Sid, u => u.Username);
+            var recentEvents = dayEvents.Take(8).Select(e => new
+            {
+                time = e.Timestamp.ToString("HH:mm", invariant),
+                date = e.Timestamp.ToString("yyyy-MM-dd", invariant),
+                username = usernamesBySid.GetValueOrDefault(e.UserSid), // null for SYSTEM events
+                kind = EventFeed.Kind(e.EventType, e.Details)
+            }).ToList();
+
+            var recentRequests = GraceRequestRepository.GetRecentRequests(50)
                 .Select(r => new
                 {
                     r.Id,
+                    userId = r.UserId,
                     username = users.TryGetValue(r.UserId, out var u) ? u.Username : $"User #{r.UserId}",
+                    requestType = r.RequestType,
+                    targetDate = r.TargetDate?.ToString("yyyy-MM-dd", invariant),
+                    requestedStart = r.RequestedStart?.ToString("HH:mm", invariant),
+                    requestedEnd = r.RequestedEnd?.ToString("HH:mm", invariant),
                     r.RequestedMinutes,
                     r.Reason,
                     r.Status,
@@ -935,6 +814,8 @@ public sealed class WebServerHost : BackgroundService
             return Results.Ok(new
             {
                 sessions = sessionList,
+                children,
+                events = recentEvents,
                 requests = recentRequests,
                 managedUsers,
                 appUsage = appUsageList,
@@ -944,6 +825,44 @@ public sealed class WebServerHost : BackgroundService
                 selectedUser = string.IsNullOrWhiteSpace(filterUser) ? "all" : filterUser,
                 selectedDate = targetDate.ToString("yyyy-MM-dd"),
                 selectedRange = string.Equals(filterRange, "week", StringComparison.OrdinalIgnoreCase) ? "week" : "day"
+            });
+        });
+
+        // All events of one day for the Aktivitas tab, newest first. "total" counts the whole day.
+        app.MapGet("/api/admin/events", (HttpContext ctx) =>
+        {
+            if (!CheckAuth(ctx)) return Results.Unauthorized();
+
+            var invariant = System.Globalization.CultureInfo.InvariantCulture;
+            var date = DateOnly.FromDateTime(DateTime.Now);
+            var dateText = ctx.Request.Query["date"].ToString();
+            if (dateText.Length > 0 && !DateOnly.TryParseExact(dateText, "yyyy-MM-dd", invariant, System.Globalization.DateTimeStyles.None, out date))
+                return Results.BadRequest(new { error = "date must be yyyy-MM-dd" });
+
+            var limit = int.TryParse(ctx.Request.Query["limit"], out var requested) ? Math.Clamp(requested, 1, 10000) : 100;
+            var users = UserRepository.GetAll();
+            var filter = ctx.Request.Query["user"].ToString();
+            var everyone = filter.Length == 0 || filter == "all";
+            var only = everyone ? null : users.FirstOrDefault(u => string.Equals(u.Username, filter, StringComparison.OrdinalIgnoreCase));
+
+            // An unknown name gets an empty list, never everyone's events.
+            var dayEvents = !everyone && only == null
+                ? []
+                : EventRepository.GetEvents(date.ToDateTime(TimeOnly.MinValue), date.ToDateTime(new TimeOnly(23, 59, 59, 999)), only?.Sid);
+            var names = users.ToDictionary(u => u.Sid, u => u.Username);
+
+            return Results.Ok(new
+            {
+                date = date.ToString("yyyy-MM-dd", invariant),
+                total = dayEvents.Count,
+                events = dayEvents.Take(limit).Select(e => new
+                {
+                    time = e.Timestamp.ToString("HH:mm", invariant),
+                    username = names.GetValueOrDefault(e.UserSid),
+                    isSystem = e.UserSid == "SYSTEM",
+                    kind = EventFeed.Kind(e.EventType, e.Details),
+                    details = e.Details
+                })
             });
         });
 
@@ -977,7 +896,7 @@ public sealed class WebServerHost : BackgroundService
                     var msg = SettingsRepository.GetMessage(SettingsRepository.KeyMsgBonusGranted, new Dictionary<string, string>
                     {
                         ["minutes"] = minutes.ToString()
-                    }) + result.UntilText;
+                    }) + PopupText.Until(result.UntilText, PopupText.Language());
                     NotificationManager.SendMessage(active.SessionId, "Parental Control", msg, false, 15);
                 }
             }
@@ -994,7 +913,7 @@ public sealed class WebServerHost : BackgroundService
             var doc = JsonDocument.Parse(await reader.ReadToEndAsync());
             var sessionId = doc.RootElement.GetProperty("sessionId").GetInt32();
 
-            NotificationManager.SendMessage(sessionId, "Parental Control", "Administrator has terminated this session.", true, 5);
+            NotificationManager.SendMessage(sessionId, "Parental Control", PopupText.SessionTerminated(PopupText.Language()), true, 5);
             SessionManager.ForceLogoff(sessionId);
             _sessionTracker.RemoveSession(sessionId);
 
@@ -1012,10 +931,8 @@ public sealed class WebServerHost : BackgroundService
                 var doc = JsonDocument.Parse(await reader.ReadToEndAsync());
                 var sessionId = doc.RootElement.GetProperty("sessionId").GetInt32();
                 var message = doc.RootElement.TryGetProperty("message", out var mProp) ? mProp.GetString() : "";
-                var seconds = doc.RootElement.TryGetProperty("seconds", out var sProp) ? sProp.GetInt32() : 15;
-
-                if (seconds < 5) seconds = 5;
-                if (seconds > 60) seconds = 60;
+                var seconds = LockDelay.Normalize(
+                    doc.RootElement.TryGetProperty("seconds", out var sProp) && sProp.ValueKind != JsonValueKind.Null ? sProp.GetInt32() : null);
 
                 if (string.IsNullOrWhiteSpace(message))
                 {
@@ -1027,9 +944,17 @@ public sealed class WebServerHost : BackgroundService
                 _logger.Information("Lock requested for session {SessionId} ({Username}) with {Seconds}s countdown: {Message}",
                     sessionId, sessionUser, seconds, message);
 
+                if (seconds == 0)
+                {
+                    SessionManager.LockSession(sessionId);
+                    _sessionTracker.OnSessionLock(sessionId, $"Remote lock from Web Admin (immediate): {message}");
+                    return Results.Ok(new { success = true, message = $"Layar {sessionUser} dikunci." });
+                }
+
                 // 1. Send unskippable native Win32 popup into session with countdown duration
-                var popupText = $"{message}\n\n(Layar akan otomatis dikunci dalam {seconds} detik)";
-                NotificationManager.SendMessage(sessionId, "Parental Control — Layar Dikunci", popupText, isWarning: true, timeoutSeconds: seconds);
+                var lang = PopupText.Language();
+                var popupText = PopupText.LockCountdown(lang, message, seconds);
+                NotificationManager.SendMessage(sessionId, PopupText.Title(PopupTitle.ScreenLocking, lang), popupText, isWarning: true, timeoutSeconds: seconds);
 
                 // 2. Schedule lock after countdown so user has 10-15s to view/save
                 _ = Task.Run(async () =>
@@ -1085,7 +1010,7 @@ public sealed class WebServerHost : BackgroundService
 
                     if (!SessionManager.IsProcessRunningInSession("ParentalControl.Agent", activeSession.SessionId))
                     {
-                        var popupTitle = urgency == "URGENT" ? "🚨 Parental Control — Mendesak" : "Parental Control — Pesan";
+                        var popupTitle = PopupText.Title(urgency == "URGENT" ? PopupTitle.UrgentMessage : PopupTitle.ParentMessage, PopupText.Language());
                         NotificationManager.SendMessage(activeSession.SessionId, popupTitle, message, urgency == "URGENT", timeoutSeconds: 30);
                     }
                 }
@@ -1110,47 +1035,69 @@ public sealed class WebServerHost : BackgroundService
         {
             if (!CheckAuth(ctx)) return Results.Unauthorized();
 
-            using var reader = new StreamReader(ctx.Request.Body);
-            var doc = JsonDocument.Parse(await reader.ReadToEndAsync());
-            var requestId = doc.RootElement.GetProperty("requestId").GetInt32();
-            var action = doc.RootElement.GetProperty("action").GetString();
-            var minutes = doc.RootElement.TryGetProperty("minutes", out var m) ? m.GetInt32() : 0;
-
-            var req = GraceRequestRepository.GetById(requestId);
-            if (req == null) return Results.NotFound();
-
-            if (action == "approve")
+            int requestId, minutes;
+            string? action, reason;
+            try
             {
-                GraceRequestRepository.Resolve(requestId, "APPROVED");
-                // Only a grant for today can move today's window; a future-dated one just adds minutes.
-                var until = "";
-                if (req.Date == DateOnly.FromDateTime(DateTime.Now))
-                    until = BonusGrant.Grant(req.UserId, minutes, DateTime.Now).UntilText;
-                else
-                    UsageRepository.AddBonusMinutes(req.UserId, req.Date, minutes);
-                var user = UserRepository.GetAll().FirstOrDefault(u => u.Id == req.UserId);
-                if (user != null)
+                using var reader = new StreamReader(ctx.Request.Body);
+                var doc = JsonDocument.Parse(await reader.ReadToEndAsync());
+                requestId = doc.RootElement.GetProperty("requestId").GetInt32();
+                action = doc.RootElement.GetProperty("action").GetString();
+                minutes = doc.RootElement.TryGetProperty("minutes", out var m) && m.ValueKind != JsonValueKind.Null ? m.GetInt32() : 0;
+                reason = doc.RootElement.TryGetProperty("reason", out var r) ? r.GetString() : null;
+            }
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException or KeyNotFoundException or FormatException)
+            {
+                return Results.BadRequest(new { error = "Invalid payload" });
+            }
+
+            if (action is not ("approve" or "decline")) return Results.BadRequest(new { error = "action must be approve or decline" });
+
+            var decision = RequestDecision.Apply(requestId, action == "approve", minutes, reason, DateTime.Now);
+            if (decision.Outcome == RequestOutcome.NotFound) return Results.NotFound();
+            if (decision.Outcome == RequestOutcome.Invalid) return Results.BadRequest(new { error = "minutes must be 1 to 1440" });
+
+            var req = decision.Request!;
+            if (decision.Outcome == RequestOutcome.AlreadyResolved)
+                return Results.Conflict(new { error = "Request already decided", status = req.Status });
+
+            var user = UserRepository.GetAll().FirstOrDefault(u => u.Id == req.UserId);
+            if (user == null) return Results.Ok(new { success = true });
+
+            string title, popup;
+            var isWarning = false;
+            var timeoutSeconds = 15;
+            var popupLang = PopupText.Language();
+            if (decision.Outcome == RequestOutcome.Approved)
+            {
+                EventRepository.LogEvent(user.Sid, EventType.LOGIN, $"Web Admin approved Request #{requestId} (+{minutes}m){decision.UntilText}");
+                title = "Parental Control";
+                popup = SettingsRepository.GetMessage(SettingsRepository.KeyMsgBonusGranted, new Dictionary<string, string>
                 {
-                    EventRepository.LogEvent(user.Sid, EventType.LOGIN, $"Web Admin approved Request #{requestId} (+{minutes}m){until}");
-                    var active = SessionManager.GetActiveSessions().FirstOrDefault(s => s.Sid == user.Sid);
-                    if (active.Sid != null)
-                    {
-                        var msg = SettingsRepository.GetMessage(SettingsRepository.KeyMsgBonusGranted, new Dictionary<string, string>
-                        {
-                            ["minutes"] = minutes.ToString()
-                        }) + until;
-                        NotificationManager.SendMessage(active.SessionId, "Parental Control", msg, false, 15);
-                    }
-                }
+                    ["minutes"] = minutes.ToString()
+                }) + PopupText.Until(decision.UntilText, popupLang);
+            }
+            else if (decision.Outcome == RequestOutcome.ScheduleApproved)
+            {
+                var exc = ScheduleExceptionRepository.GetForDate(req.UserId, req.TargetDate ?? req.Date)!;
+                EventRepository.LogEvent(user.Sid, EventType.LOGIN, $"Schedule exception approved for {exc.ExceptionDate:yyyy-MM-dd}: {exc.DailyMinutes}m ({exc.ScheduleStart:HH:mm}-{exc.ScheduleEnd:HH:mm}) (Request #{requestId})");
+                title = PopupText.Title(PopupTitle.ScheduleApproved, popupLang);
+                popup = PopupText.ScheduleApproved(popupLang, exc.ExceptionDate, exc.DailyMinutes, exc.ScheduleStart, exc.ScheduleEnd);
+                timeoutSeconds = 20;
             }
             else
             {
-                GraceRequestRepository.Resolve(requestId, "DECLINED");
-                var user = UserRepository.GetAll().FirstOrDefault(u => u.Id == req.UserId);
-                if (user != null)
-                {
-                    EventRepository.LogEvent(user.Sid, EventType.LOGIN_DENIED, $"Web Admin declined Request #{requestId}");
-                }
+                var suffix = req.DeclineReason == null ? "" : $": {req.DeclineReason}";
+                EventRepository.LogEvent(user.Sid, EventType.LOGIN_DENIED, $"Web Admin declined Request #{requestId}{suffix}");
+                title = PopupText.Title(PopupTitle.RequestDeclined, popupLang);
+                popup = PopupText.RequestDeclined(popupLang, req.DeclineReason);
+                isWarning = true;
+            }
+
+            var active = SessionManager.GetActiveSessions().FirstOrDefault(s => s.Sid == user.Sid);
+            if (active.Sid != null)
+            {
+                NotificationManager.SendMessage(active.SessionId, title, popup, isWarning, timeoutSeconds);
             }
 
             return Results.Ok(new { success = true });
@@ -1336,7 +1283,7 @@ public sealed class WebServerHost : BackgroundService
                 return Results.NotFound(new { error = "User not found" });
             }
 
-            var baseLimit = LimitRepository.GetByUserId(userId);
+            var baseSchedule = BaseSchedule.From(LimitRepository.GetByUserId(userId));
             var customSchedules = ScheduleRepository.GetWeeklySchedule(userId);
 
             var dayNames = new (DayOfWeek Day, string Name)[]
@@ -1350,9 +1297,7 @@ public sealed class WebServerHost : BackgroundService
                 (DayOfWeek.Sunday, "Minggu")
             };
 
-            var baseMinutes = baseLimit?.DailyMinutes ?? 120;
-            var baseStart = baseLimit != null ? baseLimit.ScheduleStart.ToString("HH:mm") : "08:00";
-            var baseEnd = baseLimit != null ? baseLimit.ScheduleEnd.ToString("HH:mm") : "22:00";
+            var (hasLimit, baseMinutes, baseStart, baseEnd) = baseSchedule;
 
             var days = dayNames.Select(dn =>
             {
@@ -1383,6 +1328,7 @@ public sealed class WebServerHost : BackgroundService
             {
                 userId = user.Id,
                 username = user.Username,
+                hasLimit,
                 baseDailyMinutes = baseMinutes,
                 baseScheduleStart = baseStart,
                 baseScheduleEnd = baseEnd,
@@ -1562,7 +1508,12 @@ public sealed class WebServerHost : BackgroundService
                 telegramNotifySignIn = SettingsRepository.IsTelegramNotifySignInEnabled(),
                 telegramNotifySignOut = SettingsRepository.IsTelegramNotifySignOutEnabled(),
                 telegramNotifyAdminLogon = SettingsRepository.IsTelegramNotifyAdminLogonEnabled(),
-                promptResponsePresets = SettingsRepository.Get(SettingsRepository.KeyPromptResponsePresets, SettingsRepository.DefaultPromptResponsePresets)
+                promptResponsePresets = SettingsRepository.Get(SettingsRepository.KeyPromptResponsePresets, SettingsRepository.DefaultPromptResponsePresets),
+                languagePreset = SettingsRepository.Get(SettingsRepository.KeyLanguagePreset, "id"),
+                alertIntervals = SettingsRepository.Get(SettingsRepository.KeyAlertIntervals, "15,5,1"),
+                maxDailyRequests = SettingsRepository.GetMaxDailyRequests(),
+                messages = SettingsInput.MessageNames.ToDictionary(m => m.Key, m => SettingsRepository.GetMessage(m.Value)),
+                messageDefaults = ChildMessageDefaults()
             });
         });
 
@@ -1576,21 +1527,9 @@ public sealed class WebServerHost : BackgroundService
                 var body = await reader.ReadToEndAsync();
                 var doc = JsonDocument.Parse(body);
 
-                if (doc.RootElement.TryGetProperty("telegramNotifySignIn", out var si))
+                if (!SettingsInput.TryApply(doc.RootElement, out var error))
                 {
-                    SettingsRepository.Set(SettingsRepository.KeyTelegramNotifySignIn, si.GetBoolean() ? "true" : "false");
-                }
-                if (doc.RootElement.TryGetProperty("telegramNotifySignOut", out var so))
-                {
-                    SettingsRepository.Set(SettingsRepository.KeyTelegramNotifySignOut, so.GetBoolean() ? "true" : "false");
-                }
-                if (doc.RootElement.TryGetProperty("telegramNotifyAdminLogon", out var al))
-                {
-                    SettingsRepository.Set(SettingsRepository.KeyTelegramNotifyAdminLogon, al.GetBoolean() ? "true" : "false");
-                }
-                if (doc.RootElement.TryGetProperty("promptResponsePresets", out var pr))
-                {
-                    SettingsRepository.Set(SettingsRepository.KeyPromptResponsePresets, pr.GetString() ?? SettingsRepository.DefaultPromptResponsePresets);
+                    return Results.BadRequest(new { error });
                 }
 
                 return Results.Ok(new { success = true });
@@ -1601,8 +1540,23 @@ public sealed class WebServerHost : BackgroundService
             }
         });
 
-        _logger.Information("Starting embedded WebServer on http://0.0.0.0:5050");
+        _logger.Information("Starting embedded WebServer on http://0.0.0.0:{Port}", port);
         await app.RunAsync(stoppingToken);
+    }
+
+    private static Dictionary<string, string> ChildMessageDefaults()
+    {
+        var defaults = SettingsRepository.DefaultMessages(SettingsRepository.Get(SettingsRepository.KeyLanguagePreset, "id"));
+        return SettingsInput.MessageNames.ToDictionary(m => m.Key, m => defaults[m.Value]);
+    }
+
+    /// <summary>The app the session agent reported in the last two minutes.</summary>
+    private (string App, bool IsLive) CurrentApp(string username)
+    {
+        if (!_liveActivities.TryGetValue(username, out var live) || DateTime.Now - live.LastSeen >= TimeSpan.FromMinutes(2))
+            return ("Inactive / Idle", false);
+
+        return (string.IsNullOrWhiteSpace(live.WindowTitle) ? live.ProcessName : $"{live.ProcessName} — {live.WindowTitle}", true);
     }
 
     private bool CheckAuth(HttpContext ctx)

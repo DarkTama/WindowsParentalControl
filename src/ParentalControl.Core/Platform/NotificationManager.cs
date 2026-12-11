@@ -34,22 +34,14 @@ public static class NotificationManager
 
     public static void SendLogonBanner(int sessionId, string username, int allowedMinutes, TimeOnly start, TimeOnly end)
     {
-        var hours = allowedMinutes / 60;
-        var mins = allowedMinutes % 60;
-        var timeStr = hours > 0 ? $"{hours} jam {mins} menit" : $"{mins} menit";
-
-        var title = "Parental Control — Sesi Aktif";
-        var msg = $"Halo, {username}!\n\n"
-                + $"• Jatah Waktu Layar Hari Ini: {timeStr}\n"
-                + $"• Jam Yang Diizinkan: {start:HH:mm} – {end:HH:mm}\n\n"
-                + "Anda akan menerima peringatan otomatis sebelum waktu sesi habis.";
-
-        SendMessage(sessionId, title, msg, isWarning: false, timeoutSeconds: 20);
+        var lang = PopupText.Language();
+        SendMessage(sessionId, PopupText.Title(PopupTitle.SessionActive, lang),
+            PopupText.LogonBanner(lang, username, allowedMinutes, start, end), isWarning: false, timeoutSeconds: 20);
     }
 
     public static void SendWarning(int sessionId, int minutesRemaining)
     {
-        var title = "Parental Control — Screen Time Warning";
+        var title = PopupText.Title(PopupTitle.TimeWarning, PopupText.Language());
         var msg = SettingsRepository.GetMessage(SettingsRepository.KeyMsgLimitWarn, new Dictionary<string, string>
         {
             ["minutes"] = minutesRemaining.ToString()
@@ -60,7 +52,7 @@ public static class NotificationManager
 
     public static void SendCurfewWarning(int sessionId, int minutesRemaining, TimeOnly curfewTime)
     {
-        var title = "Parental Control — Curfew Warning";
+        var title = PopupText.Title(PopupTitle.CurfewWarning, PopupText.Language());
         var msg = SettingsRepository.GetMessage(SettingsRepository.KeyMsgCurfewWarn, new Dictionary<string, string>
         {
             ["minutes"] = minutesRemaining.ToString(),

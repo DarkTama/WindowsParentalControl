@@ -7,5 +7,6 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests\ParentalControl.Tests\ParentalControl.Tests.csproj" />
+    <Project Path="tests\ParentalControl.UiSmoke\ParentalControl.UiSmoke.csproj" />
   </Folder>
 </Solution>

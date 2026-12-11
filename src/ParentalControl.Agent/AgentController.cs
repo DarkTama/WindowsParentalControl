@@ -3,6 +3,8 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Net.Http.Json;
 using System.Windows.Threading;
+using ParentalControl.Core;
+using ParentalControl.Shared;
 
 namespace ParentalControl.Agent;
 
@@ -26,7 +28,26 @@ public sealed record AgentStatusResponse(
     int? lastDeclinedId = null,
     string? lastDeclinedReason = null,
     DateTime? lastDeclinedTime = null,
-    ActivePromptDto? activePrompt = null);
+    ActivePromptDto? activePrompt = null,
+    string? language = null);
+
+/// <summary>Where the service listens. Same port rule as the web host.</summary>
+internal static class ServiceUrl
+{
+    private static readonly int Port = WebAddress.Port(Environment.GetEnvironmentVariable("PARENTAL_CONTROL_WEB_PORT"));
+
+    public static string Api(string path) => $"http://127.0.0.1:{Port}/api/agent/{path}";
+
+    public static void OpenRequestPage()
+    {
+        try
+        {
+            var username = Uri.EscapeDataString(Environment.UserName);
+            Process.Start(new ProcessStartInfo($"http://localhost:{Port}/request?user={username}") { UseShellExecute = true });
+        }
+        catch { }
+    }
+}
 
 public sealed class AgentController : IDisposable
 {
@@ -52,7 +73,7 @@ public sealed class AgentController : IDisposable
         {
             Icon = SystemIcons.Shield,
             Visible = true,
-            Text = "Parental Control Agent"
+            Text = L.T("agent.tray.name")
         };
 
         BuildContextMenu();
@@ -81,13 +102,13 @@ public sealed class AgentController : IDisposable
     {
         var menu = new System.Windows.Forms.ContextMenuStrip();
 
-        var titleItem = new System.Windows.Forms.ToolStripMenuItem($"Pengguna: {Environment.UserName}")
+        var titleItem = new System.Windows.Forms.ToolStripMenuItem(L.T("agent.tray.user", Environment.UserName))
         {
             Enabled = false
         };
         menu.Items.Add(titleItem);
 
-        var toggleWidgetItem = new System.Windows.Forms.ToolStripMenuItem("⏱ Tampilkan / Sembunyikan Widget", null, (s, e) =>
+        var toggleWidgetItem = new System.Windows.Forms.ToolStripMenuItem(L.T("agent.tray.toggle"), null, (s, e) =>
         {
             if (_widgetWindow.Visibility == System.Windows.Visibility.Visible)
             {
@@ -100,24 +121,29 @@ public sealed class AgentController : IDisposable
             }
         });
         menu.Items.Add(toggleWidgetItem);
-        var settingsItem = new System.Windows.Forms.ToolStripMenuItem("⚙️ Pengaturan Layar Penuh", null, (s, e) =>
+        var settingsItem = new System.Windows.Forms.ToolStripMenuItem(L.T("agent.tray.settings"), null, (s, e) =>
         {
             _widgetWindow.Dispatcher.Invoke(() => _widgetWindow.OpenSettings());
         });
         menu.Items.Add(settingsItem);
 
-        var requestItem = new System.Windows.Forms.ToolStripMenuItem("🎮 Minta Tambahan Waktu Layar...", null, (s, e) =>
-        {
-            try
-            {
-                var username = Uri.EscapeDataString(Environment.UserName);
-                Process.Start(new ProcessStartInfo($"http://localhost:5050/request?user={username}") { UseShellExecute = true });
-            }
-            catch { }
-        });
+        var requestItem = new System.Windows.Forms.ToolStripMenuItem(L.T("agent.tray.request"), null,
+            (s, e) => ServiceUrl.OpenRequestPage());
         menu.Items.Add(requestItem);
 
+        var previous = _notifyIcon.ContextMenuStrip;
         _notifyIcon.ContextMenuStrip = menu;
+        previous?.Dispose();
+    }
+
+    /// <summary>Follows the child language set on the web. A missing or unknown value changes nothing.</summary>
+    private void ApplyLanguage(string? language)
+    {
+        if (language is not ("id" or "en") || language == L.Lang) return;
+
+        L.Load(_app, language);
+        (UiPreferences.Load() with { Language = language }).Save();
+        BuildContextMenu();
     }
 
     private async Task PollStatusAsync()
@@ -126,9 +152,11 @@ public sealed class AgentController : IDisposable
         {
             var username = Uri.EscapeDataString(Environment.UserName);
             var status = await _httpClient.GetFromJsonAsync<AgentStatusResponse>(
-                $"http://127.0.0.1:5050/api/agent/status?user={username}");
+                ServiceUrl.Api($"status?user={username}"));
 
             if (status == null) return;
+
+            ApplyLanguage(status.language);
 
             // Check for interactive prompt from parent/admin (all accounts)
             if (status.activePrompt != null && status.activePrompt.id != _lastHandledPromptId)
@@ -157,7 +185,7 @@ public sealed class AgentController : IDisposable
                                     reason,
                                     turnaroundSeconds = elapsed
                                 };
-                                await _httpClient.PostAsJsonAsync("http://127.0.0.1:5050/api/agent/prompt/respond", payload);
+                                await _httpClient.PostAsJsonAsync(ServiceUrl.Api("prompt/respond"), payload);
                             }
                             catch { }
                         });
@@ -171,7 +199,7 @@ public sealed class AgentController : IDisposable
                 {
                     _widgetWindow.Hide();
                 }
-                _notifyIcon.Text = "Parental Control: Akun Tidak Dibatasi";
+                _notifyIcon.Text = L.T("agent.tray.unrestricted");
                 return;
             }
 
@@ -183,7 +211,7 @@ public sealed class AgentController : IDisposable
 
             _widgetWindow.UpdateData(
                 status.remainingSeconds,
-                status.curfew ?? "Jam malam: --:--",
+                status.curfew ?? "",
                 status.isLocked,
                 status.username ?? Environment.UserName,
                 status.isCurfewClamped);
@@ -192,7 +220,7 @@ public sealed class AgentController : IDisposable
             {
                 _lastShownDeclinedId = status.lastDeclinedId;
                 _widgetWindow.ShowDeclineToast(
-                    status.lastDeclinedReason ?? "Permintaan ditolak oleh orang tua.",
+                    status.lastDeclinedReason ?? "",
                     status.lastDeclinedTime ?? DateTime.Now);
             }
 
@@ -200,14 +228,13 @@ public sealed class AgentController : IDisposable
             string tooltip;
             if (status.isLocked)
             {
-                tooltip = "Parental Control: Sesi Dikunci (Dijeda)";
+                tooltip = L.T("agent.tray.locked");
             }
             else
             {
                 var hours = status.remainingSeconds / 3600;
                 var mins = (status.remainingSeconds % 3600) / 60;
-                var timeText = hours > 0 ? $"Sisa {hours}j {mins}m" : $"Sisa {mins}m";
-                tooltip = $"Parental Control: {timeText}";
+                tooltip = hours > 0 ? L.T("agent.tray.left_hm", hours, mins) : L.T("agent.tray.left_m", mins);
             }
 
             if (tooltip.Length > 63) tooltip = tooltip.Substring(0, 63);
@@ -260,7 +287,7 @@ public sealed class AgentController : IDisposable
             content.Headers.Add("X-Width", width.ToString());
             content.Headers.Add("X-Height", height.ToString());
 
-            await _httpClient.PostAsync("http://127.0.0.1:5050/api/agent/capture", content);
+            await _httpClient.PostAsync(ServiceUrl.Api("capture"), content);
         }
         catch
         {

@@ -1,0 +1,67 @@
+/* Screen view: a 16:10 viewer, capture and watch, Telegram, and the earlier captures.
+   Colours come from tokens.css only. Press feedback is transform on hover-capable pointers only. */
+
+.screen-view { min-width: 0; }
+.screen-status { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.screen-viewer { margin: 0; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.screen-frame {
+  position: relative; display: flex; align-items: center; justify-content: center;
+  width: 100%; aspect-ratio: 16 / 10; padding: 0; box-sizing: border-box; overflow: hidden;
+  border: 1px solid var(--line); border-radius: 14px; background-color: var(--raised);
+  cursor: zoom-in; touch-action: manipulation;
+}
+.screen-frame:disabled { cursor: default; }
+.screen-img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.screen-empty {
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+  padding: 16px; box-sizing: border-box; text-align: center; font-size: 14px;
+}
+.screen-caption { margin: 0; font-size: 13px; }
+
+.screen-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.screen-actions .btn { min-width: 0; padding: 0 10px; }
+
+.screen-history-title { margin: 0; font-size: 15px; }
+.screen-thumbs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; min-width: 0; }
+.screen-thumb {
+  display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 4px; box-sizing: border-box;
+  border: 1px solid var(--line); border-radius: 10px; background-color: var(--surface); color: var(--fg-muted);
+  font-size: 12px; touch-action: manipulation;
+}
+.screen-thumb[aria-pressed="true"] { border-color: var(--accent); }
+.screen-thumb img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 6px; }
+.screen-thumb-time { font-variant-numeric: tabular-nums; text-align: center; }
+
+/* Watch on: the selected state takes the accent, as the chips do. */
+.screen-view .btn[aria-pressed="true"] { background-color: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+
+/* Press feedback: scale(.97) over 160 ms; reduced motion keeps only the opacity change. */
+.screen-view .btn, .screen-thumb, .screen-frame { transition: transform 160ms var(--ease-out), opacity 160ms var(--ease-out); }
+.screen-view .btn:active, .screen-thumb:active { transform: scale(.97); }
+@media (prefers-reduced-motion: reduce) {
+  .screen-view .btn, .screen-thumb, .screen-frame { transition: opacity 160ms var(--ease-out); }
+  .screen-view .btn:active, .screen-thumb:active { transform: none; opacity: .8; }
+}
+@media (hover: hover) and (pointer: fine) {
+  .screen-view .btn:hover:not(:disabled) { border-color: var(--fg-muted); }
+  .screen-thumb:hover { border-color: var(--fg-muted); }
+}
+
+/* Full-screen capture. A modal dialog is position: fixed, so the close button sits on top of it. */
+dialog.screen-lightbox {
+  width: 100vw; height: 100dvh; max-width: 100vw; max-height: 100dvh; margin: 0; padding: 16px;
+  box-sizing: border-box; border: 0; background-color: var(--bg); color: var(--fg-strong);
+  align-items: center; justify-content: center;
+}
+dialog.screen-lightbox[open] { display: flex; }
+dialog.screen-lightbox::backdrop { background-color: var(--bg); }
+.screen-lightbox-img { display: block; max-width: 100%; max-height: 100%; object-fit: contain; }
+.screen-lightbox-close {
+  position: absolute; top: calc(12px + env(safe-area-inset-top, 0px)); right: 12px;
+  min-width: 44px; padding: 0;
+}
+
+@media (min-width: 900px) {
+  .screen-view { max-width: 760px; }
+}

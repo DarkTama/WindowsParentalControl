@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="app-version" content="__APP_VERSION__">
+  <script>try{var m=localStorage.getItem('pc.theme');if(m==='light'||m==='dark')document.documentElement.dataset.theme=m}catch(e){}</script>
+  <link rel="stylesheet" href="/assets/css/tokens.css">
+  <link rel="stylesheet" href="/assets/css/base.css">
+  <link rel="stylesheet" href="/assets/css/components.css">
+  <link rel="stylesheet" href="/assets/css/admin.css">
+  <link rel="stylesheet" href="/assets/css/admin/home.css">
+  <link rel="stylesheet" href="/assets/css/admin/screen.css">
+  <link rel="stylesheet" href="/assets/css/admin/schedule.css">
+  <link rel="stylesheet" href="/assets/css/admin/activity.css">
+  <link rel="stylesheet" href="/assets/css/admin/settings.css">
+  <title data-i18n="admin.title">Parental Control — Web Admin</title>
+</head>
+<body>
+  <div class="app">
+    <header class="app-header">
+      <div class="app-brand">
+        <h1 data-i18n="admin.app.title"></h1>
+        <div id="clock" class="app-clock"></div>
+      </div>
+      <button type="button" id="btnLang" class="icon-btn" data-i18n-aria="admin.header.lang_aria"></button>
+      <button type="button" id="btnTheme" class="icon-btn" data-i18n-aria="admin.header.theme_aria"></button>
+    </header>
+
+    <div class="app-content">
+      <div id="offlineBanner" class="banner banner-warning offline-banner" role="status" hidden>
+        <strong data-i18n="admin.offline.title"></strong>
+        <span id="offlineBody"></span>
+        <button type="button" id="btnRetry" class="btn" data-i18n="admin.offline.retry"></button>
+      </div>
+      <main id="view"></main>
+    </div>
+
+    <nav id="nav" class="app-nav" data-i18n-aria="admin.nav.label"></nav>
+    <div class="app-version">__APP_VERSION__</div>
+  </div>
+  <script type="module" src="/assets/js/admin/main.js"></script>
+</body>
+</html>

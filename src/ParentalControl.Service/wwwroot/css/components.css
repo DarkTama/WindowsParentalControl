@@ -1,0 +1,156 @@
+/* Primitives used by the reusable components (js/components/) and the admin views:
+   buttons, chips, fields, switch and the bottom sheet. Colours come from tokens.css only. */
+
+button, input, select, textarea { font-family: inherit; }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 44px; padding: 0 14px; box-sizing: border-box;
+  border: 1px solid var(--line); border-radius: 10px;
+  background-color: var(--surface); color: var(--fg-strong);
+  font-size: 14px; font-weight: 600; text-decoration: none; text-align: center;
+  touch-action: manipulation; user-select: none; -webkit-user-select: none;
+}
+.btn:disabled { cursor: default; opacity: .5; }
+.btn-primary { background-color: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.btn-raised { background-color: var(--raised); }
+.btn-quiet { background-color: transparent; border-color: transparent; }
+.btn-danger { color: var(--danger); }
+.btn-danger-solid { background-color: var(--danger-solid); border-color: var(--danger-solid); color: var(--on-danger); }
+.btn-small { min-height: 40px; }
+.btn-block { width: 100%; }
+
+/* Choice chips and segmented options: selected state through aria-pressed. */
+.chip {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 40px; padding: 0 14px; box-sizing: border-box;
+  border: 1px solid var(--line); border-radius: 20px;
+  background-color: var(--surface); color: var(--fg-strong);
+  font-size: 14px; font-weight: 600;
+  touch-action: manipulation; user-select: none; -webkit-user-select: none;
+}
+.chip[aria-pressed="true"] { background-color: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+
+.field {
+  width: 100%; min-height: 44px; padding: 8px 12px; box-sizing: border-box;
+  border: 1px solid var(--line); border-radius: 10px;
+  background-color: var(--bg); color: var(--fg-strong); font-size: 16px;
+}
+textarea.field { resize: vertical; }
+.field-label { display: block; margin-bottom: 4px; color: var(--fg-strong); font-size: 13px; font-weight: 600; }
+
+/* <button type="button" role="switch" class="switch" aria-checked="false" aria-label="..."></button> */
+.switch {
+  position: relative; flex-shrink: 0; width: 46px; height: 44px; padding: 0;
+  border: 0; background: transparent;
+}
+.switch::before {
+  content: ''; position: absolute; left: 0; top: 8px; width: 46px; height: 28px;
+  border-radius: 14px; background-color: var(--line);
+}
+.switch::after {
+  content: ''; position: absolute; left: 3px; top: 11px; width: 22px; height: 22px;
+  border-radius: 50%; background-color: var(--fg-strong);
+}
+.switch[aria-checked="true"]::before { background-color: var(--accent); }
+.switch[aria-checked="true"]::after { transform: translateX(18px); background-color: var(--on-accent); }
+.switch:disabled { opacity: .5; }
+
+/* Sheet (js/components/sheet.js) */
+html:has(dialog[open]) { overflow: hidden; }
+dialog.sheet {
+  width: 100%; max-width: 100%; max-height: 90dvh; margin: auto auto 0; padding: 0;
+  border: 0; border-top: 1px solid var(--line); border-radius: 20px 20px 0 0;
+  background-color: var(--surface); color: var(--fg); overflow: hidden;
+}
+dialog.sheet::backdrop { background-color: color-mix(in srgb, var(--ink-950) 70%, transparent); }
+/* Slides up from the edge it is anchored to; leaving is quicker than arriving.
+   sheet.js removes the dialog once the closing animations have finished. */
+dialog.sheet[open] { animation: sheet-in 250ms var(--ease-out); }
+dialog.sheet[open]::backdrop { animation: sheet-fade-in 250ms var(--ease-out); }
+dialog.sheet.is-closing { animation: sheet-out 180ms var(--ease-out) forwards; pointer-events: none; }
+dialog.sheet.is-closing::backdrop { animation: sheet-fade-out 180ms var(--ease-out) forwards; }
+@keyframes sheet-in { from { transform: translateY(100%); } }
+@keyframes sheet-out { to { transform: translateY(100%); } }
+@keyframes sheet-fade-in { from { opacity: 0; } }
+@keyframes sheet-fade-out { to { opacity: 0; } }
+.sheet-panel {
+  display: flex; flex-direction: column; gap: 12px; max-height: 90dvh; box-sizing: border-box;
+  padding: 10px 16px calc(20px + env(safe-area-inset-bottom, 0px));
+  overflow-y: auto; overscroll-behavior: contain;
+}
+.sheet-panel > * { flex-shrink: 0; }
+.sheet-grabber { align-self: center; width: 40px; height: 4px; border-radius: 2px; background-color: var(--line); }
+.sheet-title { margin: 0; color: var(--fg-strong); font-size: 18px; overflow-wrap: anywhere; }
+.sheet-subtitle { margin: 0; color: var(--fg-muted); font-size: 14px; overflow-wrap: anywhere; }
+.sheet-actions { display: flex; flex-direction: column; gap: 8px; }
+
+@media (min-width: 900px) {
+  dialog.sheet {
+    width: min(480px, calc(100% - 32px)); margin: auto;
+    border: 1px solid var(--line); border-radius: 16px;
+  }
+  .sheet-grabber { display: none; }
+  /* A centred dialog has no edge to come from. */
+  @keyframes sheet-in { from { opacity: 0; transform: scale(.96); } }
+  @keyframes sheet-out { to { opacity: 0; transform: scale(.96); } }
+}
+/* Last, so these win over both sets above: opacity only. */
+@media (prefers-reduced-motion: reduce) {
+  @keyframes sheet-in { from { opacity: 0; } }
+  @keyframes sheet-out { to { opacity: 0; } }
+}
+
+/* Sheet bodies shared by the decline and message sheets (js/components/) */
+.sheet-stack { display: flex; flex-direction: column; gap: 12px; }
+.sheet-group { display: flex; flex-direction: column; gap: 6px; }
+.sheet-note { margin: 0; color: var(--fg-muted); font-size: 13px; overflow-wrap: anywhere; }
+
+/* Single-choice rows (decline sheet): role="radio" with aria-checked */
+.choice-group { display: flex; flex-direction: column; gap: 6px; }
+.choice {
+  display: block; width: 100%; min-height: 44px; padding: 0 14px; box-sizing: border-box;
+  border: 1px solid var(--line); border-radius: 10px;
+  background-color: var(--bg); color: var(--fg-strong);
+  font-size: 15px; text-align: left;
+  touch-action: manipulation; user-select: none; -webkit-user-select: none;
+}
+.choice[aria-checked="true"] { background-color: var(--raised); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
+.choice:focus-visible, .chip-remove:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* The request card shows the child's words in full; here they must not push the title away. */
+.sheet-quote .sheet-subtitle {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden;
+}
+
+/* Answer chips with remove (message sheet) and their add row */
+.option-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip-removable { padding-right: 4px; }
+.chip-remove {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; color: var(--fg-muted); touch-action: manipulation;
+}
+.option-add { display: flex; align-items: stretch; gap: 8px; }
+.option-add > .field { flex: 1 1 auto; width: auto; min-width: 0; }
+
+/* Label-and-control rows (monitor select, urgent switch) */
+.setting-row { display: flex; align-items: center; gap: 12px; min-height: 44px; }
+.setting-label { flex: 1 1 auto; min-width: 0; color: var(--fg-strong); font-size: 15px; overflow-wrap: anywhere; }
+.setting-row > .field { width: auto; max-width: 60%; }
+
+/* Request card (js/components/request-card.js) */
+.request-card {
+  display: flex; flex-direction: column; gap: 10px; padding: 14px; box-sizing: border-box;
+  border: 1px solid var(--line); border-radius: 14px;
+  background-color: var(--surface); color: var(--fg);
+}
+.request-card-title { margin: 0; color: var(--fg-muted); font-size: 13px; font-weight: 600; }
+.request-card-body { margin: 0; color: var(--fg-strong); font-size: 16px; overflow-wrap: anywhere; }
+.request-card-reason { margin: 0; color: var(--fg-muted); font-size: 14px; overflow-wrap: anywhere; }
+.request-card-reason.is-clamped {
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+.request-card-toggle { align-self: flex-start; }
+.request-card-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.request-card-actions > .btn { flex: 1 1 auto; }

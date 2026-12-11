@@ -14,11 +14,15 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
-    <PackageReference Include="MaterialDesignThemes" Version="5.1.0" />
     <PackageReference Include="System.DirectoryServices.AccountManagement" Version="8.0.1" />
     <PackageReference Include="System.ServiceProcess.ServiceController" Version="8.0.1" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\ParentalControl.Core\ParentalControl.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Tokens, strings, control styles and theme helpers shared by both WPF apps -->
+    <Page Include="..\Shared\*.xaml" Link="Shared\%(Filename).xaml" />
+    <Compile Include="..\Shared\*.cs" Link="Shared\%(Filename).cs" />
   </ItemGroup>
 </Project>

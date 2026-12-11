@@ -8,6 +8,9 @@
 #define ServiceExeName "ParentalControl.Service.exe"
 #define ServiceName    "ParentalControl.Service"
 #define AgentExeName   "ParentalControl.Agent.exe"
+; The web dashboard's default port. A PARENTAL_CONTROL_WEB_PORT override needs its own firewall rule.
+#define WebPort        "5050"
+#define FirewallRule   "Parental Control Web"
 
 [Setup]
 AppId={{A1B2C3D4-E5F6-7890-ABCD-EF1234567890}
@@ -61,6 +64,8 @@ Filename: "sc"; Parameters: "stop {#ServiceName}"; \
     RunOnceId: "StopService"; Flags: runhidden waituntilterminated
 Filename: "sc"; Parameters: "delete {#ServiceName}"; \
     RunOnceId: "DeleteService"; Flags: runhidden waituntilterminated
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""{#FirewallRule}"""; \
+    RunOnceId: "DeleteFirewallRule"; Flags: runhidden waituntilterminated
 
 [UninstallDelete]
 ; Remove desktop shortcut
@@ -166,6 +171,21 @@ begin
                mbInformation, MB_OK);
 end;
 
+// Lets a phone on the home network reach the dashboard. Private networks only, never Public.
+// Delete first, so upgrades do not pile up copies of the rule.
+procedure AddFirewallRule();
+var
+    ResultCode: Integer;
+begin
+    Exec(ExpandConstant('{sys}\netsh.exe'), 'advfirewall firewall delete rule name="{#FirewallRule}"',
+         '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    if not Exec(ExpandConstant('{sys}\netsh.exe'), 'advfirewall firewall add rule name="{#FirewallRule}"'
+         + ' dir=in action=allow protocol=TCP localport={#WebPort} profile=private'
+         + ExpandConstant(' program="{app}\service\{#ServiceExeName}"'),
+         '', SW_HIDE, ewWaitUntilTerminated, ResultCode) or (ResultCode <> 0) then
+        Log(Format('AddFirewallRule: netsh failed with %d', [ResultCode]));
+end;
+
 procedure StopRunningProcesses();
 var
     ResultCode: Integer;
@@ -200,6 +220,7 @@ begin
             CreateService()
         else
             UpdateService();
+        AddFirewallRule();
         StartService();
     end;
 end;

@@ -1,6 +1,6 @@
 # Parental Control for Windows (DarkTama Edition)
 
-An enhanced screen time, application telemetry, and schedule curfew management system for Windows 10/11 local accounts. Extended from `robertpin/WindowsParentalControl` with 7-day schedule matrixes, unskippable in-session Win32 warning popups, Telegram Bot mobile interactive approvals, an embedded Kestrel Web Admin with ActivityWatch-style visual timelines and TOTP 2FA, a floating desktop countdown widget, and a resilient Session Agent with automated process spawning.
+An enhanced screen time, application telemetry, and schedule curfew management system for Windows 10/11 local accounts. Extended from `robertpin/WindowsParentalControl` with 7-day schedule matrixes, unskippable in-session Win32 warning popups, Telegram Bot mobile interactive approvals, an embedded Kestrel Web Admin with ActivityWatch-style visual timelines and TOTP 2FA, a floating desktop countdown widget, a small Windows app for first-run setup, and a resilient Session Agent with automated process spawning.
 
 ---
 
@@ -8,7 +8,7 @@ An enhanced screen time, application telemetry, and schedule curfew management s
 
 ### 1. 7-Day Weekly Schedule Matrix, Sparse Overrides & Curfew Clamping
 - **Baseline Limits & Sparse Overrides**: Default quotas and curfew windows are defined once per user. Specific weekdays only store overrides when explicitly marked as custom (`IsCustom = true`), keeping database footprint lean and clean.
-- **Quick Presets**: 1-click presets for **School Days (Mon–Fri)**, **Weekend (Sat–Sun)**, or **Reset to Baseline** available in both WPF Admin and Web Admin.
+- **Quick Presets**: 1-click presets for **School Days (Mon–Fri)**, **Weekend (Sat–Sun)**, or **Reset to Baseline** on the Web Admin schedule editor.
 - **Curfew Countdown Clamping**: Widget and user portal timers automatically count down to `Math.Min(dailyRemaining, curfewRemaining)`, visually warning users when curfew arrives before daily quota runs out.
 ### 2. Unskippable In-Session Modal Warnings & Curfew Alerts
 - Service dispatches native Win32 `WTSSendMessageW` modal dialogs directly from `LocalSystem` into the user's active session.
@@ -20,14 +20,15 @@ An enhanced screen time, application telemetry, and schedule curfew management s
 ### 3. Remote Grace Time Requests via Telegram Bot
 - Restricted user clicks "Request Screen Time..." in the tray, on the floating widget, or visits `http://localhost:5050/request`.
 - Selects extension (+15m, +30m, +1h) and enters an optional justification.
-- Configurable daily request quota per user (default: 1 submission per calendar day; customizable or disableable via Admin Settings).
+- Configurable daily request quota per user (default: 1 submission per calendar day; customizable or disableable on the Web Admin settings tab).
 - **Offline-Safe**: Request form verifies internet connectivity and disables submission if the home PC is offline.
 - Sends an interactive alert to your private Telegram chat with dynamic 1-tap buttons scaling to the requested minutes (e.g. `[Approve 60m]`, `[Approve 30m]`, `[Approve 15m]`, `[Decline]`).
-- **Interactive Decline Feedback Loop**: Declining offers instant 1-tap presets (`[⏱️ Belum Waktunya]`, `[📚 Selesaikan PR Dulu]`, `[🌙 Sudah Malam]`) or `[✏️ Alasan Lain]` opening a 3-minute text reply window. The decline reason is immediately dispatched to the child's desktop as an in-session toast notification and pinned on their `/request` portal.
+- **Interactive Decline Feedback Loop**: Declining offers 1-tap preset reasons in the child's language (homework, bedtime, meal time, broken rule, or no reason), the same as on the Web Admin, or your own text through a 3-minute text reply window. The decline reason is immediately dispatched to the child's desktop as an in-session toast notification and pinned on their `/request` portal.
 - Approval immediately credits bonus minutes to today's usage without altering baseline limits and displays an instant notification on the user's screen.
 
 ### 4. Embedded Web Admin & ActivityWatch Visual Telemetry
-- Embedded Kestrel web host at `http://0.0.0.0:5050` accessible over LAN or Tailscale VPN.
+- The main control panel: schedules, presets, one-day exceptions, extra time, requests, notifications, the messages shown to the child, the child's language and updates are all managed here.
+- Embedded Kestrel web host at `http://0.0.0.0:5050` accessible over LAN or Tailscale VPN. The installer opens TCP 5050 in Windows Firewall for **Private** networks only.
 - Protected by RFC 6238 Authenticator TOTP (Google Authenticator, Microsoft Authenticator, 1Password) with constant-time equality checks and setup QR code generator.
 - **ActivityWatch-Style Dashboard**:
   - **24-Hour Visual Timeline**: Interactive hourly distribution bar chart highlighting active gaming/browsing hours.
@@ -36,9 +37,10 @@ An enhanced screen time, application telemetry, and schedule curfew management s
   - **Ranked Process Table & Stacked Share Bar**: Visual distribution of app usage time (e.g., `RobloxPlayerBeta.exe`, `chrome.exe`).
 - **Remote Session Management**: 1-click bonus grants, emergency force logoffs, or remote session locking with custom warning messages and 15-second countdowns.
 
-### 5. Floating Acrylic Desktop Countdown Widget & Tray Agent
-- **Floating Acrylic Countdown Widget**:
-  - Smooth, frameless, dark acrylic widget showing live HH:MM:SS countdown, active session indicator, and curfew window.
+### 5. Floating Desktop Countdown Widget & Tray Agent
+- **Floating Countdown Widget**:
+  - Frameless widget showing a live HH:MM:SS countdown, the locked state, and the allowed hours.
+  - Follows the Windows light/dark theme (or a manual choice) and the child language set on the web.
   - Draggable with position persistence across reboots.
   - Double-click or tray click to toggle visibility.
   - **Adaptive Fullscreen & Multi-Monitor Docking**: Automatically detects foreground fullscreen games and applications, docking cleanly to configurable corner presets (`TopRight`, `TopLeft`, `BottomRight`, `BottomLeft`) or collapsing to a mini pill mode.
@@ -68,13 +70,13 @@ An enhanced screen time, application telemetry, and schedule curfew management s
 ### 8. Transparent User Portal ("Jadwal Main") & In-Place GitHub Updater
 - **"Jadwal Main" Segmented Day Strip**: Children visiting `http://localhost:5050/request` see a modern 7-day segmented strip with active day indicators, remaining quota, curfew windows, and pinned rejection notices so expectations are clear without exposing admin settings.
 - **Touch-Responsive Mobile UI**: Web Admin and User Portal feature touch-friendly horizontal table scrolling and responsive card layouts tailored for phones and tablets.
-- **Built-in GitHub Releases Updater**: Desktop Admin and Web Admin check `DarkTama/WindowsParentalControl` for new releases, display changelogs, download `ParentalControlSetup.exe`, and perform automated silent upgrades with service restart.
+- **Built-in GitHub Releases Updater**: The Web Admin checks `DarkTama/WindowsParentalControl` for new releases, displays changelogs, downloads `ParentalControlSetup.exe`, and performs automated silent upgrades with service restart.
 
 ### 9. Single-Day Schedule Exceptions & Advance Change Requests
 - **Self-Contained Single-Day Overrides**: Grant temporary quota or curfew exceptions for holidays, sick days, or exam weeks without modifying baseline 7-day schedules.
 - **Independent Schema**: Stored in `schedule_exceptions` with fully copied boundary fields to prevent baseline schedule drift.
 - **Advance Requests by Children**: Children can submit advance schedule change requests directly from the `/request` portal.
-- **Full Management**: Add, review, and delete exceptions via both WPF Desktop Admin and Kestrel Web Admin.
+- **Full Management**: Add, review, and delete exceptions on the Web Admin.
 
 ### 10. Interactive Session Prompts & Multi-Monitor Desktop Delivery
 - **Bi-Directional Interactive Communication**: Administrators can dispatch messages into active desktop sessions from both Web Admin and Telegram bot (`/ask [user] [message]`).
@@ -118,13 +120,13 @@ An enhanced screen time, application telemetry, and schedule curfew management s
                |                     |                     |
 +----------------------------+               +----------------------------+
 | ParentalControl.Admin      |               | ParentalControl.Agent      |
-| (WPF Desktop Application)  |               | (Session Tray & Widget)    |
+| (Windows setup and status) |               | (Session Tray & Widget)    |
 |                            |               |                            |
-| - Dashboard & Telemetry    |               | - Floating Acrylic Widget  |
-| - 7-Day Schedule Matrix    |               |   (Adaptive Fullscreen)    |
-| - Schedule Exceptions      |               | - Live Tray Countdown      |
-| - Quick Grace Buttons      |               | - 1-Click Request Launcher |
-| - Telegram & 2FA Settings  |               | - Foreground App Telemetry |
+| - First-run setup wizard   |               | - Floating Countdown Widget|
+| - Service status           |               |   (Adaptive Fullscreen)    |
+| - Web address & QR code    |               | - Live Tray Countdown      |
+| - Sign-in code (TOTP)      |               | - 1-Click Request Launcher |
+| - Telegram connection      |               | - Foreground App Telemetry |
 |                            |               | - Silent Screen Capture    |
 |                            |               | - Decline Toast Receiver   |
 +----------------------------+               +-------------+--------------+
@@ -147,8 +149,8 @@ An enhanced screen time, application telemetry, and schedule curfew management s
 | **Language & Runtime** | **C# 12**, **.NET 8.0 Windows** (`net8.0-windows`) | High-performance modern managed runtime targeting Windows 10/11 x64 with full native API access. |
 | **Windows Service** | **Microsoft.Extensions.Hosting**, `BackgroundService` | Session 0 background daemon running as `NT AUTHORITY\LocalSystem` with resilient worker loops. |
 | **Web Server & API** | **ASP.NET Core Kestrel** (Embedded) | In-process HTTP server on `0.0.0.0:5050`, serving responsive HTML5 dashboards, REST endpoints, and SSE/polling. |
-| **Desktop Admin UI** | **WPF (Windows Presentation Foundation)**, MVVM, XAML | Modern desktop management console with data-binding, responsive custom controls, and live telemetry cards. |
-| **Session Agent & Widget** | **WPF Acrylic UI**, Win32 Tray Context | Per-session tray app and frameless floating acrylic countdown widget with corner docking and DWM blur effects. |
+| **Desktop Setup App** | **WPF**, **CommunityToolkit.Mvvm** | First-run setup wizard and a status page. Day-to-day management is on the Web Admin. |
+| **Session Agent & Widget** | **WPF**, Win32 Tray Context | Per-session tray app and frameless floating countdown widget with corner docking. Shares colour tokens, strings and control styles with the setup app (`src/Shared/`). |
 | **Native Interop (P/Invoke)** | `wtsapi32.dll`, `user32.dll`, `advapi32.dll`, `kernel32.dll`, `shell32.dll` | Direct Win32 integration: `WTSSendMessageW`, `WTSDisconnectSession`, `WTSQueryUserToken`, `CreateProcessAsUserW`, `GetForegroundWindow`, `SHAppBarMessage`. |
 | **Database & Storage** | **SQLite 3** (`Microsoft.Data.Sqlite`), **WAL Mode** | Embedded ACID database at `%ProgramData%\ParentalControl\data.db` secured with SYSTEM & Admin ACLs; non-blocking concurrent reads. |
 | **Security & 2FA** | **RFC 6238 TOTP**, **QRCoder**, `RandomNumberGenerator` | Hardware-agnostic two-factor authentication with QR code generation, `FixedTimeEquals` timing-safe comparison, and HttpOnly cookies. |
@@ -181,50 +183,40 @@ Run the built-in assert verification suite to test database models, TOTP crypto,
 dotnet run --project tests/ParentalControl.Tests
 ```
 
-Expected output:
-```
-=== Running ParentalControl Self-Checks ===
-✅ TOTP Service & QR Generation Verification Passed.
-✅ Settings Repository Verification Passed.
-✅ Grace Request Repository & Dynamic Limits Verification Passed.
-✅ Usage and Bonus Minutes Verification Passed.
-✅ Weekly Schedule & Fallback Verification Passed.
-✅ Session Lock & Unlock Events Verification Passed.
-✅ User Discovery by Username & Console Session Detection Passed.
-✅ Hourly Activity & App Usage Range Verification Passed.
-✅ Session Enumeration & Curfew Clamping Calculation Verification Passed.
-✅ Screen Capture Repository CRUD & Storage Tracking Passed.
-✅ Screen Capture Pruning (Retention Days & Size Limit) Passed.
-✅ Telegram Dynamic Approval Buttons Calculation Passed.
-✅ Sparse Weekly Schedule & Baseline Fallback Verification Passed.
-✅ Schedule Exception Precedence & Extended Grace Requests Verification Passed.
-✅ AppVersion & UpdateService SemVer Comparison Verification Passed.
-✅ UpdateService CheckForUpdatesAsync Passed (Latest: 1.2.1, HasUpdate: False).
-ℹ️ UpdateService DownloadUpdateAsync live 137MB download skipped (set TEST_LIVE_DOWNLOAD=1 to run).
-✅ Cleanup Completed.
-🎉 ALL ASSERTIONS PASSED SUCCESSFULLY!
+Every check prints a `✅` line and the run ends with `ALL ASSERTIONS PASSED`. A `⚠️ skipped (GitHub rate limit)` line for the update check is fine.
+
+Besides the repository and rule checks, the suite scans the sources:
+- Web: colour contrast, banned CSS, asset links, API routes, and ID/EN dictionary parity.
+- WPF: the colour tokens match `tokens.css`, every string key exists in both languages and is used, no hard-coded colours or literal user text, and muted text never sits on the raised surface.
+- Installer: the firewall rule is private-profile only and is removed on uninstall.
+
+### Render every Windows screen
+
+This renders each screen of the setup app and the agent to PNG, in both themes and both languages, without showing a window:
+
+```powershell
+dotnet run --project tests/ParentalControl.UiSmoke -c Debug -- <empty output folder>
 ```
 
 ---
 
 ### 2. Run in Development Mode
 
-#### Step A: Launch the Desktop Admin UI
+#### Step A: Launch the setup app (as Administrator)
 ```powershell
 dotnet run --project src/ParentalControl.Admin
 ```
-- Select any standard user (e.g. `Dreitama` or `Dwiatama`).
-- Set 7-day limits, test quick grace buttons (`+15 min`, `+30 min`, `+1 hr`), or view logged app activity.
-- Open **⚙️ Settings** to configure your Telegram Bot credentials or setup Authenticator 2FA.
+- On a first run the wizard opens: pick the child accounts, set a base schedule, connect Telegram (optional) and turn on the sign-in code (required).
+- Afterwards it shows a status page with the web dashboard address and QR code. Limits, schedules, messages and updates are managed on the web.
 
 #### Step B: Configure Telegram Bot (Mobile Notifications)
 1. **Create Bot**: Message `@BotFather` on Telegram, send `/newbot`, choose a name and username, then copy the bot token (format: `1234567890:ABC...`).
 2. **Start Conversation**: Search for your bot in Telegram and tap **Start** (or send `/start`). Telegram bots cannot initiate contact with users until the user messages them first.
 3. **Get Your Numeric Chat ID**:
-   - *Option A (Built-in)*: In the Admin UI **⚙️ Settings**, enter the Bot Token and click **Detect ID**.
+   - *Option A (Built-in)*: In the setup app (wizard step 3 or the status page), enter the Bot Token and click **Detect ID**.
    - *Option B*: Message `@userinfobot` or `@RawDataBot` on Telegram to get your numeric User ID (e.g. `123456789`).
    - *Note*: Telegram rejects `@username` for bot DMs. You must use the numeric ID.
-4. **Test & Save**: Click **Test Telegram Alert** to verify message delivery to your phone, then click **Save Settings**.
+4. **Test & Save**: Click **Send test message** to verify message delivery to your phone, then **Save Telegram**.
 
 #### Step C: Run the Background Service (Elevated)
 Open PowerShell as **Administrator** and run:
@@ -232,7 +224,7 @@ Open PowerShell as **Administrator** and run:
 dotnet run --project src/ParentalControl.Service
 ```
 - Starts monitoring active sessions every 60 seconds.
-- Launches the embedded web server on `http://localhost:5050`.
+- Launches the embedded web server on `http://localhost:5050` (set `PARENTAL_CONTROL_WEB_PORT` to use another port; the installer's firewall rule covers 5050 only).
 - Connects to Telegram updates loop if configured.
 
 #### Step D: Run the Session Tray Agent & Floating Widget
@@ -240,7 +232,7 @@ In a standard user terminal:
 ```powershell
 dotnet run --project src/ParentalControl.Agent
 ```
-- Displays floating acrylic countdown widget on the desktop.
+- Displays the floating countdown widget on the desktop.
 - Shows shield icon in taskbar system tray.
 - Hover to view live remaining minutes tooltip; double-click or right-click to toggle widget or open request portal.
 
@@ -249,7 +241,7 @@ dotnet run --project src/ParentalControl.Agent
   - Displays remaining time (clamped to curfew), curfew schedule, and request form.
   - Submitting sends a notification to your Telegram and records a pending request.
 - **ActivityWatch Web Admin Dashboard**: Open [http://localhost:5050/admin](http://localhost:5050/admin)
-  - Prompts for TOTP code if 2FA is enabled in Settings.
+  - Prompts for the TOTP code if the sign-in code is on.
   - View 24-hour visual activity timeline, live app pulse, ranked processes, and grant extra minutes or force logoffs remotely over Tailscale.
 
 ---
@@ -292,7 +284,8 @@ The installer automatically:
 2. Registers and starts `ParentalControl.Service` as an auto-start Windows Service under `LocalSystem`.
 3. Configures `ParentalControl.Agent.exe` in `HKLM\Software\Microsoft\Windows\CurrentVersion\Run` to start at user logon.
 4. Auto-spawns the Agent into active user sessions on install/reinstall without requiring user logout.
-5. Creates Start Menu and Desktop shortcuts for the Admin UI.
+5. Creates Start Menu and Desktop shortcuts for the setup app.
+6. Adds an inbound Windows Firewall rule for TCP 5050 (Private networks only), removed again on uninstall.
 
 ---
 ## Contributing & Issues

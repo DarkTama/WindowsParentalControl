@@ -1,12 +1,9 @@
 using System.Media;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Input;
-using System.Windows.Media;
 using System.Windows.Threading;
+using ParentalControl.Shared;
 using WpfButton = System.Windows.Controls.Button;
-using WpfColor = System.Windows.Media.Color;
-using WpfColorConverter = System.Windows.Media.ColorConverter;
 using WinFormsScreen = System.Windows.Forms.Screen;
 
 namespace ParentalControl.Agent;
@@ -35,6 +32,7 @@ public partial class PromptDialogWindow : Window
         Action<string, string?, int> onCompleted)
     {
         InitializeComponent();
+        ThemeManager.Attach(this);
 
         _promptId = promptId;
         _urgency = urgency?.ToUpperInvariant() ?? "NORMAL";
@@ -47,6 +45,7 @@ public partial class PromptDialogWindow : Window
         _startTime = DateTime.UtcNow;
 
         MessageText.Text = message;
+        CountdownText.Text = L.T("agent.prompt.countdown", _remainingSeconds);
         ConfigureUrgencyStyle();
         PopulatePresetChips();
 
@@ -60,13 +59,12 @@ public partial class PromptDialogWindow : Window
 
     private void ConfigureUrgencyStyle()
     {
-        if (_urgency == "URGENT")
-        {
-            OuterBorder.BorderBrush = new SolidColorBrush((WpfColor)WpfColorConverter.ConvertFromString("#ef4444"));
-            TitleText.Text = "🚨 PESAN MENDESAK DARI ORANG TUA";
-            TitleText.Foreground = new SolidColorBrush((WpfColor)WpfColorConverter.ConvertFromString("#ef4444"));
-            IconText.Text = "🚨";
-        }
+        if (_urgency != "URGENT") return;
+
+        // Colours come from the theme tokens, so they follow the theme switch.
+        OuterBorder.SetResourceReference(Border.BorderBrushProperty, "--danger");
+        TitleText.SetResourceReference(TextBlock.ForegroundProperty, "--danger");
+        TitleText.Text = L.T("agent.prompt.urgent");
     }
 
     private void PopulatePresetChips()
@@ -77,7 +75,7 @@ public partial class PromptDialogWindow : Window
             var btn = new WpfButton
             {
                 Content = opt,
-                Style = (Style)FindResource("PresetChipButton")
+                Style = (Style)FindResource("ReasonChip")
             };
             btn.Click += (s, e) =>
             {
@@ -153,7 +151,7 @@ public partial class PromptDialogWindow : Window
             return;
         }
 
-        CountdownText.Text = $"⏱️ {_remainingSeconds}s";
+        CountdownText.Text = L.T("agent.prompt.countdown", _remainingSeconds);
     }
 
     private void YesButton_Click(object sender, RoutedEventArgs e)
@@ -177,7 +175,7 @@ public partial class PromptDialogWindow : Window
     private void SendReasonButton_Click(object sender, RoutedEventArgs e)
     {
         var reason = ReasonTextBox.Text.Trim();
-        SubmitResponse("NO", string.IsNullOrWhiteSpace(reason) ? "Ditolak tanpa alasan khusus" : reason);
+        SubmitResponse("NO", string.IsNullOrWhiteSpace(reason) ? L.T("agent.prompt.no_reason") : reason);
     }
 
     private void SubmitResponse(string response, string? reason)

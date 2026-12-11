@@ -1,10 +1,12 @@
 using ParentalControl.Core.Platform;
 using System.Diagnostics;
+using System.Text.RegularExpressions;
 using ParentalControl.Core.Data;
 using ParentalControl.Core.Models;
 using ParentalControl.Core.Security;
 using ParentalControl.Core;
 using ParentalControl.Core.Services;
+using ParentalControl.Tests.Phase2c;
 
 Console.WriteLine("=== Running ParentalControl Self-Checks ===");
 
@@ -352,8 +354,16 @@ Debug.Assert(UpdateService.IsNewerVersion("1.2.1", "1.4.1") == false, "1.2.1 is 
 Console.WriteLine("✅ AppVersion & UpdateService SemVer Comparison Verification Passed.");
 
 var updateCheck = UpdateService.CheckForUpdatesAsync().GetAwaiter().GetResult();
-Debug.Assert(updateCheck.Error == null, $"Error should be null on update check: {updateCheck.Error}");
-Console.WriteLine($"✅ UpdateService CheckForUpdatesAsync Passed (Latest: {updateCheck.LatestVersion}, HasUpdate: {updateCheck.HasUpdate}).");
+// GitHub limits unauthenticated calls (403 or 429); that says nothing about this code, so only that is skipped.
+if (updateCheck.Error is "GitHub API returned Forbidden" or "GitHub API returned TooManyRequests")
+{
+    Console.WriteLine($"⚠️ skipped (GitHub rate limit): {updateCheck.Error}");
+}
+else
+{
+    Debug.Assert(updateCheck.Error == null, $"Error should be null on update check: {updateCheck.Error}");
+    Console.WriteLine($"✅ UpdateService CheckForUpdatesAsync Passed (Latest: {updateCheck.LatestVersion}, HasUpdate: {updateCheck.HasUpdate}).");
+}
 
 var shouldTestLiveDownload = Environment.GetEnvironmentVariable("TEST_LIVE_DOWNLOAD") == "1";
 if (shouldTestLiveDownload && !string.IsNullOrWhiteSpace(updateCheck.DownloadUrl))
@@ -394,6 +404,7 @@ var secEvents = EventRepository.GetEvents(userSid: testSid);
 Debug.Assert(secEvents.Any(e => e.EventType == EventType.SECURITY_ALERT), "SECURITY_ALERT event should be stored and retrievable");
 
 var testLogger = ParentalControl.Core.Logging.LoggingConfig.CreateLogger("Test");
+Debug.Assert(Directory.Exists(Path.Combine(tempDir, "logs")), "Logs follow PARENTAL_CONTROL_DATA_DIR");
 var botService = new TelegramBotService(testLogger);
 var resSignIn = botService.SendUserSignInNotificationAsync("testuser", "TEST-PC", DateTime.Now, 120, new TimeOnly(8, 0), new TimeOnly(20, 0)).GetAwaiter().GetResult();
 Debug.Assert(!resSignIn, "SendUserSignInNotificationAsync should return false gracefully when token is unconfigured");
@@ -543,6 +554,41 @@ LimitRepository.Upsert(new LimitConfig { UserId = user.Id, DailyMinutes = 120, S
 Debug.Assert(ScheduleRepository.GetEffectiveLimit(user.Id, extDate.DayOfWeek, extDate)!.ScheduleEnd == T(17, 0), "Later baseline edit clears extension");
 Console.WriteLine("✅ BonusGrant Rule Verification Passed.");
 
+// Taking time under a long exception must not leave a negative total once the exception is gone
+void LongException() => ScheduleExceptionRepository.Upsert(new ScheduleException { UserId = user.Id, ExceptionDate = extDate, DailyMinutes = 1200, ScheduleStart = T(0, 0), ScheduleEnd = T(23, 59), CreatedAt = DateTime.Now });
+ChildStatus Today() => ChildStatus.Compute(ScheduleRepository.GetEffectiveLimit(user.Id, extDate.DayOfWeek, extDate), UsageRepository.GetUsage(user.Id, extDate));
+var noon = extDate.ToDateTime(T(12, 0));
+UsageRepository.SetUsage(user.Id, extDate, 20);
+UsageRepository.SetBonusAndExtension(user.Id, extDate, 0, null);
+LongException();
+for (var i = 0; i < 40; i++) BonusGrant.Take(user.Id, 60, noon);
+Debug.Assert(Today() is { TotalAllowed: 20, RemainingMinutes: 0 }, $"Takes stop at nothing left: {Today()}");
+ScheduleExceptionRepository.DeleteForUserAndDate(user.Id, extDate);
+Debug.Assert(Today() is { TotalAllowed: 0, RemainingMinutes: 0 }, $"Exception deleted after takes: {Today()}");
+BonusGrant.Take(user.Id, 15, noon);
+Debug.Assert(Today() is { TotalAllowed: 0, RemainingMinutes: 0 }, $"Take with nothing left: {Today()}");
+foreach (var add in new[] { 15, 30, 60 })
+{
+    UsageRepository.SetBonusAndExtension(user.Id, extDate, -2254, null); // a row written before the fix
+    Debug.Assert(Today() is { TotalAllowed: 0, RemainingMinutes: 0 }, $"Bad row reads sanely: {Today()}");
+    BonusGrant.Grant(user.Id, add, noon);
+    Debug.Assert(Today().RemainingMinutes == add, $"+{add} after deductions: {Today()}");
+}
+// A deduction larger than what remains takes only what remains
+UsageRepository.SetBonusAndExtension(user.Id, extDate, 0, null);
+BonusGrant.Take(user.Id, 500, noon);
+Debug.Assert(Today() is { TotalAllowed: 20, RemainingMinutes: 0 } && UsageRepository.GetUsage(user.Id, extDate)!.BonusMinutes == -100, $"Oversized take: {Today()}");
+BonusGrant.Grant(user.Id, 30, noon);
+Debug.Assert(Today().RemainingMinutes == 30, $"+30 after oversized take: {Today()}");
+// Without a limit there is nothing to take from
+var noLimitKid = UserRepository.Upsert("S-1-5-21-999999999-999999999-999999999-9997", "NoLimitTake", true);
+BonusGrant.Take(noLimitKid.Id, 60, noon);
+Debug.Assert(UsageRepository.GetUsage(noLimitKid.Id, extDate)!.BonusMinutes == 0, "No limit: no stored debt");
+UserRepository.DeleteBySid(noLimitKid.Sid);
+UsageRepository.SetUsage(user.Id, extDate, 0);
+UsageRepository.SetBonusAndExtension(user.Id, extDate, 0, null);
+Console.WriteLine("✅ Take Time Never Goes Negative Passed.");
+
 // TimeInput: times with or without a colon
 foreach (var (s, h, m) in new[] { ("21:30", 21, 30), ("9:05", 9, 5), ("2130", 21, 30), ("930", 9, 30), ("21.30", 21, 30), ("7", 7, 0), ("07", 7, 0), (" 21:30 ", 21, 30) })
     Debug.Assert(TimeInput.TryParse(s, out var tt) && tt == new TimeOnly(h, m), $"should parse {s}");
@@ -559,9 +605,237 @@ Debug.Assert(remainingEvents.Count <= 3, "At most 3 events remain");
 Debug.Assert(remainingEvents.Any(e => e.Details == "trim-test-4"), "Newest event survives");
 Console.WriteLine("✅ Event Log Cap Verification Passed.");
 
+// Web tokens: contrast, token values and banned CSS
+var wwwRoot = Path.Combine(TestPaths.RepoRoot(), "src/ParentalControl.Service/wwwroot");
+var tokensCss = File.ReadAllText(Path.Combine(wwwRoot, "css/tokens.css"));
+var darkTokens = TestPaths.CssVars(tokensCss, ":root");
+var lightTokens = TestPaths.CssVars(tokensCss, ":root[data-theme=light]");
+foreach (var (themeTokens, themeName) in new[] { (darkTokens, "dark"), (lightTokens, "light") })
+{
+    foreach (var (fgVar, bgVar) in new[] { ("--fg-strong", "--bg"), ("--fg-strong", "--surface"), ("--fg", "--surface"), ("--fg", "--raised"),
+        ("--fg-muted", "--surface"), ("--fg-muted", "--bg"), ("--on-accent", "--accent"), ("--accent-text", "--surface"),
+        ("--info", "--surface"), ("--success", "--success-bg"), ("--warning", "--warning-bg"), ("--danger", "--danger-bg"), ("--on-danger", "--danger-solid") })
+        Debug.Assert(Contrast(themeTokens[fgVar], themeTokens[bgVar]) >= 4.5, $"{themeName}: {fgVar} on {bgVar} is {Contrast(themeTokens[fgVar], themeTokens[bgVar]):F2}");
+}
+Debug.Assert(darkTokens["--bg"] == "#12141F" && darkTokens["--accent"] == "#D8B46A" && lightTokens["--accent-text"] == "#7A5C1E", "Token values");
+foreach (var cssFile in Directory.EnumerateFiles(wwwRoot, "*.*", SearchOption.AllDirectories)
+             .Where(p => p.EndsWith(".css") || p.EndsWith(".html") || p.EndsWith(".js")))
+{
+    var cssSrc = File.ReadAllText(cssFile);
+    foreach (var banned in new[] { "gradient", "backdrop-filter", "drop-shadow", "transition: all", "transition-all" })
+        Debug.Assert(!cssSrc.Contains(banned, StringComparison.OrdinalIgnoreCase), $"{banned} in {cssFile}");
+    if (cssFile.EndsWith(".css"))
+        foreach (var cssBlock in cssSrc.Split('}'))
+            Debug.Assert(!(cssBlock.Contains("var(--raised)") && cssBlock.Contains("var(--fg-muted)")), $"muted text on raised in {cssFile}");
+}
+Console.WriteLine("✅ Web Tokens Contrast & Style Rules Passed.");
+
+// Web assets: every /assets reference exists (a trailing slash is a folder prefix) and wwwroot is embedded
+var assetRefs = Directory.EnumerateFiles(wwwRoot, "*.*", SearchOption.AllDirectories).Where(p => p.EndsWith(".html") || p.EndsWith(".js"))
+    .SelectMany(p => Regex.Matches(File.ReadAllText(p), @"/assets/[A-Za-z0-9_./-]+").Select(m => (File: p, Ref: m.Value))).ToList();
+Debug.Assert(assetRefs.Count > 0, "Expected asset references");
+foreach (var (refFile, assetRef) in assetRefs)
+{
+    var target = Path.Combine(wwwRoot, assetRef["/assets/".Length..]);
+    Debug.Assert(assetRef.EndsWith('/') ? Directory.Exists(target) : File.Exists(target), $"Missing {assetRef} referenced in {refFile}");
+}
+var serviceCsproj = File.ReadAllText(Path.Combine(TestPaths.RepoRoot(), "src/ParentalControl.Service/ParentalControl.Service.csproj"));
+Debug.Assert(serviceCsproj.Contains("GenerateEmbeddedFilesManifest") && serviceCsproj.Contains("wwwroot\\**"), "wwwroot must be embedded");
+Console.WriteLine("✅ Web Asset References Passed.");
+
+// i18n: id/en parity, used keys exist, no old terminology
+var i18nWww = Path.Combine(TestPaths.RepoRoot(), "src/ParentalControl.Service/wwwroot");
+var idKeys = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(i18nWww, "i18n/id.json"))).RootElement.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString()!);
+var enKeys = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(i18nWww, "i18n/en.json"))).RootElement.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString()!);
+Debug.Assert(idKeys.Keys.OrderBy(k => k).SequenceEqual(enKeys.Keys.OrderBy(k => k)), "id.json and en.json must have the same keys");
+var usedI18nKeys = Directory.EnumerateFiles(i18nWww, "*.*", SearchOption.AllDirectories).Where(p => p.EndsWith(".html") || p.EndsWith(".js"))
+    .SelectMany(p => Regex.Matches(File.ReadAllText(p), @"data-i18n(?:-placeholder|-aria|-title)?=""([a-z0-9_.]+)""|\bt\('([a-z0-9_.]+)'").Select(m => m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value)).ToList();
+foreach (var k in usedI18nKeys) Debug.Assert(idKeys.ContainsKey(k), $"Missing i18n key {k}");
+foreach (var v in idKeys.Values.Concat(enKeys.Values)) Debug.Assert(!Regex.IsMatch(v, @"\b(grace|bonus|extension)\b", RegexOptions.IgnoreCase), $"Old term in: {v}");
+Console.WriteLine("✅ I18n Parity & Terminology Passed.");
+
+// Lock delay
+Debug.Assert(LockDelay.Normalize(null) == 15 && LockDelay.Normalize(0) == 0 && LockDelay.Normalize(-1) == 0, "Delay default and immediate");
+Debug.Assert(LockDelay.Normalize(3) == 5 && LockDelay.Normalize(30) == 30 && LockDelay.Normalize(600) == 60, "Delay clamp");
+Console.WriteLine("✅ Lock Delay Passed.");
+
+// Moved settings
+Debug.Assert(SettingsInput.TryNormalizeAlertIntervals(" 1, 15,5,5 ", out var iv) && iv == "15,5,1", $"Intervals normalised: {iv}");
+Debug.Assert(SettingsInput.TryNormalizeAlertIntervals("", out var ivEmpty) && ivEmpty == "", "Blank disables warnings");
+foreach (var bad in new[] { "abc", "15,0", "-5", "1441", "5;1" })
+    Debug.Assert(!SettingsInput.TryNormalizeAlertIntervals(bad, out _), $"Should reject {bad}");
+Debug.Assert(SettingsInput.IsValidMaxDailyRequests(0) && SettingsInput.IsValidMaxDailyRequests(100) && !SettingsInput.IsValidMaxDailyRequests(-1) && !SettingsInput.IsValidMaxDailyRequests(101), "Request limit range");
+Console.WriteLine("✅ Moved Settings Validation Passed.");
+
+// Settings payload: all or nothing, and the server language
+bool ApplySettings(string json, out string error)
+{
+    using var settingsDoc = System.Text.Json.JsonDocument.Parse(json);
+    return SettingsInput.TryApply(settingsDoc.RootElement, out error);
+}
+SettingsRepository.ApplyLanguagePreset("id");
+Debug.Assert(ApplySettings("""{"alertIntervals":"1,10","maxDailyRequests":2,"languagePreset":"en"}""", out _), "Valid payload saved");
+Debug.Assert(SettingsRepository.Get(SettingsRepository.KeyAlertIntervals) == "10,1" && SettingsRepository.GetMaxDailyRequests() == 2, "Moved settings stored");
+Debug.Assert(SettingsRepository.Get(SettingsRepository.KeyLanguagePreset) == "en" && SettingsRepository.GetMessage(SettingsRepository.KeyMsgRemoteLock).StartsWith("Time for a break"), "Language switches the child messages");
+SettingsRepository.Set(SettingsRepository.KeyMsgRemoteLock, "my own text");
+Debug.Assert(ApplySettings("""{"languagePreset":"en"}""", out _) && SettingsRepository.Get(SettingsRepository.KeyMsgRemoteLock) == "my own text", "Unchanged language keeps edited messages");
+foreach (var badPayload in new[] {
+    """{"alertIntervals":"5","languagePreset":"fr"}""",
+    """{"alertIntervals":"5","languagePreset":null}""",
+    """{"languagePreset":"id","maxDailyRequests":101}""",
+    """{"maxDailyRequests":5,"alertIntervals":"abc"}""",
+    """{"maxDailyRequests":"5"}""",
+    """{"maxDailyRequests":5,"telegramNotifySignIn":"no"}""",
+    """[]""" })
+    Debug.Assert(!ApplySettings(badPayload, out var settingsError) && settingsError.Length > 0, $"Should reject {badPayload}");
+Debug.Assert(SettingsRepository.Get(SettingsRepository.KeyAlertIntervals) == "10,1" && SettingsRepository.GetMaxDailyRequests() == 2
+    && SettingsRepository.Get(SettingsRepository.KeyLanguagePreset) == "en" && SettingsRepository.IsTelegramNotifySignInEnabled(), "A rejected payload changes nothing");
+SettingsRepository.ApplyLanguagePreset("id");
+Console.WriteLine("✅ Settings Payload & Language Preset Passed.");
+
+// Request decisions
+var decNow = DateTime.Now;
+var decReq = GraceRequestRepository.Create(user.Id, today, 30, "decide me");
+var bonusBefore = UsageRepository.GetUsage(user.Id, today)?.BonusMinutes ?? 0;
+Debug.Assert(RequestDecision.Apply(decReq.Id, true, 15, null, decNow).Outcome == RequestOutcome.Approved, "Approve with fewer minutes");
+Debug.Assert(RequestDecision.Apply(decReq.Id, true, 15, null, decNow).Outcome == RequestOutcome.AlreadyResolved, "Second approve refused");
+Debug.Assert((UsageRepository.GetUsage(user.Id, today)?.BonusMinutes ?? 0) == bonusBefore + 15, "Granted exactly once");
+var decNo = GraceRequestRepository.Create(user.Id, today, 30, "no");
+Debug.Assert(RequestDecision.Apply(decNo.Id, false, 0, "  Sudah waktunya tidur/istirahat.  ", decNow).Outcome == RequestOutcome.Declined, "Decline");
+Debug.Assert(GraceRequestRepository.GetById(decNo.Id)!.DeclineReason == "Sudah waktunya tidur/istirahat.", "Reason stored trimmed");
+var decPlain = GraceRequestRepository.Create(user.Id, today, 30, "no reason");
+RequestDecision.Apply(decPlain.Id, false, 0, "   ", decNow);
+Debug.Assert(GraceRequestRepository.GetById(decPlain.Id)!.DeclineReason == null, "Blank reason stored as null");
+var decBad = GraceRequestRepository.Create(user.Id, today, 30, "bad minutes");
+Debug.Assert(RequestDecision.Apply(decBad.Id, true, 0, null, decNow).Outcome == RequestOutcome.Invalid && GraceRequestRepository.GetById(decBad.Id)!.Status == "PENDING", "0 minutes refused, still pending");
+var decDate = today.AddDays(3);
+var decSched = GraceRequestRepository.CreateScheduleChange(user.Id, today, decDate, 180, new TimeOnly(9, 0), new TimeOnly(20, 0), "holiday");
+var bonusPreSched = UsageRepository.GetUsage(user.Id, today)?.BonusMinutes ?? 0;
+Debug.Assert(RequestDecision.Apply(decSched.Id, true, 180, null, decNow).Outcome == RequestOutcome.ScheduleApproved, "Schedule change approved");
+var decExc = ScheduleExceptionRepository.GetForDate(user.Id, decDate)!;
+Debug.Assert(decExc.DailyMinutes == 180 && decExc.ScheduleEnd == new TimeOnly(20, 0), "Becomes a one-day exception");
+Debug.Assert((UsageRepository.GetUsage(user.Id, today)?.BonusMinutes ?? 0) == bonusPreSched, "No time added today");
+ScheduleExceptionRepository.DeleteForUserAndDate(user.Id, decDate);
+Debug.Assert(RequestDecision.Apply(999999, true, 15, null, decNow).Outcome == RequestOutcome.NotFound, "Unknown id");
+// Telegram goes through the same guard: a late reply must not flip a decided request
+var decWeb = GraceRequestRepository.Create(user.Id, today, 30, "web first");
+RequestDecision.Apply(decWeb.Id, true, 15, null, decNow);
+var decLate = RequestDecision.Apply(decWeb.Id, false, 0, "typed late in Telegram", decNow);
+Debug.Assert(decLate.Outcome == RequestOutcome.AlreadyResolved && decLate.Request!.Status == "APPROVED" && decLate.Request.DeclineReason == null, "Late custom decline changes nothing");
+Debug.Assert(TelegramBotService.BuildAlreadyDecidedText(7, "APPROVED", "en") == "Request #7 was already approved.", "Already approved (en)");
+Debug.Assert(TelegramBotService.BuildAlreadyDecidedText(7, "DECLINED", "id") == "Permintaan #7 sudah ditolak sebelumnya.", "Already declined (id)");
+var decPermDate = today.AddDays(4);
+var decPermBefore = ScheduleRepository.GetWeeklySchedule(user.Id).FirstOrDefault(d => d.DayOfWeek == decPermDate.DayOfWeek);
+var decPermNo = GraceRequestRepository.CreateScheduleChange(user.Id, today, decPermDate, 77, new TimeOnly(9, 0), new TimeOnly(20, 0), "perm");
+RequestDecision.Apply(decPermNo.Id, false, 0, null, decNow);
+Debug.Assert(RequestDecision.Apply(decPermNo.Id, true, 0, null, decNow, permanentSchedule: true).Outcome == RequestOutcome.AlreadyResolved, "Late permanent approve refused");
+Debug.Assert(ScheduleRepository.GetWeeklySchedule(user.Id).FirstOrDefault(d => d.DayOfWeek == decPermDate.DayOfWeek)?.DailyMinutes == decPermBefore?.DailyMinutes, "Weekly schedule untouched");
+var decPerm = GraceRequestRepository.CreateScheduleChange(user.Id, today, decPermDate, 77, new TimeOnly(9, 0), new TimeOnly(20, 0), "perm");
+Debug.Assert(RequestDecision.Apply(decPerm.Id, true, 0, null, decNow, permanentSchedule: true).Outcome == RequestOutcome.ScheduleApproved, "Permanent approve");
+Debug.Assert(ScheduleRepository.GetWeeklySchedule(user.Id).First(d => d.DayOfWeek == decPermDate.DayOfWeek).DailyMinutes == 77, "Becomes the weekly schedule");
+Debug.Assert(ScheduleExceptionRepository.GetForDate(user.Id, decPermDate) == null, "No one-day exception for permanent");
+Console.WriteLine("✅ Request Decision Passed.");
+
+// Dashboard read model
+var csNone = ChildStatus.Compute(null, null);
+Debug.Assert(!csNone.HasLimit && csNone.TotalAllowed == 0 && csNone.RemainingMinutes == 0, "No limit configured");
+var csLim = new LimitConfig { UserId = 1, DailyMinutes = 120, ScheduleStart = new TimeOnly(8, 0), ScheduleEnd = new TimeOnly(17, 0) };
+var csOver = ChildStatus.Compute(csLim, new UsageRecord { MinutesUsed = 200, BonusMinutes = 30 });
+Debug.Assert(csOver.HasLimit && csOver.TotalAllowed == 150 && csOver.UsedMinutes == 200 && csOver.RemainingMinutes == 0, "Never negative");
+Debug.Assert(ChildStatus.PickSession(Array.Empty<string>(), s => false) == null, "Offline child has no session");
+Debug.Assert(ChildStatus.PickSession(new[] { "locked", "open" }, s => s == "locked") == "open", "Unlocked session preferred");
+foreach (var (type, details, kind) in new[] {
+    (EventType.LOGIN, "", "login"),
+    (EventType.LOGIN, "Web Admin granted +30m bonus", "granted"),
+    (EventType.LOGIN, "Admin menambahkan +15m via Telegram", "granted"),
+    (EventType.LOGIN, "Admin granted +15m bonus time", "granted"),
+    (EventType.LOGIN, "Web Admin approved Request #3 (+30m)", "approved"),
+    (EventType.LOGIN, "Grace granted: +30m by Admin (Request #3)", "approved"),
+    (EventType.LOGIN, "Schedule exception approved for 2026-12-12: 180m", "approved"),
+    (EventType.LOGIN, "Permanent schedule approved for Friday: 180m", "approved"),
+    (EventType.LOGIN_DENIED, "Web Admin declined Request #3", "declined"),
+    (EventType.LOGIN_DENIED, "Grace declined by parent: x (Request #3)", "declined"),
+    (EventType.LOGIN_DENIED, "Grace declined with custom reason: x (Request #3)", "declined"),
+    (EventType.LOGIN_DENIED, "Grace declined by Admin (Request #3)", "declined"),
+    (EventType.LOGIN_DENIED, "Daily limit already reached", "login_denied"),
+    (EventType.BONUS_TAKEN, "Web Admin took -15m", "bonus_taken") })
+    Debug.Assert(EventFeed.Kind(type, details) == kind, $"{type} '{details}' -> {EventFeed.Kind(type, details)}");
+Console.WriteLine("✅ Dashboard Read Model Passed.");
+
+// Web API routes: every /api reference in wwwroot is mapped by the host
+var hostSrc = File.ReadAllText(Path.Combine(TestPaths.RepoRoot(), "src/ParentalControl.Service/Web/WebServerHost.cs"));
+var apiRoutes = Regex.Matches(hostSrc, @"Map(?:Get|Post|Put|Delete)\(""(/api/[^""]*)""").Select(m => m.Groups[1].Value).ToHashSet();
+var apiRefs = Directory.EnumerateFiles(Path.Combine(TestPaths.RepoRoot(), "src/ParentalControl.Service/wwwroot"), "*.*", SearchOption.AllDirectories)
+    .Where(p => p.EndsWith(".js") || p.EndsWith(".html"))
+    .SelectMany(p => Regex.Matches(File.ReadAllText(p), @"/api/[A-Za-z0-9_/-]+").Select(m => (File: p, Route: m.Value))).ToList();
+Debug.Assert(apiRefs.Count > 0 && apiRoutes.Count > 0, "Expected API references and routes");
+foreach (var (apiFile, route) in apiRefs)
+    Debug.Assert(route.EndsWith('/') ? apiRoutes.Any(r => r.StartsWith(route)) : apiRoutes.Contains(route), $"{route} in {apiFile} has no route");
+Console.WriteLine("✅ Web API Routes Passed.");
+
+// Reusable web components: decline reasons match Telegram, and components stay independent of the admin app
+var declineJs = File.ReadAllText(Path.Combine(TestPaths.RepoRoot(), "src/ParentalControl.Service/wwwroot/js/components/decline-sheet.js"));
+var declineKeys = new[] { "none", "homework", "bedtime", "meal", "rules" }; // Telegram preset numbers 0..4
+foreach (var declineLang in new[] { "id", "en" })
+{
+    var webRow = Regex.Match(declineJs, @"\n  " + declineLang + @": \{(.*)\}").Groups[1].Value;
+    for (var preset = 0; preset < declineKeys.Length; preset++)
+    {
+        var sentence = ParentalControl.Core.Platform.PopupText.DeclineReason(declineLang, preset);
+        Debug.Assert(webRow.Contains($"{declineKeys[preset]}: '{sentence}'"), $"Web and Telegram decline reason differ ({declineLang}): {sentence}");
+    }
+}
+var botSrc = File.ReadAllText(Path.Combine(TestPaths.RepoRoot(), "src/ParentalControl.Core/Services/TelegramBotService.cs"));
+Debug.Assert(botSrc.Contains("PopupText.DeclineReason(presetLang, bonusMins)") && ParentalControl.Core.Platform.PopupText.DeclineReason("", 1) == ParentalControl.Core.Platform.PopupText.DeclineReason("id", 1), "Telegram decline reasons follow the child language");
+foreach (var f in Directory.EnumerateFiles(Path.Combine(TestPaths.RepoRoot(), "src/ParentalControl.Service/wwwroot/js/components"), "*.js"))
+{
+    Debug.Assert(!File.ReadAllText(f).Contains("/assets/js/admin/"), $"Component depends on the admin app: {f}");
+    Debug.Assert(!File.ReadAllText(f).Contains("innerHTML"), $"Component uses innerHTML: {f}");
+}
+Console.WriteLine("✅ Reusable Web Components Passed.");
+
+// Schedule of a child without a limit: flagged, so the editor's starting values are not shown as a limit
+var freeChild = UserRepository.Upsert("S-1-5-21-999999999-999999999-999999999-9998", "NoLimitKid", true);
+var freeSchedule = BaseSchedule.From(LimitRepository.GetByUserId(freeChild.Id));
+Debug.Assert(freeSchedule == new BaseSchedule(false, 120, "08:00", "22:00"), $"No limit: {freeSchedule}");
+LimitRepository.Upsert(new LimitConfig { UserId = freeChild.Id, DailyMinutes = 90, ScheduleStart = new TimeOnly(15, 0), ScheduleEnd = new TimeOnly(20, 0) });
+var savedSchedule = BaseSchedule.From(LimitRepository.GetByUserId(freeChild.Id));
+Debug.Assert(savedSchedule == new BaseSchedule(true, 90, "15:00", "20:00"), $"Saving sets the limit: {savedSchedule}");
+Debug.Assert(hostSrc.Contains("hasLimit,"), "The schedule response carries hasLimit");
+LimitRepository.Delete(freeChild.Id);
+UserRepository.DeleteBySid(freeChild.Sid);
+Console.WriteLine("✅ Schedule Without A Limit Passed.");
+
+// Web admin guards: no old script, no HTML injection or browser dialogs, no loops or stray colours, no dead copy
+var webRoot = Path.Combine(TestPaths.RepoRoot(), "src/ParentalControl.Service/wwwroot");
+Debug.Assert(!File.Exists(Path.Combine(webRoot, "js/admin.js")), "Old admin.js must be gone");
+foreach (var dir in new[] { "js/admin", "js/components" })
+    foreach (var f in Directory.EnumerateFiles(Path.Combine(webRoot, dir), "*.js", SearchOption.AllDirectories))
+    {
+        var src = File.ReadAllText(f);
+        Debug.Assert(!src.Contains("innerHTML"), $"innerHTML in {f}");
+        Debug.Assert(!Regex.IsMatch(src, @"(?<![\w.])(window\.)?(alert|confirm|prompt)\("), $"Browser dialog in {f}");
+    }
+foreach (var f in Directory.EnumerateFiles(webRoot, "*.css", SearchOption.AllDirectories))
+{
+    var css = File.ReadAllText(f);
+    Debug.Assert(!css.Contains("infinite"), $"Looping animation in {f}");
+    if (!f.EndsWith("tokens.css")) Debug.Assert(!Regex.IsMatch(css, @"#[0-9a-fA-F]{3,8}\b(?![^{}]*\{)"), $"Hex colour in {f}");
+}
+var webSources = string.Join("\n", Directory.EnumerateFiles(webRoot, "*.*", SearchOption.AllDirectories).Where(p => p.EndsWith(".js") || p.EndsWith(".html")).Select(File.ReadAllText));
+var unused = idKeys.Keys.Where(k => (k.StartsWith("admin.") || k.StartsWith("component.")) && !webSources.Contains($"'{k}'") && !webSources.Contains($"\"{k}\"")).ToList();
+Debug.Assert(unused.Count == 0, "Unused i18n keys: " + string.Join(", ", unused));
+Console.WriteLine("✅ Web Admin Guards Passed.");
+
+UiChecks.Run();
+MessageChecks.Run();
+SetupChecks.Run();
+GuardChecks.Run();
+
 // Cleanup test user
 UserRepository.DeleteBySid(testSid);
 ScheduleRepository.DeleteForUser(user.Id);
+    (testLogger as IDisposable)?.Dispose(); // releases the log file inside the temp folder
     Console.WriteLine("✅ Cleanup Completed.");
 
     Console.WriteLine("\n🎉 ALL ASSERTIONS PASSED SUCCESSFULLY!");
@@ -576,4 +850,22 @@ finally
         }
     }
     catch { }
+}
+
+// ---- Test helpers (file-based checks) ----
+static double Contrast(string hexA, string hexB)
+{
+    static double Luminance(string hex)
+    {
+        var h = hex.TrimStart('#');
+        double Channel(int i)
+        {
+            var c = Convert.ToInt32(h.Substring(i, 2), 16) / 255.0;
+            return c <= 0.03928 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4);
+        }
+        return 0.2126 * Channel(0) + 0.7152 * Channel(2) + 0.0722 * Channel(4);
+    }
+    var l1 = Luminance(hexA);
+    var l2 = Luminance(hexB);
+    return (Math.Max(l1, l2) + 0.05) / (Math.Min(l1, l2) + 0.05);
 }

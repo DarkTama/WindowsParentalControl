@@ -1,0 +1,495 @@
+/* Child portal. Colours come from tokens.css only. */
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+[hidden] { display: none !important; }
+
+/* Native date, time and select icons follow a manual theme choice. */
+:root[data-theme=light] { color-scheme: light; }
+:root[data-theme=dark] { color-scheme: dark; }
+
+body {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 1.5rem 1rem;
+}
+
+.top-controls {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  width: 100%;
+  max-width: 580px;
+  margin-bottom: 0.75rem;
+}
+
+.control {
+  background-color: var(--raised);
+  color: var(--fg-strong);
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  padding: 0.45rem 0.85rem;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.card {
+  background-color: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 1.25rem;
+  padding: 2.25rem;
+  max-width: 580px;
+  width: 100%;
+  margin: auto 0;
+  box-shadow: var(--shadow-elevated);
+  transition: background-color 200ms, border-color 200ms;
+}
+
+.header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1.25rem;
+}
+
+.header-badges {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+h1 {
+  font-size: 1.35rem;
+  font-weight: 700;
+  color: var(--fg-strong);
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  letter-spacing: -0.02em;
+}
+
+.user-badge,
+.session-badge {
+  border: 1px solid var(--line);
+  border-radius: 9999px;
+  padding: 0.35rem 0.85rem;
+}
+
+.user-badge {
+  background-color: var(--raised);
+  color: var(--fg);
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+.session-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.badge-active { background-color: var(--success-bg); color: var(--success); border-color: var(--success); }
+.badge-locked { background-color: var(--warning-bg); color: var(--warning); border-color: var(--warning); }
+.badge-offline { background-color: var(--raised); color: var(--fg); }
+
+/* Countdown */
+.timer-panel,
+.schedule-panel {
+  background-color: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 0.85rem;
+  margin-bottom: 1.25rem;
+}
+
+.timer-panel {
+  padding: 1.25rem;
+  text-align: center;
+}
+
+.timer-label {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--fg-muted);
+  margin-bottom: 0.35rem;
+  font-weight: 600;
+}
+
+.timer-value {
+  font-size: 2.5rem;
+  font-weight: 800;
+  color: var(--fg-strong);
+  font-family: ui-monospace, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.timer-value.expired { color: var(--danger); }
+
+.timer-curfew {
+  font-size: 0.8rem;
+  color: var(--fg-muted);
+  margin-top: 0.5rem;
+}
+
+/* Banners */
+.banner,
+.banner-decline {
+  border: 1px solid var(--line);
+  border-radius: 0.65rem;
+  margin-bottom: 1.25rem;
+  padding: 0.85rem 1.1rem;
+}
+
+.banner {
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.banner-error { background-color: var(--danger-bg); color: var(--danger); border-color: var(--danger); }
+.banner-info { background-color: var(--bg); color: var(--info); border-color: var(--info); }
+.banner-success { background-color: var(--success-bg); color: var(--success); border-color: var(--success); }
+
+.banner a { color: inherit; text-decoration: underline; }
+
+.switch-links {
+  margin-top: 0.4rem;
+  font-size: 0.8rem;
+}
+
+.banner-decline {
+  background-color: var(--danger-bg);
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+.decline-header {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-bottom: 0.35rem;
+}
+
+.decline-title {
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.decline-text {
+  font-size: 0.9rem;
+  font-style: italic;
+  padding-left: 1.4rem;
+  overflow-wrap: anywhere;
+}
+
+/* Weekly schedule: day strip and selected-day card */
+.schedule-panel { padding: 1rem; }
+
+.schedule-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.schedule-title {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--fg-strong);
+}
+
+.schedule-baseline {
+  font-size: 0.75rem;
+  color: var(--fg);
+  background-color: var(--raised);
+  padding: 0.2rem 0.5rem;
+  border-radius: 0.35rem;
+}
+
+.day-strip {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.4rem;
+  margin-bottom: 0.85rem;
+}
+
+.day-pill {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--surface);
+  color: var(--fg);
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  padding: 0.55rem 0.1rem;
+  font: inherit;
+  user-select: none;
+}
+
+.day-pill.active {
+  background-color: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+
+.day-pill.today::after {
+  content: '';
+  position: absolute;
+  bottom: 2px;
+  left: calc(50% - 2px);
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background-color: currentColor;
+}
+
+.pill-code {
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.pill-dot {
+  font-size: 0.85rem;
+  margin-left: 2px;
+  line-height: 1;
+}
+
+.dot-custom { color: var(--warning); }
+.dot-exception { color: var(--danger); }
+.day-pill.active .pill-dot { color: var(--on-accent); }
+
+.active-day-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  background-color: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 0.65rem;
+  padding: 0.85rem 1rem;
+}
+
+.card-day-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.card-day-title {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--fg-strong);
+}
+
+.card-day-subtitle {
+  font-size: 0.75rem;
+  color: var(--fg-muted);
+  margin-left: 0.4rem;
+}
+
+.badge-tag {
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 0.15rem 0.5rem;
+  border-radius: 0.35rem;
+  border: 1px solid var(--line);
+  background-color: var(--raised);
+  color: var(--fg);
+}
+
+.badge-tag.custom { background-color: var(--warning-bg); color: var(--warning); border-color: var(--warning); }
+.badge-tag.exception { background-color: var(--danger-bg); color: var(--danger); border-color: var(--danger); }
+
+.card-day-metrics {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+
+.metric-box {
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  padding: 0.55rem 0.75rem;
+}
+
+.metric-label {
+  display: block;
+  font-size: 0.7rem;
+  color: var(--fg-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-bottom: 0.2rem;
+}
+
+.metric-val {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--fg-strong);
+}
+
+/* Tabs */
+.tabs {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 1.25rem;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 0.5rem;
+}
+
+.tab-btn {
+  flex: 1;
+  background-color: transparent;
+  border: 1px solid transparent;
+  border-radius: 0.5rem;
+  color: var(--fg-muted);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  padding: 0.6rem 0.5rem;
+}
+
+.tab-btn.active {
+  color: var(--accent-text);
+  background-color: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+/* Form controls */
+.field-label {
+  display: block;
+  font-size: 0.85rem;
+  color: var(--fg);
+  margin-bottom: 0.5rem;
+  font-weight: 600;
+}
+
+.radio-group {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.75rem;
+  margin-bottom: 1.25rem;
+}
+
+.radio-btn { position: relative; }
+
+/* :disabled repeated so the generic input:disabled opacity cannot show the radio. */
+.radio-btn input,
+.radio-btn input:disabled {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.radio-btn label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  text-align: center;
+  background-color: var(--bg);
+  color: var(--fg-strong);
+  border: 2px solid var(--line);
+  border-radius: 0.65rem;
+  padding: 0.75rem 0.5rem;
+  cursor: pointer;
+  font-size: 0.9rem;
+  font-weight: 600;
+  user-select: none;
+  transition: transform 160ms var(--ease-out), background-color 200ms, border-color 200ms, color 200ms;
+}
+
+.radio-btn input:not(:disabled) + label:active { transform: scale(0.97); }
+
+.radio-btn input:checked + label {
+  border-color: var(--accent);
+  background-color: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.radio-btn input:focus-visible + label {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.radio-btn input:disabled + label {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.form-group { margin-bottom: 1.25rem; }
+
+.form-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+  margin-bottom: 1.25rem;
+}
+
+input[type="date"], input[type="time"], select, textarea {
+  width: 100%;
+  min-width: 0;
+  background-color: var(--bg);
+  color: var(--fg-strong);
+  border: 2px solid var(--line);
+  border-radius: 0.65rem;
+  padding: 0.75rem;
+  font: inherit;
+  font-size: 0.9rem;
+  transition: border-color 200ms, background-color 200ms, color 200ms;
+}
+
+input:disabled, select:disabled, textarea:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+textarea {
+  resize: vertical;
+  min-height: 80px;
+}
+
+.submit-btn {
+  width: 100%;
+  background-color: var(--accent);
+  color: var(--on-accent);
+  border: none;
+  border-radius: 0.65rem;
+  padding: 0.9rem;
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.submit-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.submit-btn:disabled:active { transform: none; }
+
+@media (max-width: 480px) {
+  .card { padding: 1.25rem; }
+  .day-strip { gap: 0.25rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card,
+  .radio-btn label,
+  input, select, textarea {
+    transition: none;
+  }
+
+  .radio-btn input:not(:disabled) + label:active { transform: none; }
+}

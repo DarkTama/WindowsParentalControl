@@ -164,7 +164,7 @@ public sealed class SessionTracker
 
             // today already resolved
             usage = UsageRepository.GetUsage(user.Id, today);
-            var totalAllowed = limit.DailyMinutes + (usage?.BonusMinutes ?? 0);
+            var totalAllowed = ChildStatus.Total(limit.DailyMinutes, usage);
             if (usage is not null && usage.MinutesUsed >= totalAllowed)
             {
                 _logger.Information("Login denied (limit reached): {Username}", username);
@@ -182,7 +182,7 @@ public sealed class SessionTracker
         var loginDetail = "";
         if (limit is not null)
         {
-            var totalAllowed = limit.DailyMinutes + (usage?.BonusMinutes ?? 0);
+            var totalAllowed = ChildStatus.Total(limit.DailyMinutes, usage);
             var remaining = Math.Max(0, totalAllowed - (usage?.MinutesUsed ?? 0));
             loginDetail = $"Remaining: {remaining / 60}h {remaining % 60}m";
             NotificationManager.SendLogonBanner(sessionId, username, remaining, limit.ScheduleStart, limit.ScheduleEnd);
@@ -193,7 +193,7 @@ public sealed class SessionTracker
 
         if (SettingsRepository.IsTelegramNotifySignInEnabled() && _telegramBotService != null)
         {
-            var remaining = limit != null ? Math.Max(0, (limit.DailyMinutes + (usage?.BonusMinutes ?? 0)) - (usage?.MinutesUsed ?? 0)) : 0;
+            var remaining = limit != null ? Math.Max(0, ChildStatus.Total(limit.DailyMinutes, usage) - (usage?.MinutesUsed ?? 0)) : 0;
             var start = limit?.ScheduleStart;
             var end = limit?.ScheduleEnd;
             _ = Task.Run(() => _telegramBotService.SendUserSignInNotificationAsync(username, Environment.MachineName, eventTime, remaining, start, end));
@@ -308,7 +308,7 @@ public sealed class SessionTracker
             if (limit is not null)
             {
                 var usage = UsageRepository.GetUsage(user.Id, today);
-                var totalAllowed = limit.DailyMinutes + (usage?.BonusMinutes ?? 0);
+                var totalAllowed = ChildStatus.Total(limit.DailyMinutes, usage);
                 var isCurfewExpired = nowTime < limit.ScheduleStart || nowTime >= limit.ScheduleEnd;
                 var isLimitExpired = usage is not null && usage.MinutesUsed >= totalAllowed;
 
