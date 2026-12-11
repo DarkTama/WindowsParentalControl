@@ -236,7 +236,7 @@ Layar menampilkan kode, misalnya `ABCD-1234`. Kode ini:
 
 ### 6.2 Masukkan kode di PC
 
-Buka aplikasi ParentalControl di PC, masuk ke pengaturan, lalu pilih **Hubungkan VPS**. Isi:
+Buka aplikasi setup ParentalControl di PC (jalankan sebagai administrator), buka halaman **Status**, lalu cari kartu **VPS** dan tekan **Hubungkan**. Isi:
 
 - **Alamat:** `https://pc.example.com`
 - **Kode pairing:** kode dari langkah 6.1

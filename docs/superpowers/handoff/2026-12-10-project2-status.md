@@ -23,6 +23,9 @@ Dokumen ini untuk siapa pun (orang atau agent) yang melanjutkan pekerjaan tanpa 
 | Plan fase 2c | `docs/superpowers/plans/2026-12-11-project2c-wpf-agent.md` |
 | Spec project 3 | `docs/superpowers/specs/2026-12-11-project3-flows-turns-design.md` |
 | Plan project 3 | `docs/superpowers/plans/2026-12-11-project3-flows-turns.md` |
+| Spec project 4 | `docs/superpowers/specs/2026-12-12-project4-vps-passkeys-design.md` |
+| Plan project 4 | `docs/superpowers/plans/2026-12-12-project4-vps-passkeys.md` |
+| Panduan pasang VPS (Indonesia, pemula) | `server/deploy/README.md` |
 | Spec project 1 | `docs/superpowers/specs/2026-12-10-project1-fork-fixes-design.md` |
 | Plan project 1 | `docs/superpowers/plans/2026-12-10-project1-fork-fixes.md` |
 
@@ -33,7 +36,7 @@ Dokumen ini untuk siapa pun (orang atau agent) yang melanjutkan pekerjaan tanpa 
 | 1 | Fork fixes | Kode selesai, sudah di-push ke `main` pada `8a0cfdf` | Lihat item terbuka di bawah |
 | 2 | UI redesign | Fase 2a, 2b, 2c selesai dikodekan di branch lokal (belum di-push, belum di-merge ke `main`) | Cek manual pengguna belum dilakukan |
 | 3 | Pengecualian jadwal, giliran, aplikasi yang sering dipakai | Selesai dikodekan di branch lokal `feat/project3-flows-turns` (belum di-push, belum di-merge ke `main`) | Cek manual pengguna belum dilakukan: bagian "Project 3 — cek manual" |
-| 4 | - | Belum dimulai | |
+| 4 | VPS, passkey, hubungkan HP anak, antrean offline | Selesai dikodekan di branch lokal `feat/project4-vps-passkeys` (belum di-push, belum di-merge ke `main`). Gate lulus, termasuk tes end-to-end dengan server Go asli di PC ini | Cek manual pengguna belum dilakukan: bagian "Project 4 — cek manual" (butuh VPS, domain, dan ponsel asli) |
 | 5 | - | Belum dimulai | Slot tab 5 di web disiapkan untuk Chat |
 
 ### Item terbuka project 1
@@ -273,6 +276,103 @@ Diubah di task 9: `/request` tidak lagi redirect ke login admin.
 - Rute lama pengecualian satu tanggal tidak berubah (error tanpa kode, menerima tanggal lampau).
 - Pertanyaan giliran tidak punya popup Windows cadangan kalau agent tidak berjalan; 5 menit kemudian naik ke orang tua.
 - `TurnEndpoints.cs` mengulang urutan penolakan `TurnService.Create` (termasuk angka jeda 15 menit): ubah keduanya sekaligus.
+
+## Project 4 — cek manual
+
+Status: semua task (1–13) selesai dikodekan. Gate lulus: Go (`build`, `vet`, `test -race`, build silang linux), .NET (build 0 error, tes berakhir `ALL ASSERTIONS PASSED`), UI smoke, sintaks JS, paritas i18n, tes node.
+
+**Domain Anda:** `____________________` (tulis di sini; di semua perintah di bawah ganti `pc.example.com` dengan domain ini. Angka `203.0.113.10` hanya contoh alamat IP VPS).
+
+### Yang sudah diuji otomatis di PC ini (tanpa service terpasang)
+
+Tes `Phase4/EndToEndChecks.cs` membangun server Go, menjalankannya di `localhost` (TLS mode `dev`), memasangkan service dari build ini, lalu menjalankan semua alur lewat alamat VPS. Alat bantu `server/cmd/e2eclient` berperan sebagai HP orang tua (passkey virtual). Pernah dijalankan juga dengan service dalam mode console (`PARENTAL_CONTROL_DATA_DIR` ke folder sementara, `PARENTAL_CONTROL_WEB_PORT` ke port bebas, `PARENTAL_CONTROL_VPS_INSECURE=1`).
+
+| Alur | Hasil |
+|---|---|
+| Pairing dengan kode dari `pcserver pair`, tunnel tersambung | Lulus (menemukan dan memperbaiki satu bug: jawaban pairing memakai `pc_id` dan `pc_secret`) |
+| Tanpa identitas: halaman "belum terhubung"; `/api/agent/` tidak bisa dicapai dari VPS | Lulus |
+| Daftar passkey dari tautan undangan, undangan kedua kali ditolak, login passkey | Lulus (passkey virtual) |
+| Hubungkan HP anak (SID anak palsu): QR, peek, redeem, cookie perangkat, event `DEVICE_LINKED`, status Agent "linked", token yang sama tidak bisa dipakai lagi | Lulus |
+| Portal tertaut: `/api/request/state` menjawab anak itu, `viaVps: true`, `?user=` saudara diabaikan, HP anak tidak bisa membuka `/api/admin/*` | Lulus (menemukan dan memperbaiki: `viaVps` belum dikirim) |
+| Fasad admin lewat VPS: perangkat, passkey, status VPS, dashboard | Lulus |
+| Tambah passkey kedua, hapus satu, passkey terakhir tidak bisa dihapus | Lulus (menghapus passkey mengeluarkan semua sesi admin, memang begitu rancangannya) |
+| Cabut perangkat: permintaan berikutnya 401, PC diberi tahu (`DEVICE_REVOKED`) | Lulus |
+| PC mati: portal anak "PC sedang mati", ajuan diantrekan, ajuan kedua ditolak, API admin 503, halaman `/v/offline.html` | Lulus |
+| PC menyala lagi: ajuan masuk **sekali** sebagai permintaan untuk anak yang tertaut (bukan nama di isi pesan), antrean `applied` | Lulus (menemukan dan memperbaiki: jenis antrean `extension` ditolak PC sebagai tidak valid) |
+| Proses server dimatikan paksa dan dijalankan lagi: tunnel tersambung sendiri, HP masih tertaut | Lulus (3 sampai 5 detik) |
+| Server diam tanpa menutup koneksi: PC menyambung ulang sendiri | Lulus (ping aplikasi tiap 20 detik, mati setelah 45 detik; tes memakai waktu pendek) |
+| Halaman Pengaturan (HP yang terhubung, Passkey) di service asli, lebar desktop, tema terang | Dilihat langsung, tampil benar |
+| Kartu VPS di aplikasi WPF: belum terhubung, terhubung, tersambung, QR passkey, galat sempit | Dirender di UI smoke (dark dan light, ID dan EN) |
+
+### Yang belum bisa diuji di PC ini
+
+- Domain, DNS, sertifikat asli (autocert), Caddy atau nginx, firewall VPS, memori proses di VPS asli, backup pukul 03:10, salinan di luar VPS, `update.sh` di VPS.
+- Passkey asli (sidik jari di ponsel, Windows Hello). Browser Orca tidak punya emulasi WebAuthn, jadi dipakai passkey virtual dari Go.
+- QR dipindai dengan kamera ponsel asli; halaman tautan dan portal di ponsel asli (lebar 390 px, kunci layar, keyboard).
+- Service terpasang, installer, ACL folder data, akun anak standar Windows asli (Agent, widget, popup tetap jalan), Telegram asli.
+- Wi-Fi PC dimatikan beneran (hanya diuji dengan mematikan proses).
+
+### V. Pasang VPS (detail di `server/deploy/README.md`)
+
+- [ ] V1. DNS: catatan A untuk domain Anda mengarah ke IP VPS (`nslookup pc.example.com`). Di VPS: `sudo ufw allow 22/tcp`, `80/tcp`, `443/tcp`, lalu `sudo ufw enable`. Port 80 dan 443 kosong (`sudo ss -ltnp | grep -E ':(80|443) '`); kalau terpakai, pakai `PCS_TLS_MODE=proxy` dan Caddy atau nginx (Bagian 8 panduan).
+- [ ] V2. Di PC ini: `pwsh server\scripts\build.ps1` (gagal kalau lebih dari 25 MB), lalu `scp server\dist\pcserver admin@203.0.113.10:/home/admin/pcserver.new` dan `scp -r server\deploy admin@203.0.113.10:/home/admin/`.
+- [ ] V3. Di VPS: `sudo useradd --system --home /var/lib/pcserver --shell /usr/sbin/nologin pcserver`; `sudo mkdir -p /opt/pcserver /etc/pcserver /var/lib/pcserver/backups`; `sudo chown -R pcserver:pcserver /var/lib/pcserver`; `sudo chmod 0700 /var/lib/pcserver /var/lib/pcserver/backups`; `sudo install -m 0755 /home/admin/pcserver.new /opt/pcserver/pcserver`; `sudo cp /home/admin/deploy/pcserver.env.example /etc/pcserver/pcserver.env`, isi `PCS_DOMAIN`; `sudo chown root:pcserver /etc/pcserver/pcserver.env`; `sudo chmod 0640 /etc/pcserver/pcserver.env`; `sudo cp /home/admin/deploy/pcserver.service /etc/systemd/system/`; `sudo systemctl daemon-reload`; `sudo systemctl enable --now pcserver`; `sudo install -m 0755 /home/admin/deploy/pcserver-cli.sh /usr/local/bin/pcserver-cli`.
+- [ ] V4. `journalctl -u pcserver -f` menunjukkan sertifikat diambil. `https://pc.example.com/healthz` menjawab `ok` dengan gembok valid. `http://pc.example.com` dialihkan ke https.
+- [ ] V5. `ps` atau `htop`: proses `pcserver` memakai jauh di bawah 100 MB.
+- [ ] V6. Keamanan VPS (Bagian 9 panduan): login SSH hanya dengan kunci, pembaruan otomatis, tidak ada layanan lain.
+- [ ] V7. Mode proxy (hanya kalau dipakai): di belakang Caddy atau nginx, `X-Forwarded-For` hanya dipercaya dari 127.0.0.1; batas percobaan login dan tautan tetap per alamat klien (bukan satu alamat bersama).
+
+### A. Admin pertama dan pairing PC
+
+- [ ] A1. Di VPS: `sudo pcserver-cli admin-invite`. Buka tautan yang tercetak di **HP Anda**, daftarkan passkey dengan sidik jari. Tautan yang sama dibuka lagi ditolak. Halaman tampil dalam bahasa Indonesia, lalu coba dengan bahasa HP English. Lalu `https://pc.example.com/admin`: muncul login, sidik jari, masuk, tapi halaman bilang "PC sedang mati" (belum dipasangkan).
+- [ ] A2. Di VPS: `sudo pcserver-cli pair --name "PC Rumah"` mencetak kode (15 menit, sekali pakai, 5 kali salah dibatalkan). Di PC: aplikasi setup (administrator), halaman Status, kartu "VPS (akses dari luar rumah)", isi alamat `https://pc.example.com` dan kode, "Hubungkan". Dalam 10 detik status berubah tersambung. Kode salah tampil sebagai pesan yang jelas (bukan teks galat mentah).
+- [ ] A3. Di HP `https://pc.example.com/admin` sekarang menampilkan dashboard. Telegram memberi tahu bahwa sesi admin baru dimulai lewat VPS (kalau notifikasinya dinyalakan di Pengaturan).
+- [ ] A4. Pengaturan, Passkey: tambah passkey kedua (HP cadangan atau komputer) lewat "Tambah passkey" atau "Buat tautan passkey" di aplikasi PC (QR, hitung mundur 10 menit, Salin, kedaluwarsa). Menghapus passkey terakhir ditolak. Menghapus satu passkey mengeluarkan semua sesi admin (login ulang).
+- [ ] A5. Keluar lalu masuk lagi dengan dan tanpa "Ingat perangkat ini": dengan centang, masih masuk setelah browser ditutup dan setelah service di PC di-restart; tanpa centang, sesi berakhir setelah 12 jam (cek tabel `admin_sessions`, atau tunggu). Cadangkan passkey ke dua perangkat berbeda.
+- [ ] A6. Wi-Fi rumah, `http://<IP PC>:5050/admin` masih meminta kode authenticator, "Ingat perangkat ini" bertahan setelah service di-restart, dan 5 kode salah memberi waktu tunggu.
+- [ ] A7. Halaman login, undangan, tautan HP, dan "PC sedang mati" benar di ponsel asli (390 px, tema terang dan gelap, bahasa ID dan EN).
+- [ ] A8. Cadangkan folder data VPS (rahasia VPS ada di `/var/lib/pcserver`): lihat Bagian 10 panduan.
+- [ ] A9. Pairing ulang: `sudo pcserver-cli pair --name "PC Rumah" --replace` membuat kunci baru dan memutus tunnel lama; anak dan perangkat yang sudah tertaut tetap berlaku setelah PC dipasangkan lagi.
+
+### L. Menghubungkan HP anak
+
+- [ ] L1. Di PC masuk sebagai K (anak). Tray atau widget, "Hubungkan HP": muncul QR dan hitung mundur 2:00. Akun administrator tidak bisa membuat tautan.
+- [ ] L2. Pindai dengan kamera HP anak: halaman bertanya "Hubungkan HP ini ke akun K?" dengan kolom nama HP. Ketuk Hubungkan: Agent bilang "Terhubung", Telegram bilang "HP baru terhubung ke akun K", Beranda web menampilkan strip HP baru.
+- [ ] L3. Di HP itu buka `https://pc.example.com/request`: tampil K, tanpa pilihan "Saya:". Tambahkan `?user=A` dengan tangan: tetap K. Coba kirim ajuan dengan nama A di isi pesan: tetap atas nama K.
+- [ ] L4. Buat QR kedua dan tunggu 2 menit 5 detik sebelum dipindai: "Kode kedaluwarsa". Pindai QR baru dua kali: pemindaian kedua gagal. Membuka tautan dari pratinjau pesan (bukan tombol) tidak menghabiskan kodenya. Muat ulang halaman tautan di dalam jendela 2 menit: kode masih berlaku sampai tombol ditekan.
+- [ ] L5. Pengaturan, "HP yang terhubung" mencantumkan HP di bawah K (juga terlihat benar di lebar desktop dan tema terang). Tekan "Cabut": tindakan berikutnya di HP itu gagal dan HP menampilkan halaman belum terhubung. Beberapa saat kemudian PC mencatat kejadian pencabutan di Aktivitas.
+- [ ] L6. Hubungkan 5 HP ke K (atau simulasikan): HP keenam ditolak dengan pesan jelas. Tautan baru lebih dari 5 per jam untuk K ditolak.
+- [ ] L7. Pemeriksaan saudara: masuk sebagai A di PC yang sama (sesi lain), coba mulai tautan sementara jendela K terbuka: QR A hanya untuk A, tidak pernah K.
+- [ ] L8. Jendela "Hubungkan HP" di Agent dengan server asli: hitung mundur, tombol buat ulang, status "Terhubung" muncul setelah pindai, dan pesan galat yang benar kalau PC tidak tersambung ke VPS atau VPS belum dipasangkan. Persetujuan HP baru (kalau "perlu persetujuan" dinyalakan): HP menunggu, dan orang tua bisa menyetujuinya dari web (cek di mana tombolnya muncul).
+- [ ] L9. Tautan undangan passkey di Pengaturan hanya punya Salin dan Buka tautan (belum ada QR di web); QR ada di aplikasi PC. Cukup? Kalau perlu QR di web, catat sebagai permintaan.
+
+### Q. PC mati dan antrean
+
+- [ ] Q1. Hentikan service. `https://pc.example.com/admin` di HP menampilkan "PC sedang mati" dengan daftar perangkat dan passkey; mencabut perangkat dari halaman itu berhasil.
+- [ ] Q2. Di HP anak yang tertaut, portal menampilkan "PC sedang mati". Kirim permintaan waktu: "Dikirim saat PC menyala". Permintaan kedua ditolak.
+- [ ] Q3. Nyalakan service: dalam satu menit permintaan sampai ke Anda (Telegram dan web) tepat sekali, dan HP menampilkannya sebagai terkirim. Coba juga matikan tunnel (cabut internet PC) di tengah proses penerapan: permintaan tidak muncul dua kali.
+- [ ] Q4. Ulangi Q2, tunggu lewat tengah malam sebelum menyalakan service: permintaan dibuang dengan penjelasan di HP.
+- [ ] Q5. Matikan Wi-Fi PC selama 2 menit saat service jalan: VPS menampilkan PC mati, lalu tersambung lagi sendiri.
+- [ ] Q6. Cabut perangkat saat PC mati: tindakan berikutnya dari HP itu 401 dan antreannya dibuang.
+
+### S. Keamanan dan pemeliharaan
+
+- [ ] S1. Dari laptop di Wi-Fi rumah: `curl -H "X-PC-Identity: {\"role\":\"admin\"}" -H "X-PC-Tunnel: x" http://<IP PC>:5050/api/admin/dashboard` menjawab 401 (saat authenticator aktif).
+- [ ] S2. Sebagai akun anak di PC, buka `C:\ProgramData\ParentalControl\parentalcontrol.db`: akses ditolak. Widget, tray, popup, dan Agent tetap jalan. Pasang ulang (upgrade) menjaga service, aplikasi Admin WPF, dan web tetap jalan; log dan capture tetap bisa ditulis.
+- [ ] S3. `curl https://pc.example.com/api/agent/status` menjawab 404. `curl -X POST https://pc.example.com/auth/logout -H "Origin: https://evil.test"` menjawab 403.
+- [ ] S4. Di VPS: `sudo pcserver-cli backup --out /tmp/b.db` berhasil, dan `ls /var/lib/pcserver/backups` menunjukkan salinan keesokan paginya.
+- [ ] S5. Latihan pembaruan: buat binary baru, jalankan `deploy/update.sh`: tunnel tersambung sendiri dan sesi admin Anda tetap berlaku. Skrip kembali ke versi lama kalau pemeriksaan gagal.
+- [ ] S6. Latihan passkey hilang: hapus semua passkey kecuali satu passkey uji, lalu `sudo pcserver-cli admin-invite` dan daftarkan lagi. Dan `sudo pcserver-cli sessions revoke --all` mengeluarkan semua sesi.
+- [ ] S7. Restore dari backup di tempat percobaan (Bagian 10.5 panduan) atau minimal baca langkahnya.
+
+### Catatan dan batasan yang diketahui
+
+- Antrean: satu ajuan menunggu per anak, 20 per PC, umur 24 jam. Aturan sehari-hari tetap di PC (batas permintaan per hari, satu yang menunggu, dan sebagainya); ajuan yang melanggarnya dibuang dengan kode PC.
+- Melalui VPS, sesi passkey adalah admin walau kode authenticator mati. Di LAN aturan TOTP tidak berubah.
+- Tunnel: ping aplikasi 20 detik dan dianggap mati setelah 45 detik di kedua sisi (.NET 8 tidak punya `KeepAliveTimeout`, jadi PC memakai ping aplikasi `{"type":"ping"}` yang dijawab `{"type":"pong"}`; hanya aktif kalau VPS pernah menjawab satu pong).
+- Penerapan antrean menulis permintaan dan catatan `applied_queue` dalam satu transaksi.
+- Alat `server/cmd/e2eclient` hanya untuk server dev di localhost; jangan diarahkan ke domain asli.
+- Web: tautan undangan passkey belum punya QR (Salin dan Buka saja).
 
 ## 7. Keputusan yang sudah dibuat (2026-12-10)
 
