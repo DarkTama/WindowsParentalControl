@@ -376,7 +376,14 @@ h1 {
 .turn-open #adminBanner,
 .turn-open #offlineAlert,
 .turn-open #limitAlert,
-.turn-open #feedback { display: none !important; }
+.turn-open #feedback,
+.turn-open #mePicker { display: none !important; }
+
+/* Until the phone says whose it is, only the name choice shows. */
+.needs-child > :not(.header-row, #mePicker, #feedback),
+.needs-child .header-badges { display: none !important; }
+
+#mePicker { margin-bottom: 1rem; }
 
 #turnPanel { display: flex; flex-direction: column; gap: 0.85rem; }
 #turnPanel > .field-label { margin-bottom: -0.35rem; }

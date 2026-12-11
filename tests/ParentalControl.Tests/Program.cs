@@ -839,6 +839,7 @@ TurnChecks.Run();
 AppRankChecks.Run();
 ExceptionChecks.Run();
 TurnApiChecks.Run();
+PortalChecks.Run();
 GuardChecks3.Run();
 
 // Cleanup test user

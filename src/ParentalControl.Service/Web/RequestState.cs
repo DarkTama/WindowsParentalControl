@@ -1,3 +1,4 @@
+using System.Net;
 using Microsoft.AspNetCore.Http;
 using ParentalControl.Core.Data;
 using ParentalControl.Core.Models;
@@ -42,55 +43,16 @@ public sealed record RequestStateDto(
 
 public static class RequestState
 {
-    /// <summary>Picks whose portal to show: ?user=, then the console user, then the first restricted account.</summary>
-    public static (User? User, IResult? Redirect, bool IsAdminTesting) ResolveRequestUser(HttpContext ctx, SessionTracker sessionTracker)
+    /// <summary>Picks whose portal to show; see <see cref="PortalUser.Resolve"/>.</summary>
+    public static (User? User, bool IsAdminTesting) ResolveRequestUser(HttpContext ctx, SessionTracker sessionTracker)
     {
-        var allUsers = UserRepository.GetAll();
-        var restrictedUsers = allUsers.Where(u => u.IsRestricted).ToList();
-
-        // Check if specific restricted user was requested via query parameter ?user=...
-        var queryUser = ctx.Request.Query["user"].ToString();
-        User? targetUser = null;
-        if (!string.IsNullOrWhiteSpace(queryUser))
-        {
-            targetUser = restrictedUsers.FirstOrDefault(u => string.Equals(u.Username, queryUser, StringComparison.OrdinalIgnoreCase));
-        }
-
         var consoleSession = sessionTracker.GetConsoleSession();
-        User? consoleUser = consoleSession != null ? UserRepository.GetBySid(consoleSession.UserSid) : null;
+        var consoleUser = consoleSession != null ? UserRepository.GetBySid(consoleSession.UserSid) : null;
+        var remote = ctx.Connection.RemoteIpAddress;
+        var fromThisPc = remote != null && (IPAddress.IsLoopback(remote) || remote.Equals(ctx.Connection.LocalIpAddress));
 
-        // If no explicit ?user= query:
-        if (targetUser == null)
-        {
-            // If console user is Administrator or unrestricted, redirect directly to /admin
-            if (consoleUser != null && !consoleUser.IsRestricted)
-            {
-                return (null, Results.Redirect("/admin"), false);
-            }
-
-            // If console user is restricted, target them
-            if (consoleUser != null && consoleUser.IsRestricted)
-            {
-                targetUser = consoleUser;
-            }
-        }
-
-        bool isAdminTesting = false;
-        if (targetUser == null)
-        {
-            // Fallback for query testing or preview
-            if (restrictedUsers.Count > 0)
-            {
-                targetUser = restrictedUsers.FirstOrDefault();
-                isAdminTesting = true;
-            }
-            else
-            {
-                return (null, Results.Redirect("/admin"), false);
-            }
-        }
-
-        return (targetUser, null, isAdminTesting);
+        return PortalUser.Resolve(ctx.Request.Query["user"].ToString(), consoleUser, fromThisPc,
+            UserRepository.GetAll().Where(u => u.IsRestricted).ToList());
     }
 
     public static async Task<RequestStateDto> BuildAsync(User targetUser, bool isAdminTesting, SessionTracker sessionTracker)

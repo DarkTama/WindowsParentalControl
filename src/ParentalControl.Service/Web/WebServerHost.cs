@@ -176,15 +176,21 @@ public sealed class WebServerHost : BackgroundService
         app.MapGet("/", () => Results.Redirect("/request"));
 
         // User Grace Request Portal
-        app.MapGet("/request", (HttpContext ctx) =>
-            RequestState.ResolveRequestUser(ctx, _sessionTracker).Redirect ?? WebAssets.Html("request/index.html"));
+        app.MapGet("/request", () => WebAssets.Html("request/index.html"));
 
         app.MapGet("/api/request/state", async (HttpContext ctx) =>
         {
-            var (user, redirect, isAdminTesting) = RequestState.ResolveRequestUser(ctx, _sessionTracker);
+            var (user, isAdminTesting) = RequestState.ResolveRequestUser(ctx, _sessionTracker);
             ctx.Response.Headers.CacheControl = "no-store";
-            if (redirect != null) return Results.Json(new { redirect = "/admin" });
-            return Results.Json(await RequestState.BuildAsync(user!, isAdminTesting, _sessionTracker));
+            if (user != null) return Results.Json(await RequestState.BuildAsync(user, isAdminTesting, _sessionTracker));
+
+            // Nobody to show: the page asks which child is holding it.
+            return Results.Json(new
+            {
+                username = (string?)null,
+                availableUsers = UserRepository.GetAll().Where(u => u.IsRestricted).Select(u => u.Username),
+                languagePreset = SettingsRepository.Get(SettingsRepository.KeyLanguagePreset, "id")
+            });
         });
 
         // User Grace Request Submission API

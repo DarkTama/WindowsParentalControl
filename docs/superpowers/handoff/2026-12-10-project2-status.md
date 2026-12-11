@@ -1,6 +1,6 @@
 # Handoff: Parental Control v2, status project 2 (UI redesign)
 
-Tanggal: 2026-12-10, diperbarui 2026-12-11 (fase 2b dan 2c selesai dikerjakan)
+Tanggal: 2026-12-10, diperbarui 2026-12-11 (fase 2b, 2c, dan project 3 selesai dikerjakan)
 
 Dokumen ini untuk siapa pun (orang atau agent) yang melanjutkan pekerjaan tanpa konteks percakapan sebelumnya.
 
@@ -8,7 +8,7 @@ Dokumen ini untuk siapa pun (orang atau agent) yang melanjutkan pekerjaan tanpa 
 
 1. Baca roadmap (sumber kebenaran, 5 project). Keputusan project tercatat di sana.
 2. Baca spec project 2 dan plan fase 2a, 2b, 2c.
-3. Yang tersisa untuk project 2 adalah cek manual oleh pengguna: bagian "Fase 2c — cek manual".
+3. Yang tersisa untuk project 2 dan 3 adalah cek manual oleh pengguna: bagian "Fase 2c — cek manual" dan "Project 3 — cek manual".
 4. Jangan tanya ulang soal scope sebelum membaca roadmap dan plan.
 
 ## 2. Tautan penting
@@ -21,6 +21,8 @@ Dokumen ini untuk siapa pun (orang atau agent) yang melanjutkan pekerjaan tanpa 
 | Plan fase 2a | `docs/superpowers/plans/2026-12-10-project2a-foundation.md` |
 | Plan fase 2b | `docs/superpowers/plans/2026-12-11-project2b-web-admin.md` |
 | Plan fase 2c | `docs/superpowers/plans/2026-12-11-project2c-wpf-agent.md` |
+| Spec project 3 | `docs/superpowers/specs/2026-12-11-project3-flows-turns-design.md` |
+| Plan project 3 | `docs/superpowers/plans/2026-12-11-project3-flows-turns.md` |
 | Spec project 1 | `docs/superpowers/specs/2026-12-10-project1-fork-fixes-design.md` |
 | Plan project 1 | `docs/superpowers/plans/2026-12-10-project1-fork-fixes.md` |
 
@@ -30,7 +32,7 @@ Dokumen ini untuk siapa pun (orang atau agent) yang melanjutkan pekerjaan tanpa 
 |---|---|---|---|
 | 1 | Fork fixes | Kode selesai, sudah di-push ke `main` pada `8a0cfdf` | Lihat item terbuka di bawah |
 | 2 | UI redesign | Fase 2a, 2b, 2c selesai dikodekan di branch lokal (belum di-push, belum di-merge ke `main`) | Cek manual pengguna belum dilakukan |
-| 3 | - | Belum dimulai | |
+| 3 | Pengecualian jadwal, giliran, aplikasi yang sering dipakai | Selesai dikodekan di branch lokal `feat/project3-flows-turns` (belum di-push, belum di-merge ke `main`) | Cek manual pengguna belum dilakukan: bagian "Project 3 — cek manual" |
 | 4 | - | Belum dimulai | |
 | 5 | - | Belum dimulai | Slot tab 5 di web disiapkan untuk Chat |
 
@@ -113,7 +115,7 @@ Daftar cek:
 - [ ] Pengaturan notifikasi.
 - [ ] Cek pembaruan.
 - [ ] Stop service saat halaman terbuka → muncul error, bukan halaman kosong.
-- [ ] Portal anak: countdown berjalan; user konsol tanpa batasan → redirect ke `/admin`; `?user=` berfungsi; permintaan pending; batas harian tercapai; offline.
+- [ ] Portal anak: countdown berjalan; user konsol tanpa batasan → tetap di portal, tidak redirect (diubah di project 3, lihat P1–P4); `?user=` berfungsi; permintaan pending; batas harian tercapai; offline.
 - [ ] Storage diblokir (private window) → halaman tetap tampil.
 
 ### 5.2 Istilah yang perlu dikonfirmasi
@@ -204,6 +206,73 @@ Build lalu pasang di PC uji (`build.ps1`), atau jalankan service dalam mode cons
 - [ ] B4. Setujui dan tolak permintaan dari web dan dari Telegram: judul dan teks popup dalam bahasa anak.
 - [ ] B5. Tolak dari Telegram dengan alasan preset, sekali dengan bahasa anak Indonesia dan sekali English: tombol dan alasan yang diterima anak mengikuti bahasa, sama dengan preset di web.
 - [ ] B6. Aktivitas di ponsel: pilih hari yang lalu, cek daftar kejadian dan "Muat lebih banyak".
+
+## Project 3 — cek manual
+
+Status: semua task (1–9) selesai dikodekan. Gate lulus (build, self-check, UI smoke, sintaks JS, paritas i18n). Yang **belum pernah** dijalankan: `Win+L`, kunci, unlock, dan sign-in asli (jalur tahan saat sign-in belum dieksekusi sama sekali), popup Windows di layar, popup giliran di atas game layar penuh, Telegram asli, ponsel asli, dan pergantian hari.
+
+Butuh PC uji dengan dua akun anak standar (di sini K = Kakak, A = Adik), ponsel di Wi-Fi yang sama, dan bot Telegram. Pasang di PC uji, atau jalankan service dalam mode console dengan `PARENTAL_CONTROL_DATA_DIR` ke folder baru setelah service terpasang dihentikan.
+
+### Status kunci layar
+
+- [ ] L1. Sebagai K (anak dengan batas), catat menit terpakai di Beranda web, tekan `Win+L`, biarkan di layar kunci (jangan ganti user), pantau dari ponsel 5 menit: K tampil terkunci dalam 60 detik dan tetap begitu, menit terpakai naik paling banyak 1. Di build `main` (pembanding "sebelum") K tampil dipakai lagi dalam 60 detik dan menit terus naik.
+- [ ] L2. Buka kunci K dengan password: dalam 60 detik K tampil dipakai, menit naik lagi.
+- [ ] L3. Ulangi L1 dengan "Switch user" sebagai pengganti `Win+L`: hasilnya sama.
+- [ ] L4. K di layar `Win+L`, beri tambahan waktu dari web, buka kunci dalam 15 detik: catat apakah popup muncul di layar kunci, setelah dibuka, atau tidak sama sekali. Ulangi dengan permintaan yang ditolak dari Telegram.
+- [ ] L5. K di layar `Win+L`, kirim pesan dari web dan satu lewat `/ask` (K ada di daftar `/ask`), buka kunci dalam 2 menit: dialog pesan ada dan jawabannya sampai ke orang tua. Kalau lebih lama, dilaporkan habis waktu.
+- [ ] L6. K di layar `Win+L`, minta capture dari web dan dengan `/capture K`: keduanya bilang sesi terkunci atau tidak aktif.
+- [ ] L7. Biarkan waktu K habis di layar `Win+L`, lalu buka kunci: K diberi tahu dan dikunci lagi.
+
+Catatan (perilaku lama, bukan bug baru): setelah kunci karena waktu habis atau jam batas, popup setuju, tambah waktu, dan tolak tidak dikirim ke sesi itu.
+
+### Giliran
+
+- [ ] T1. Jendela jam keduanya sama. K sedang main. Di ponsel buka `/request`, pilih A, minta giliran: K mendapat popup tiga pilihan.
+- [ ] T1c. Saat K mengetik atau menahan Spasi/Enter di game, A minta giliran: popup tidak terjawab sendiri.
+- [ ] T1d. K di layar `Win+L` saat A minta; buka kunci dalam 5 menit: popup ada dengan sisa waktu jawab yang benar.
+- [ ] T2. K memilih "5 menit lagi": widget menghitung mundur 5 menit, peringatan Windows muncul 1 menit sebelumnya, layar terkunci, A bisa sign in.
+- [ ] T2b. Widget menempel di kanan bawah saat game layar penuh di monitor kedua: baris giliran tetap utuh di dalam layar.
+- [ ] T3. Ulangi T2 dengan game layar penuh di satu monitor: apakah popup terlihat? Popup mengambil fokus saat muncul; catat apakah game layar penuh eksklusif ter-minimize.
+- [ ] T4. Setelah terkunci, K pindah kembali dan memasukkan password: dikunci lagi dengan pesan "giliran A".
+- [ ] T4b. Saat K ditahan, K sign out lalu sign in: K melihat pesan "giliran A" dan di-sign-out lagi.
+- [ ] T5. K memilih "Nanti dulu": kartu muncul di Beranda web dan di Telegram. Setujui dari salah satu: yang lain bilang sudah diputuskan.
+- [ ] T5b. Setelah disetujui di web, tekan "Tolak" di pesan Telegram lama: dibilang sudah diputuskan dan hitung mundur tetap jalan.
+- [ ] T6. K mengabaikan popup 5 menit: naik ke orang tua. Tolak dengan alasan: ponsel A menampilkannya; minta lagi dalam 15 menit ditolak.
+- [ ] T7. K 13:00–18:00, A 15:00–20:00, setelah 15:00: A minta, K hanya mendapat pemberitahuan 10 menit, tanpa pilihan menolak.
+- [ ] T8. A memakai PC lalu sign out; setelah 10 menit K bisa sign in lagi. Juga: "Bolehkan masuk lagi" di web membolehkan K seketika.
+- [ ] T9. Restart PC saat hitung mundur: setelah sign in, K tetap dikunci pada waktunya atau ditahan.
+- [ ] T10. Tanpa internet, minta giliran: popup berfungsi; pesan Telegram sampai setelah tersambung lagi hanya kalau belum diputuskan.
+- [ ] T10b. Offline, biarkan permintaan naik ke orang tua, putuskan di web, sambungkan lagi: tidak ada pesan Telegram yang datang.
+- [ ] T11. Dari ponsel, tidak ada yang sign in: portal bilang PC sedang tidak dipakai.
+- [ ] T12. Di ponsel asli: buka `/request`, pilih nama, kunci ponsel semenit, buka lagi: hitung mundur menyusul.
+
+### Portal anak di ponsel
+
+Diubah di task 9: `/request` tidak lagi redirect ke login admin.
+
+- [ ] P1. Orang tua (akun admin) sign in di PC, ponsel anak membuka `/request` tanpa `?user=`: muncul pilihan "Saya:", bukan login admin. Setelah dipilih, tambah waktu dan minta giliran bisa dikirim atas nama anak itu.
+- [ ] P2. Muat ulang halaman: nama yang dipilih diingat. Ganti nama lewat chip "Saya:": data dan permintaan mengikuti nama baru.
+- [ ] P3. Anak A sedang di PC: dari ponsel K halaman menanyakan nama (bukan langsung A); dari "Request Screen Time" di tray A langsung halaman A.
+- [ ] P4. Hanya satu akun anak: halaman langsung menampilkan anak itu tanpa pilihan.
+
+### Jadwal dan aplikasi
+
+- [ ] S1. "Hari ini sampai jam 21:00" menjelang akhir jendela K: K bisa memakai PC sampai 21:00.
+- [ ] S1b. K sudah diberi tambahan waktu hari ini, lalu pakai "hari ini sampai jam…": K tetap bisa sampai jam yang dipilih.
+- [ ] S2. "Besok libur" memberi besok jadwal hari Sabtu (sheet terbuka terisi, orang tua menekan Simpan). Rentang libur dua minggu tampil sebagai satu baris dan bisa dihapus sekaligus.
+- [ ] S3. Ketuk tanggal di kalender pada ponsel, ubah, hapus. Editor dan portal anak default ke hari ini.
+- [ ] S3b. Di ponsel asli, cek pemilih tanggal dan jam di ketiga sheet.
+- [ ] S4. Catatan tabrakan muncul di editor dan hilang saat jamnya tidak lagi beririsan.
+- [ ] S5. Aktivitas: daftar aplikasi cocok dengan yang benar-benar dipakai anak; urutan 7 dan 30 hari berbeda secara wajar; apakah nama proses cukup untuk tahu game mana yang harus di-uninstall?
+- [ ] S6. Sisa 5 menit, tekan −15: toast dan kejadian menyebut 5.
+- [ ] S7. Ganti portal ke English dan picu penolakan (batas harian): pesannya dalam bahasa Inggris.
+
+### Batasan yang diketahui
+
+- "Hari ini sampai jam…": kalau jatah hari ini sudah 0 karena potongan yang lebih besar dari batas, hasilnya bisa kurang. Untuk anak tanpa batas hari itu, preset ini membuat batas hari ini mulai 08:00.
+- Rute lama pengecualian satu tanggal tidak berubah (error tanpa kode, menerima tanggal lampau).
+- Pertanyaan giliran tidak punya popup Windows cadangan kalau agent tidak berjalan; 5 menit kemudian naik ke orang tua.
+- `TurnEndpoints.cs` mengulang urutan penolakan `TurnService.Create` (termasuk angka jeda 15 menit): ubah keduanya sekaligus.
 
 ## 7. Keputusan yang sudah dibuat (2026-12-10)
 

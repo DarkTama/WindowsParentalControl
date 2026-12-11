@@ -1,10 +1,11 @@
 // Portal tab "Minta giliran": who is asking, whose turn it is, and the child's own turn request.
 //
-// initTurn(root, { children, initialUser, onFirstLive? }) -> { setActive(bool), render() }
+// initTurn(root, { children, initialUser, onChoose?, onFirstLive? }) -> { choose(name), setActive(bool), render() }
 //   root is filled once; render() only rewrites text and visibility, so focus stays where it was.
 //   The chosen child is remembered on this phone (pc.me). GET /api/turn/state is polled every 5 s while
 //   the tab is open or the child has a live request. Turns do not depend on internet or the daily limit.
-//   onFirstLive() runs once if the first answer already holds a live request.
+//   onChoose(name) runs when a name is tapped here; onFirstLive() runs once if the first answer already
+//   holds a live request.
 import { t } from '/assets/js/i18n.js';
 import { el } from '/assets/js/components/dom.js';
 
@@ -12,7 +13,7 @@ const STORE_KEY = 'pc.me';
 const POLL_MS = 5000;
 const CANCELLABLE = ['ASKING', 'ESCALATED', 'COUNTDOWN'];
 
-function readMe() {
+export function readMe() {
   try {
     return localStorage.getItem(STORE_KEY);
   } catch (e) {
@@ -20,7 +21,7 @@ function readMe() {
   }
 }
 
-function writeMe(name) {
+export function writeMe(name) {
   try {
     localStorage.setItem(STORE_KEY, name);
   } catch (e) {
@@ -32,7 +33,7 @@ function clock(seconds) {
   return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
-export function initTurn(root, { children, initialUser, onFirstLive }) {
+export function initTurn(root, { children, initialUser, onChoose, onFirstLive }) {
   const known = name => children.find(c => c.toLowerCase() === String(name ?? '').toLowerCase()) ?? null;
 
   let me = known(initialUser) ?? known(readMe());
@@ -48,7 +49,7 @@ export function initTurn(root, { children, initialUser, onFirstLive }) {
 
   const label = el('span', { class: 'field-label', id: 'turnMeLabel' });
   const chips = children.map(name => el('button', {
-    type: 'button', class: 'me-chip', 'data-name': name, onClick: () => choose(name)
+    type: 'button', class: 'me-chip', 'data-name': name, onClick: () => { choose(name); onChoose?.(name); }
   }, name));
   const holderLine = el('p', { class: 'turn-holder' });
   const nextLine = el('p', { class: 'turn-next' });
@@ -206,6 +207,7 @@ export function initTurn(root, { children, initialUser, onFirstLive }) {
   refresh();
 
   return {
+    choose,
     setActive(value) {
       if (value === active) return;
       active = value;
