@@ -4,6 +4,7 @@ package config
 
 import (
 	"fmt"
+	"time"
 	"strconv"
 	"strings"
 )
@@ -21,6 +22,8 @@ type Config struct {
 	LogLevel       string
 	CertFile       string // PCS_TLS_CERT, TLSMode "files"
 	KeyFile        string // PCS_TLS_KEY, TLSMode "files"
+	// Location is the time zone for "today" in queue rules (PCS_TZ, default Local).
+	Location *time.Location
 }
 
 // FromEnv builds a Config from getenv (os.Getenv in production).
@@ -66,6 +69,14 @@ func FromEnv(getenv func(string) string) (Config, error) {
 			return Config{}, fmt.Errorf("PCS_DEVICE_IDLE_DAYS %q must be a positive number", v)
 		}
 		c.DeviceIdleDays = n
+	}
+	c.Location = time.Local
+	if v := strings.TrimSpace(getenv("PCS_TZ")); v != "" && !strings.EqualFold(v, "local") {
+		loc, err := time.LoadLocation(v)
+		if err != nil {
+			return Config{}, fmt.Errorf("PCS_TZ %q is not a time zone: %v", v, err)
+		}
+		c.Location = loc
 	}
 	c.Origin = strings.TrimRight(get("PCS_ORIGIN", "https://"+c.Domain), "/")
 	return c, nil
