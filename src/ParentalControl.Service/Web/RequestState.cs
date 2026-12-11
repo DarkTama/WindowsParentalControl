@@ -100,7 +100,7 @@ public static class RequestState
 
         var limit = ScheduleRepository.GetEffectiveLimit(targetUser.Id, dayOfWeek, today);
         var usage = UsageRepository.GetUsage(targetUser.Id, today);
-        var totalAllowed = (limit?.DailyMinutes ?? 120) + (usage?.BonusMinutes ?? 0);
+        var totalAllowed = ChildStatus.Total(limit?.DailyMinutes ?? 120, usage);
         var used = usage?.MinutesUsed ?? 0;
         var dailyRemaining = Math.Max(0, totalAllowed - used);
 

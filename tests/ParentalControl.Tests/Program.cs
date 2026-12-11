@@ -554,6 +554,41 @@ LimitRepository.Upsert(new LimitConfig { UserId = user.Id, DailyMinutes = 120, S
 Debug.Assert(ScheduleRepository.GetEffectiveLimit(user.Id, extDate.DayOfWeek, extDate)!.ScheduleEnd == T(17, 0), "Later baseline edit clears extension");
 Console.WriteLine("✅ BonusGrant Rule Verification Passed.");
 
+// Taking time under a long exception must not leave a negative total once the exception is gone
+void LongException() => ScheduleExceptionRepository.Upsert(new ScheduleException { UserId = user.Id, ExceptionDate = extDate, DailyMinutes = 1200, ScheduleStart = T(0, 0), ScheduleEnd = T(23, 59), CreatedAt = DateTime.Now });
+ChildStatus Today() => ChildStatus.Compute(ScheduleRepository.GetEffectiveLimit(user.Id, extDate.DayOfWeek, extDate), UsageRepository.GetUsage(user.Id, extDate));
+var noon = extDate.ToDateTime(T(12, 0));
+UsageRepository.SetUsage(user.Id, extDate, 20);
+UsageRepository.SetBonusAndExtension(user.Id, extDate, 0, null);
+LongException();
+for (var i = 0; i < 40; i++) BonusGrant.Take(user.Id, 60, noon);
+Debug.Assert(Today() is { TotalAllowed: 20, RemainingMinutes: 0 }, $"Takes stop at nothing left: {Today()}");
+ScheduleExceptionRepository.DeleteForUserAndDate(user.Id, extDate);
+Debug.Assert(Today() is { TotalAllowed: 0, RemainingMinutes: 0 }, $"Exception deleted after takes: {Today()}");
+BonusGrant.Take(user.Id, 15, noon);
+Debug.Assert(Today() is { TotalAllowed: 0, RemainingMinutes: 0 }, $"Take with nothing left: {Today()}");
+foreach (var add in new[] { 15, 30, 60 })
+{
+    UsageRepository.SetBonusAndExtension(user.Id, extDate, -2254, null); // a row written before the fix
+    Debug.Assert(Today() is { TotalAllowed: 0, RemainingMinutes: 0 }, $"Bad row reads sanely: {Today()}");
+    BonusGrant.Grant(user.Id, add, noon);
+    Debug.Assert(Today().RemainingMinutes == add, $"+{add} after deductions: {Today()}");
+}
+// A deduction larger than what remains takes only what remains
+UsageRepository.SetBonusAndExtension(user.Id, extDate, 0, null);
+BonusGrant.Take(user.Id, 500, noon);
+Debug.Assert(Today() is { TotalAllowed: 20, RemainingMinutes: 0 } && UsageRepository.GetUsage(user.Id, extDate)!.BonusMinutes == -100, $"Oversized take: {Today()}");
+BonusGrant.Grant(user.Id, 30, noon);
+Debug.Assert(Today().RemainingMinutes == 30, $"+30 after oversized take: {Today()}");
+// Without a limit there is nothing to take from
+var noLimitKid = UserRepository.Upsert("S-1-5-21-999999999-999999999-999999999-9997", "NoLimitTake", true);
+BonusGrant.Take(noLimitKid.Id, 60, noon);
+Debug.Assert(UsageRepository.GetUsage(noLimitKid.Id, extDate)!.BonusMinutes == 0, "No limit: no stored debt");
+UserRepository.DeleteBySid(noLimitKid.Sid);
+UsageRepository.SetUsage(user.Id, extDate, 0);
+UsageRepository.SetBonusAndExtension(user.Id, extDate, 0, null);
+Console.WriteLine("✅ Take Time Never Goes Negative Passed.");
+
 // TimeInput: times with or without a colon
 foreach (var (s, h, m) in new[] { ("21:30", 21, 30), ("9:05", 9, 5), ("2130", 21, 30), ("930", 9, 30), ("21.30", 21, 30), ("7", 7, 0), ("07", 7, 0), (" 21:30 ", 21, 30) })
     Debug.Assert(TimeInput.TryParse(s, out var tt) && tt == new TimeOnly(h, m), $"should parse {s}");

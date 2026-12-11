@@ -86,7 +86,7 @@ public sealed class WebServerHost : BackgroundService
             {
                 var limit = ScheduleRepository.GetEffectiveLimit(u.Id, dayOfWeek, today);
                 var usage = UsageRepository.GetUsage(u.Id, today);
-                var totalAllowed = (limit?.DailyMinutes ?? 120) + (usage?.BonusMinutes ?? 0);
+                var totalAllowed = ChildStatus.Total(limit?.DailyMinutes ?? 120, usage);
                 var used = usage?.MinutesUsed ?? 0;
                 var remaining = Math.Max(0, totalAllowed - used);
 
@@ -354,7 +354,7 @@ public sealed class WebServerHost : BackgroundService
             var dayOfWeek = DateTime.Now.DayOfWeek;
             var limit = ScheduleRepository.GetEffectiveLimit(user.Id, dayOfWeek, today);
             var usage = UsageRepository.GetUsage(user.Id, today);
-            var totalAllowed = (limit?.DailyMinutes ?? 120) + (usage?.BonusMinutes ?? 0);
+            var totalAllowed = ChildStatus.Total(limit?.DailyMinutes ?? 120, usage);
             var used = usage?.MinutesUsed ?? 0;
             var remMinutes = Math.Max(0, totalAllowed - used);
 

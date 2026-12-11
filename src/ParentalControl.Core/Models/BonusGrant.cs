@@ -16,7 +16,8 @@ public sealed record BonusGrantResult(int TotalBonusMinutes, TimeOnly? ScheduleE
 /// ended); that moment moves N minutes later. The allowance grows by N, and if the new moment is past the
 /// window end, today's window end moves to it (rounded up to the minute, at most 23:59, that day only).
 /// "-N" lowers the bonus (never below nothing left) and pulls a previous extension back, never earlier than
-/// the configured end. Ported from ituzlukov/WindowsParentalControl (MIT).
+/// the configured end. A stored deduction deeper than today's limit (the limit shrank after it was made)
+/// counts as "nothing left", so the next "+N" still gives N minutes. Ported from ituzlukov/WindowsParentalControl (MIT).
 /// </summary>
 public static class BonusGrant
 {
@@ -30,10 +31,12 @@ public static class BonusGrant
         var end = Minutes(effective.ScheduleEnd);
         TimeOnly? currentExt = effective.ScheduleEnd > baseEnd ? effective.ScheduleEnd : null;
 
+        var floor = minutesUsed - effective.DailyMinutes; // bonus at which nothing is left
+
         if (deltaMinutes < 0)
         {
             var take = -deltaMinutes;
-            var floor = minutesUsed - effective.DailyMinutes; // bonus at which nothing is left
+            bonusMinutes = Math.Max(bonusMinutes, -effective.DailyMinutes); // total never below 0
             var newBonus = Math.Min(bonusMinutes, Math.Max(bonusMinutes - take, floor));
             TimeOnly? newExt = null;
             if (currentExt is { } ext)
@@ -44,6 +47,7 @@ public static class BonusGrant
             return new BonusGrantResult(newBonus, newExt);
         }
 
+        bonusMinutes = Math.Max(bonusMinutes, floor);
         var nowM = Minutes(now);
         var total = bonusMinutes + deltaMinutes;
         if (now < effective.ScheduleStart) return new BonusGrantResult(total, currentExt);
@@ -72,7 +76,8 @@ public static class BonusGrant
         var baseLimit = ScheduleRepository.GetEffectiveLimit(userId, date.DayOfWeek, date, applyExtension: false);
 
         var result = effective == null || baseLimit == null
-            ? new BonusGrantResult(bonus + delta, usage?.ScheduleEndExtended)
+            // No limit, so no allowance to take from: never store a debt.
+            ? new BonusGrantResult(Math.Max(0, Math.Max(0, bonus) + delta), usage?.ScheduleEndExtended)
             : Compute(effective, baseLimit.ScheduleEnd, used, bonus, delta, TimeOnly.FromDateTime(now));
 
         UsageRepository.SetBonusAndExtension(userId, date, result.TotalBonusMinutes, result.ScheduleEndExtendedTo);
