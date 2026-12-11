@@ -3,19 +3,47 @@ using System.Text.Json.Serialization;
 
 namespace ParentalControl.Core.Vps;
 
-/// <summary>Who a tunnelled request speaks for. Role is "admin", "child" or "anon".</summary>
+/// <summary>Who a tunnelled request speaks for. Role is "admin", "child" or "anon". Go: app.Identity.</summary>
 public sealed record TunnelIdentity(string Role, string? ChildSid = null, string? DeviceId = null);
 
+/// <summary>Go: tunnel.Child.</summary>
 public sealed record HelloChild(string Sid, string Name);
-public sealed record Hello(int V, string AppVersion, List<HelloChild> Children);
-public sealed record Welcome(int V, string ServerTime, int Queued);
+
+// Each message carries a "type" discriminator (first on the wire). Times are int64 unix seconds.
+// Byte bodies are base64 strings on the wire (Go []byte); null stands in for Go's nil.
+
+/// <summary>PC to VPS. Go: tunnel.Hello.</summary>
+public sealed record Hello(int V, string AppVersion, List<HelloChild> Children)
+{ public string Type { get; init; } = "hello"; }
+
+/// <summary>VPS to PC. ServerTime is unix seconds. Go: tunnel.Welcome.</summary>
+public sealed record Welcome(int V, long ServerTime, int Queued)
+{ public string Type { get; init; } = "welcome"; }
+
+/// <summary>VPS to PC: an HTTP request to replay on loopback. Go: tunnel.Req.</summary>
 public sealed record Req(string Id, string Method, string Path, string Query,
-    Dictionary<string, string> Headers, string Body, TunnelIdentity Identity);
-public sealed record Res(string Id, int Status, Dictionary<string, string> Headers, string Body);
-public sealed record Call(string Id, string Op, JsonElement Args);
-public sealed record Reply(string Id, bool Ok, JsonElement Data, string? Error);
-public sealed record QueueItem(long Seq, string ChildSid, string Kind, JsonElement Payload, string CreatedAt);
-public sealed record Ack(long Seq, string Result, string? Code = null);
+    Dictionary<string, string>? Headers, byte[]? Body, TunnelIdentity Identity)
+{ public string Type { get; init; } = "req"; }
+
+/// <summary>PC to VPS: the answer to a Req. Go: tunnel.Res.</summary>
+public sealed record Res(string Id, int Status, Dictionary<string, string>? Headers, byte[]? Body)
+{ public string Type { get; init; } = "res"; }
+
+/// <summary>RPC request in either direction. Go: tunnel.Call.</summary>
+public sealed record Call(string Id, string Op, JsonElement? Args)
+{ public string Type { get; init; } = "call"; }
+
+/// <summary>Answer to a Call. Error is always present on the wire ("" when none). Go: tunnel.Reply.</summary>
+public sealed record Reply(string Id, bool Ok, JsonElement? Data, string Error = "")
+{ public string Type { get; init; } = "reply"; }
+
+/// <summary>VPS to PC: a queued child request. CreatedAt is unix seconds. Go: tunnel.Queue.</summary>
+public sealed record QueueItem(long Seq, string ChildSid, string Kind, JsonElement? Payload, long CreatedAt)
+{ public string Type { get; init; } = "queue"; }
+
+/// <summary>PC to VPS: Result is "applied" or "dropped"; Code is omitted when empty. Go: tunnel.Ack.</summary>
+public sealed record Ack(long Seq, string Result, string? Code = null)
+{ public string Type { get; init; } = "ack"; }
 
 /// <summary>Wire protocol shared with the Go server (golden fixtures in server/internal/tunnel/testdata/protocol).</summary>
 public static class VpsProtocol

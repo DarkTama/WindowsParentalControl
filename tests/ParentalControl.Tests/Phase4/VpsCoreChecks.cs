@@ -11,23 +11,31 @@ namespace ParentalControl.Tests.Phase4;
 
 internal static class VpsCoreChecks
 {
-    // Used when the Go fixtures are not on disk yet; the same shapes as the spec's protocol table.
-    private static readonly Dictionary<string, string> Samples = new()
-    {
-        ["hello"] = """{"v":1,"appVersion":"2.0.0","children":[{"sid":"S-1-5-21-1-2-3-1001","name":"Budi"}]}""",
-        ["welcome"] = """{"v":1,"serverTime":"2026-12-12T10:00:00Z","queued":2}""",
-        ["req"] = """{"id":"r1","method":"POST","path":"/api/request","query":"a=1","headers":{"content-type":"application/json"},"body":"e30=","identity":{"role":"child","childSid":"S-1-5-21-1-2-3-1001","deviceId":"d1"}}""",
-        ["res"] = """{"id":"r1","status":200,"headers":{"content-type":"application/json"},"body":"e30="}""",
-        ["call"] = """{"id":"c1","op":"devices.list","args":{"childSid":"S-1"}}""",
-        ["reply"] = """{"id":"c1","ok":true,"data":{"devices":[]},"error":null}""",
-        ["queue"] = """{"seq":7,"childSid":"S-1-5-21-1-2-3-1001","kind":"request","payload":{"minutes":15},"createdAt":"2026-12-12T10:00:00Z"}""",
-        ["ack"] = """{"seq":7,"result":"applied","code":"ok"}""",
-    };
-
-    private static string? FixtureDir()
+    private static string FixtureDir()
     {
         var dir = Path.Combine(TestPaths.RepoRoot(), "server", "internal", "tunnel", "testdata", "protocol");
-        return Directory.Exists(dir) ? dir : null;
+        if (!Directory.Exists(dir)) throw new DirectoryNotFoundException("Go protocol fixtures missing: " + dir);
+        return dir;
+    }
+
+    // Semantic JSON equality: object key order is ignored, numbers compare by value.
+    private static bool JsonEq(JsonElement a, JsonElement b)
+    {
+        if (a.ValueKind != b.ValueKind) return false;
+        switch (a.ValueKind)
+        {
+            case JsonValueKind.Object:
+                var pa = a.EnumerateObject().ToList();
+                if (pa.Count != b.EnumerateObject().Count()) return false;
+                return pa.All(p => b.TryGetProperty(p.Name, out var o) && JsonEq(p.Value, o));
+            case JsonValueKind.Array:
+                var la = a.EnumerateArray().ToList();
+                var lb = b.EnumerateArray().ToList();
+                return la.Count == lb.Count && la.Zip(lb).All(t => JsonEq(t.First, t.Second));
+            case JsonValueKind.Number: return a.GetDecimal() == b.GetDecimal();
+            case JsonValueKind.String: return a.GetString() == b.GetString();
+            default: return true;
+        }
     }
 
     public static void Run()
@@ -45,18 +53,24 @@ internal static class VpsCoreChecks
         VpsSecretStore.Clear();
         Debug.Assert(VpsSecretStore.Load() is null, "Cleared");
 
-        var fixtureDir = FixtureDir();
-        var names = fixtureDir is null ? Samples.Keys.ToList() : Directory.GetFiles(fixtureDir, "*.json").Select(Path.GetFileNameWithoutExtension).Select(n => n!).ToList();
-        if (fixtureDir is null) Console.WriteLine("ℹ️ Go fixtures not on disk; using built-in samples.");
-        foreach (var name in names)
+        var fixtures = Directory.GetFiles(FixtureDir(), "*.json");
+        Debug.Assert(fixtures.Length == 8, "All eight fixtures present");
+        foreach (var file in fixtures)
         {
-            var json = fixtureDir is null ? Samples[name] : File.ReadAllText(Path.Combine(fixtureDir, name + ".json"));
+            var name = Path.GetFileNameWithoutExtension(file);
+            var json = File.ReadAllText(file);
             var parsed = VpsProtocol.ParseByName(name, json);
             Debug.Assert(parsed is not null, "Fixture parses: " + name);
+            var back = VpsProtocol.Serialize(parsed);
+            using var want = JsonDocument.Parse(json);
+            using var got = JsonDocument.Parse(back);
+            Debug.Assert(JsonEq(want.RootElement, got.RootElement), "Fixture round-trips: " + name + " => " + back);
         }
-        var req = (Req)VpsProtocol.ParseByName("req", Samples["req"]);
+        var req = (Req)VpsProtocol.ParseByName("req", File.ReadAllText(Path.Combine(FixtureDir(), "req.json")));
         Debug.Assert(req.Identity.Role == "child" && req.Identity.ChildSid == "S-1-5-21-1-2-3-1001" && req.Identity.DeviceId == "d1", "Identity fields");
+        Debug.Assert(Encoding.UTF8.GetString(req.Body!) == "{\"minutes\":15}", "Body decodes from base64");
         Debug.Assert(JsonDocument.Parse(VpsProtocol.Serialize(req)).RootElement.GetProperty("identity").GetProperty("childSid").GetString() == "S-1-5-21-1-2-3-1001", "Serialises camelCase");
+        Debug.Assert(((Welcome)VpsProtocol.ParseByName("welcome", File.ReadAllText(Path.Combine(FixtureDir(), "welcome.json")))).ServerTime == 1796000000, "Unix seconds");
 
         Debug.Assert(SettingsRepository.Get(SettingsRepository.KeyVpsNotifyNewSession, "true") == "true" && SettingsRepository.IsVpsNotifyNewSessionEnabled(), "Notify default on");
         Debug.Assert(!SettingsRepository.IsLinkApprovalRequired() && !SettingsRepository.IsVpsEnabled(), "Defaults off");
