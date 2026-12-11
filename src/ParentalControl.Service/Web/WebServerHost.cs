@@ -204,14 +204,14 @@ public sealed class WebServerHost : BackgroundService
                 {
                     if (minutes <= 0 || minutes > 480 || string.IsNullOrWhiteSpace(reason))
                     {
-                        return Results.BadRequest(new { error = "Jumlah menit tidak valid (1–480 menit) atau alasan harus diisi." });
+                        return ApiError.Result(ErrorCodes.RequestMinutesSchedule, "Jumlah menit tidak valid (1–480 menit) atau alasan harus diisi.");
                     }
                 }
                 else
                 {
                     if (minutes <= 0 || minutes > 120 || string.IsNullOrWhiteSpace(reason))
                     {
-                        return Results.BadRequest(new { error = "Jumlah menit tidak valid (1–120 menit) atau alasan harus diisi." });
+                        return ApiError.Result(ErrorCodes.RequestMinutesExtension, "Jumlah menit tidak valid (1–120 menit) atau alasan harus diisi.");
                     }
                 }
 
@@ -239,25 +239,25 @@ public sealed class WebServerHost : BackgroundService
 
                 if (user == null)
                 {
-                    return Results.BadRequest(new { error = "Pengguna terbatas tidak ditemukan." });
+                    return ApiError.Result(ErrorCodes.RequestNoChild, "Pengguna terbatas tidak ditemukan.");
                 }
 
                 // Check daily request limits and pending requests
                 var maxRequests = SettingsRepository.GetMaxDailyRequests();
                 if (maxRequests <= 0)
                 {
-                    return Results.BadRequest(new { error = "Permintaan tambahan waktu dinonaktifkan oleh administrator." });
+                    return ApiError.Result(ErrorCodes.RequestDisabled, "Permintaan tambahan waktu dinonaktifkan oleh administrator.");
                 }
 
                 if (GraceRequestRepository.HasPendingRequest(user.Id, today))
                 {
-                    return Results.BadRequest(new { error = "Anda masih memiliki permintaan yang sedang menunggu keputusan administrator." });
+                    return ApiError.Result(ErrorCodes.RequestPending, "Anda masih memiliki permintaan yang sedang menunggu keputusan administrator.");
                 }
 
                 var countToday = GraceRequestRepository.GetTodayRequestCount(user.Id, today);
                 if (countToday >= maxRequests)
                 {
-                    return Results.BadRequest(new { error = $"Anda telah mencapai batas maksimal ({maxRequests}) permintaan untuk hari ini." });
+                    return ApiError.Result(ErrorCodes.RequestLimitReached, $"Anda telah mencapai batas maksimal ({maxRequests}) permintaan untuk hari ini.", args: new { max = maxRequests });
                 }
 
                 // Check internet
@@ -272,7 +272,7 @@ public sealed class WebServerHost : BackgroundService
                     var targetDateStr = doc.RootElement.GetProperty("targetDate").GetString();
                     if (!DateOnly.TryParse(targetDateStr, out var targetDate))
                     {
-                        return Results.BadRequest(new { error = "Tanggal sasaran tidak valid." });
+                        return ApiError.Result(ErrorCodes.RequestBadDate, "Tanggal sasaran tidak valid.");
                     }
 
                     var startStr = doc.RootElement.TryGetProperty("requestedStart", out var sProp) ? sProp.GetString() : null;
@@ -296,7 +296,7 @@ public sealed class WebServerHost : BackgroundService
             catch (Exception ex)
             {
                 _logger.Error(ex, "Failed to process grace request submission");
-                return Results.BadRequest(new { error = "Permintaan tidak valid." });
+                return ApiError.Result(ErrorCodes.RequestInvalid, "Permintaan tidak valid.");
             }
         });
 
@@ -886,7 +886,8 @@ public sealed class WebServerHost : BackgroundService
             var user = UserRepository.GetAll().FirstOrDefault(u => u.Id == userId);
             if (user != null && minutes < 0)
             {
-                EventRepository.LogEvent(user.Sid, EventType.BONUS_TAKEN, $"Web Admin took {minutes}m");
+                if (result.TakenMinutes > 0)
+                    EventRepository.LogEvent(user.Sid, EventType.BONUS_TAKEN, $"Web Admin took -{result.TakenMinutes}m");
             }
             else if (user != null)
             {
@@ -902,7 +903,7 @@ public sealed class WebServerHost : BackgroundService
                 }
             }
 
-            return Results.Ok(new { success = true, scheduleEndExtendedTo = result.ScheduleEndExtendedTo?.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture) });
+            return Results.Ok(new { success = true, scheduleEndExtendedTo = result.ScheduleEndExtendedTo?.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture), takenMinutes = result.TakenMinutes });
         });
 
         // Web Admin Force Logoff API

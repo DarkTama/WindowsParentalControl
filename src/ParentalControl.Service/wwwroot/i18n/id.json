@@ -174,6 +174,7 @@
   "admin.home.granted": "{user} +{minutes} mnt",
   "admin.home.granted_until": "{user} +{minutes} mnt (boleh sampai {time})",
   "admin.home.taken": "{user} −{minutes} mnt",
+  "admin.home.take_none": "Tidak ada waktu yang bisa diambil dari {user}",
   "admin.home.other_sessions": "Sesi lain",
   "admin.home.events": "Kejadian terakhir",
   "admin.home.no_events": "Belum ada kejadian.",
@@ -355,5 +356,13 @@
   "admin.act.events_none": "Belum ada kejadian pada tanggal ini.",
   "admin.act.events_count": "{shown} dari {total} kejadian",
   "admin.act.events_more": "Muat lebih banyak",
-  "admin.act.other_account": "Akun lain"
+  "admin.act.other_account": "Akun lain",
+  "error.request.invalid": "Permintaan tidak valid.",
+  "error.request.minutes_extension": "Jumlah menit tidak valid (1–120 menit) atau alasan harus diisi.",
+  "error.request.minutes_schedule": "Jumlah menit tidak valid (1–480 menit) atau alasan harus diisi.",
+  "error.request.no_child": "Pengguna terbatas tidak ditemukan.",
+  "error.request.disabled": "Permintaan tambahan waktu dinonaktifkan oleh administrator.",
+  "error.request.pending": "Anda masih memiliki permintaan yang sedang menunggu keputusan administrator.",
+  "error.request.limit_reached": "Anda telah mencapai batas maksimal ({max}) permintaan untuk hari ini.",
+  "error.request.bad_date": "Tanggal sasaran tidak valid."
 }

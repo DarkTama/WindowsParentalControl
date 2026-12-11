@@ -174,6 +174,7 @@
   "admin.home.granted": "{user} +{minutes} min",
   "admin.home.granted_until": "{user} +{minutes} min (until {time})",
   "admin.home.taken": "{user} −{minutes} min",
+  "admin.home.take_none": "{user} has no time left to take",
   "admin.home.other_sessions": "Other sessions",
   "admin.home.events": "Recent events",
   "admin.home.no_events": "Nothing yet.",
@@ -355,5 +356,13 @@
   "admin.act.events_none": "No events on this day.",
   "admin.act.events_count": "{shown} of {total} events",
   "admin.act.events_more": "Load more",
-  "admin.act.other_account": "Another account"
+  "admin.act.other_account": "Another account",
+  "error.request.invalid": "The request could not be sent. Please try again.",
+  "error.request.minutes_extension": "Enter 1 to 120 minutes and a reason.",
+  "error.request.minutes_schedule": "Enter 1 to 480 minutes and a reason.",
+  "error.request.no_child": "No restricted account was found.",
+  "error.request.disabled": "Extra time requests are turned off by the administrator.",
+  "error.request.pending": "You still have a request waiting for the administrator's decision.",
+  "error.request.limit_reached": "You have reached the limit of {max} requests for today.",
+  "error.request.bad_date": "The target date is not valid."
 }

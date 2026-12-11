@@ -313,8 +313,15 @@ async function submit(kind, body, successText, failKey) {
       submitted = true;
       feedback = { ok: true, text: successText };
     } else {
-      // The API answers in Indonesian only, so other languages get the general message.
-      feedback = { ok: false, text: () => (currentLang() === 'id' && data.error) || t(failKey) };
+      // Coded errors are shown in the viewer's language; anything without a translation gets the general message.
+      const codeKey = data.code ? `error.${data.code}` : null;
+      feedback = {
+        ok: false,
+        text: () => {
+          const text = codeKey ? t(codeKey, data.args) : codeKey;
+          return text && text !== codeKey ? text : t(failKey);
+        }
+      };
     }
   } catch (e) {
     feedback = { ok: false, text: () => t('request.feedback.connect') };

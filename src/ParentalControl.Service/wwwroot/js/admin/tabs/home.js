@@ -49,7 +49,12 @@ function grant(child, minutes) {
     run: () => api('/api/admin/grant', { body: { userId: child.userId, minutes } }),
     failMessage: t('admin.fail.grant', { user }),
     doneMessage: result => {
-      if (minutes < 0) return t('admin.home.taken', { user, minutes: -minutes });
+      if (minutes < 0) {
+        const taken = result?.takenMinutes ?? 0;
+        return taken > 0
+          ? t('admin.home.taken', { user, minutes: taken })
+          : t('admin.home.take_none', { user });
+      }
       const time = result?.scheduleEndExtendedTo;
       return time
         ? t('admin.home.granted_until', { user, minutes, time })
