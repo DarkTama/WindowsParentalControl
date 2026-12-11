@@ -1,0 +1,461 @@
+package devices
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/darktama/parentalcontrol/server/internal/app"
+	"github.com/darktama/parentalcontrol/server/internal/config"
+	"github.com/darktama/parentalcontrol/server/internal/store"
+)
+
+const origin = "https://pc.test"
+const pcID = "pc1"
+const sid = "S-1-5-21-1-2-3-1001"
+
+type notice struct {
+	Op   string
+	Args map[string]any
+}
+
+type fakeTunnel struct {
+	mu     sync.Mutex
+	online bool
+	notes  []notice
+}
+
+func (f *fakeTunnel) Online() bool { return f.online }
+func (f *fakeTunnel) Forward(context.Context, app.Req) (app.Res, error) {
+	return app.Res{}, fmt.Errorf("offline")
+}
+func (f *fakeTunnel) Call(context.Context, string, any) (json.RawMessage, error) {
+	return nil, fmt.Errorf("offline")
+}
+func (f *fakeTunnel) Notify(_ context.Context, op string, args any) error {
+	b, _ := json.Marshal(args)
+	m := map[string]any{}
+	_ = json.Unmarshal(b, &m)
+	f.mu.Lock()
+	f.notes = append(f.notes, notice{op, m})
+	f.mu.Unlock()
+	return nil
+}
+
+type env struct {
+	t   *testing.T
+	s   *Service
+	db  *store.DB
+	tun *fakeTunnel
+	mux *http.ServeMux
+	now atomic.Int64
+}
+
+func newEnv(t *testing.T) *env {
+	t.Helper()
+	db, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	e := &env{t: t, db: db, tun: &fakeTunnel{}}
+	e.now.Store(time.Date(2026, 12, 12, 10, 0, 0, 0, time.UTC).Unix())
+	d := app.Deps{
+		Cfg: config.Config{Origin: origin, DeviceIdleDays: 180}, DB: db, Tunnel: e.tun,
+		Limits: app.DefaultLimits(), Now: func() time.Time { return time.Unix(e.now.Load(), 0) },
+	}
+	e.s = New(d)
+	e.mux = http.NewServeMux()
+	e.s.Mount(e.mux)
+	return e
+}
+
+func (e *env) advance(d time.Duration) { e.now.Add(int64(d / time.Second)) }
+
+func (e *env) createToken(child string, approval bool) string {
+	e.t.Helper()
+	args, _ := json.Marshal(linkCreateArgs{ChildSid: child, ChildName: "Budi", RequireApproval: approval})
+	out, err := e.s.rpcLinkCreate(context.Background(), pcID, args)
+	if err != nil {
+		e.t.Fatalf("link.create: %v", err)
+	}
+	url := out.(LinkCreateResult).URL
+	_, tok, _ := strings.Cut(url, "#")
+	return tok
+}
+
+func (e *env) post(path, body, ip string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest("POST", path, strings.NewReader(body))
+	req.Header.Set("Origin", origin)
+	req.RemoteAddr = ip + ":1234"
+	rec := httptest.NewRecorder()
+	e.mux.ServeHTTP(rec, req)
+	return rec
+}
+
+func (e *env) redeem(tok, ip string) *httptest.ResponseRecorder {
+	b, _ := json.Marshal(map[string]string{"token": tok, "deviceName": "Pixel"})
+	return e.post("/api/vps/link/redeem", string(b), ip)
+}
+
+func cookieOf(rec *httptest.ResponseRecorder) *http.Cookie {
+	for _, c := range rec.Result().Cookies() {
+		if c.Name == CookieName {
+			return c
+		}
+	}
+	return nil
+}
+
+func (e *env) identify(c *http.Cookie) (string, string, bool, *httptest.ResponseRecorder) {
+	req := httptest.NewRequest("GET", "/request", nil)
+	req.AddCookie(c)
+	rec := httptest.NewRecorder()
+	sidOut, id, ok := e.s.Identify(rec, req)
+	return sidOut, id, ok, rec
+}
+
+func (e *env) count(q string, args ...any) int {
+	var n int
+	if err := e.db.QueryRow(q, args...).Scan(&n); err != nil {
+		e.t.Fatal(err)
+	}
+	return n
+}
+
+// link makes a device and returns its cookie.
+func (e *env) link(child string, ip string) *http.Cookie {
+	e.t.Helper()
+	rec := e.redeem(e.createToken(child, false), ip)
+	if rec.Code != 200 {
+		e.t.Fatalf("redeem: %d %s", rec.Code, rec.Body)
+	}
+	return cookieOf(rec)
+}
+
+func TestRedeemOnceOnlyUnderRace(t *testing.T) {
+	e := newEnv(t)
+	tok := e.createToken(sid, false)
+	var wg sync.WaitGroup
+	var ok, bad atomic.Int32
+	bodies := make(chan string, 20)
+	for i := 0; i < 20; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			rec := e.redeem(tok, fmt.Sprintf("10.0.0.%d", i))
+			if rec.Code == 200 {
+				ok.Add(1)
+			} else {
+				bad.Add(1)
+				bodies <- rec.Body.String()
+			}
+		}(i)
+	}
+	wg.Wait()
+	close(bodies)
+	if ok.Load() != 1 || bad.Load() != 19 {
+		t.Fatalf("ok=%d bad=%d", ok.Load(), bad.Load())
+	}
+	first := ""
+	for b := range bodies {
+		if first == "" {
+			first = b
+		} else if b != first {
+			t.Fatalf("failures differ: %q vs %q", first, b)
+		}
+	}
+	if n := e.count(`SELECT COUNT(*) FROM devices`); n != 1 {
+		t.Fatalf("devices rows = %d", n)
+	}
+}
+
+func TestRedeemExpiresAtTwoMinutes(t *testing.T) {
+	e := newEnv(t)
+	tok := e.createToken(sid, false)
+	e.advance(2*time.Minute + time.Second)
+	rec := e.redeem(tok, "10.0.0.1")
+	if rec.Code != 400 || !strings.Contains(rec.Body.String(), CodeLinkFailed) {
+		t.Fatalf("got %d %s", rec.Code, rec.Body)
+	}
+	tok = e.createToken(sid, false)
+	e.advance(2*time.Minute - time.Second)
+	if rec := e.redeem(tok, "10.0.0.2"); rec.Code != 200 {
+		t.Fatalf("within window: %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestOpeningLinkPageDoesNotConsumeToken(t *testing.T) {
+	e := newEnv(t)
+	tok := e.createToken(sid, false)
+	for _, path := range []string{"/link", "/link?utm=preview"} { // browsers never send the #fragment
+		req := httptest.NewRequest("GET", path, nil)
+		rec := httptest.NewRecorder()
+		e.mux.ServeHTTP(rec, req)
+		if rec.Code != 200 || !strings.Contains(rec.Body.String(), "link.js") {
+			t.Fatalf("%s: %d", path, rec.Code)
+		}
+	}
+	b, _ := json.Marshal(map[string]string{"token": tok})
+	rec := e.post("/api/vps/link/peek", string(b), "10.0.0.9")
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "Budi") {
+		t.Fatalf("peek: %d %s", rec.Code, rec.Body)
+	}
+	if rec := e.post("/api/vps/link/peek", `{"token":"NOPE"}`, "10.0.0.9"); rec.Code != 404 {
+		t.Fatalf("peek junk: %d", rec.Code)
+	}
+	if rec := e.redeem(tok, "10.0.0.1"); rec.Code != 200 {
+		t.Fatalf("redeem after open: %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestNewTokenReplacesOlderOpenToken(t *testing.T) {
+	e := newEnv(t)
+	old := e.createToken(sid, false)
+	fresh := e.createToken(sid, false)
+	if rec := e.redeem(old, "10.0.0.1"); rec.Code != 400 {
+		t.Fatalf("old token: %d", rec.Code)
+	}
+	if rec := e.redeem(fresh, "10.0.0.2"); rec.Code != 200 {
+		t.Fatalf("new token: %d", rec.Code)
+	}
+}
+
+func TestSixthDeviceRefused(t *testing.T) {
+	e := newEnv(t)
+	for i := 0; i < 5; i++ {
+		e.link(sid, fmt.Sprintf("10.0.0.%d", i))
+	}
+	args, _ := json.Marshal(linkCreateArgs{ChildSid: sid, ChildName: "Budi"})
+	if _, err := e.s.rpcLinkCreate(context.Background(), pcID, args); err == nil || err.Error() != CodeDeviceCap {
+		t.Fatalf("link.create err = %v", err)
+	}
+	// A token made before the cap was reached (a race with another link).
+	tok := "SIXTHTOKEN"
+	if _, err := e.db.Exec(`INSERT INTO link_tokens(token_hash,pc_id,child_sid,created_at,expires_at) VALUES(?,?,?,?,?)`,
+		store.Hash(tok), pcID, sid, e.now.Load(), e.now.Load()+120); err != nil {
+		t.Fatal(err)
+	}
+	rec := e.redeem(tok, "10.0.1.1")
+	if rec.Code != 409 || !strings.Contains(rec.Body.String(), CodeDeviceCap) {
+		t.Fatalf("sixth: %d %s", rec.Code, rec.Body)
+	}
+	if n := e.count(`SELECT COUNT(*) FROM devices`); n != 5 {
+		t.Fatalf("devices = %d", n)
+	}
+	// A refused link does not spend the token: revoke one and it works.
+	var id string
+	_ = e.db.QueryRow(`SELECT device_id FROM devices LIMIT 1`).Scan(&id)
+	if err := e.s.Revoke(context.Background(), id); err != nil {
+		t.Fatal(err)
+	}
+	if rec := e.redeem(tok, "10.0.1.2"); rec.Code != 200 {
+		t.Fatalf("after revoke: %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestLinkTokensPerChildPerHour(t *testing.T) {
+	e := newEnv(t)
+	for i := 0; i < 5; i++ {
+		e.createToken(sid, false)
+	}
+	args, _ := json.Marshal(linkCreateArgs{ChildSid: sid, ChildName: "Budi"})
+	if _, err := e.s.rpcLinkCreate(context.Background(), pcID, args); err == nil || err.Error() != CodeLinkRate {
+		t.Fatalf("6th token err = %v", err)
+	}
+	e.advance(time.Hour + time.Second)
+	e.createToken(sid, false)
+}
+
+func TestRevokeWorksWithPCOffline(t *testing.T) {
+	e := newEnv(t)
+	e.tun.online = false
+	c := e.link(sid, "10.0.0.1")
+	if _, _, ok, _ := e.identify(c); !ok {
+		t.Fatal("device should be known")
+	}
+	var id string
+	_ = e.db.QueryRow(`SELECT device_id FROM devices`).Scan(&id)
+	body, _ := json.Marshal(map[string]string{"id": id})
+	// Until auth sets RequireAdmin, the admin routes are closed.
+	if rec := e.post("/api/vps/devices/revoke", string(body), "10.0.0.5"); rec.Code != 401 {
+		t.Fatalf("unauthenticated revoke: %d", rec.Code)
+	}
+	old := RequireAdmin
+	RequireAdmin = func(next http.Handler) http.Handler { return next }
+	t.Cleanup(func() { RequireAdmin = old })
+	mux := http.NewServeMux()
+	e.s.Mount(mux)
+	e.mux = mux
+	if rec := e.post("/api/vps/devices/revoke", string(body), "10.0.0.5"); rec.Code != 200 {
+		t.Fatalf("revoke: %d %s", rec.Code, rec.Body)
+	}
+	_, _, ok, rec := e.identify(c)
+	if ok {
+		t.Fatal("revoked device still accepted")
+	}
+	if cl := cookieOf(rec); cl == nil || cl.MaxAge >= 0 {
+		t.Fatalf("cookie not cleared: %+v", cl)
+	}
+	req := httptest.NewRequest("GET", "/api/vps/devices", nil)
+	lr := httptest.NewRecorder()
+	e.mux.ServeHTTP(lr, req)
+	if lr.Code != 200 || !strings.Contains(lr.Body.String(), `"revoked":true`) {
+		t.Fatalf("list: %d %s", lr.Code, lr.Body)
+	}
+	found := false
+	for _, n := range e.tun.notes {
+		if n.Op == "device.revoked" && n.Args["deviceId"] == id {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("device.revoked not notified")
+	}
+}
+
+func TestRevokedCookieInFlight(t *testing.T) {
+	e := newEnv(t)
+	c := e.link(sid, "10.0.0.1")
+	if _, _, ok, _ := e.identify(c); !ok {
+		t.Fatal("before revoke")
+	}
+	var id string
+	_ = e.db.QueryRow(`SELECT device_id FROM devices`).Scan(&id)
+	if err := e.s.Revoke(context.Background(), id); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, ok, _ := e.identify(c); ok {
+		t.Fatal("after revoke")
+	}
+	if err := e.s.Revoke(context.Background(), id); err == nil {
+		t.Fatal("second revoke should say not found")
+	}
+}
+
+func TestIdleDeviceExpires(t *testing.T) {
+	e := newEnv(t)
+	c := e.link(sid, "10.0.0.1")
+	e.advance(179 * 24 * time.Hour)
+	if _, _, ok, _ := e.identify(c); !ok {
+		t.Fatal("179 days idle should still work")
+	}
+	e.advance(181 * 24 * time.Hour)
+	_, _, ok, rec := e.identify(c)
+	if ok {
+		t.Fatal("181 days idle accepted")
+	}
+	if cl := cookieOf(rec); cl == nil || cl.MaxAge >= 0 {
+		t.Fatal("cookie not cleared")
+	}
+}
+
+func TestPendingDeviceRejectedUntilApproved(t *testing.T) {
+	e := newEnv(t)
+	rec := e.redeem(e.createToken(sid, true), "10.0.0.1")
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "pending") {
+		t.Fatalf("redeem: %d %s", rec.Code, rec.Body)
+	}
+	c := cookieOf(rec)
+	if _, _, ok, _ := e.identify(c); ok {
+		t.Fatal("pending device accepted")
+	}
+	var id string
+	_ = e.db.QueryRow(`SELECT device_id FROM devices`).Scan(&id)
+	args, _ := json.Marshal(map[string]string{"id": id})
+	if _, err := e.s.rpcDevicesApprove(context.Background(), pcID, args); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, ok, _ := e.identify(c); !ok {
+		t.Fatal("approved device rejected")
+	}
+}
+
+func TestDeviceKeyStoredHashedOnly(t *testing.T) {
+	e := newEnv(t)
+	tok := e.createToken(sid, false)
+	c := cookieOf(e.redeem(tok, "10.0.0.1"))
+	if c == nil || len(c.Value) < 40 {
+		t.Fatal("no cookie")
+	}
+	if !c.Secure || !c.HttpOnly || c.SameSite != http.SameSiteStrictMode || c.Path != "/" || c.Domain != "" {
+		t.Fatalf("cookie flags: %+v", c)
+	}
+	e.db.Exec(`PRAGMA wal_checkpoint(FULL)`)
+	for _, f := range []string{e.db.Path, e.db.Path + "-wal"} {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			continue
+		}
+		if bytes.Contains(b, []byte(c.Value)) || bytes.Contains(b, []byte(tok)) {
+			t.Fatalf("secret found in %s", f)
+		}
+	}
+}
+
+func TestRedeemRateLimit(t *testing.T) {
+	e := newEnv(t)
+	for i := 0; i < 5; i++ {
+		if rec := e.redeem("JUNK", "10.9.9.9"); rec.Code != 400 {
+			t.Fatalf("try %d: %d", i, rec.Code)
+		}
+	}
+	rec := e.redeem("JUNK", "10.9.9.9")
+	if rec.Code != 429 || rec.Header().Get("Retry-After") == "" {
+		t.Fatalf("6th: %d", rec.Code)
+	}
+	if rec := e.redeem("JUNK", "10.9.9.8"); rec.Code != 400 {
+		t.Fatalf("other IP: %d", rec.Code)
+	}
+}
+
+func TestLinkNotifiesPC(t *testing.T) {
+	e := newEnv(t)
+	e.link(sid, "10.0.0.1")
+	if len(e.tun.notes) != 1 {
+		t.Fatalf("notes = %v", e.tun.notes)
+	}
+	n := e.tun.notes[0]
+	if n.Op != "device.linked" || n.Args["childName"] != "Budi" || n.Args["deviceName"] != "Pixel" || n.Args["childSid"] != sid || n.Args["deviceId"] == "" {
+		t.Fatalf("notice = %+v", n)
+	}
+}
+
+func TestRedeemNeedsSameOrigin(t *testing.T) {
+	e := newEnv(t)
+	tok := e.createToken(sid, false)
+	req := httptest.NewRequest("POST", "/api/vps/link/redeem", strings.NewReader(`{"token":"`+tok+`"}`))
+	req.Header.Set("Origin", "https://evil.test")
+	rec := httptest.NewRecorder()
+	e.mux.ServeHTTP(rec, req)
+	if rec.Code != 403 {
+		t.Fatalf("cross-origin: %d", rec.Code)
+	}
+	if rec := e.redeem(tok, "10.0.0.1"); rec.Code != 200 {
+		t.Fatalf("token should survive: %d", rec.Code)
+	}
+}
+
+func TestDevicesListRPC(t *testing.T) {
+	e := newEnv(t)
+	e.link(sid, "10.0.0.1")
+	out, err := e.s.rpcDevicesList(context.Background(), pcID, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(out)
+	for _, want := range []string{`"childName":"Budi"`, `"name":"Pixel"`, `"revoked":false`, sid} {
+		if !strings.Contains(string(b), want) {
+			t.Fatalf("missing %s in %s", want, b)
+		}
+	}
+}
