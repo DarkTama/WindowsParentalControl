@@ -1277,6 +1277,12 @@ public sealed class TelegramBotService
                     }
                 }
 
+                else if (item.NotificationType == "VPS_NOTICE")
+                {
+                    using var payload = JsonDocument.Parse(item.PayloadJson);
+                    sent = await SendTextMessageAsync(chatId, payload.RootElement.GetProperty("text").GetString() ?? "");
+                }
+
                 else if (item.NotificationType == "TURN_ESCALATED")
                 {
                     using var payload = JsonDocument.Parse(item.PayloadJson);
