@@ -93,6 +93,36 @@ public static class SessionManager
         }
     }
 
+    /// <summary>
+    /// A Win+L lock keeps the session connected, so only the session flags show it (0 locked, 1 unlocked).
+    /// Unknown flags fall back to the connect state.
+    /// </summary>
+    public static bool IsSessionLocked(bool disconnected, int? sessionFlags) => disconnected || sessionFlags == 0;
+
+    public static int? GetSessionFlags(int sessionId)
+    {
+        if (!NativeMethods.WTSQuerySessionInformationW(
+                NativeMethods.WTS_CURRENT_SERVER_HANDLE,
+                sessionId,
+                NativeMethods.WTS_INFO_CLASS.WTSSessionInfoEx,
+                out var buffer,
+                out var bytes))
+        {
+            return null;
+        }
+
+        try
+        {
+            // WTSINFOEXW: Level at 0, then (8-byte aligned) SessionId at 8, SessionState at 12, SessionFlags at 16.
+            if (bytes < 20 || Marshal.ReadInt32(buffer, 0) != 1) return null;
+            return Marshal.ReadInt32(buffer, 16);
+        }
+        finally
+        {
+            NativeMethods.WTSFreeMemory(buffer);
+        }
+    }
+
     public static List<(int SessionId, string Username, string? Sid, bool IsLocked)> GetLoggedOnSessions()
     {
         var sessions = new List<(int, string, string?, bool)>();
@@ -126,7 +156,9 @@ public static class SessionManager
                     continue;
 
                 var sid = GetSessionUserSid(current.SessionID);
-                bool isLocked = current.State == NativeMethods.WTS_CONNECTSTATE_CLASS.WTSDisconnected;
+                bool isLocked = IsSessionLocked(
+                    current.State == NativeMethods.WTS_CONNECTSTATE_CLASS.WTSDisconnected,
+                    GetSessionFlags(current.SessionID));
                 sessions.Add((current.SessionID, username, sid, isLocked));
             }
         }

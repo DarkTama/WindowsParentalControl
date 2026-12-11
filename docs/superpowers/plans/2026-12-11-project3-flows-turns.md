@@ -513,7 +513,9 @@ Console.WriteLine("✅ Project 3 Guards Passed.");
 Needs a test PC with two standard child accounts (here K = Kakak, A = Adik), a phone on the same Wi-Fi, and a Telegram bot. Run the build in console mode with a scratch `PARENTAL_CONTROL_DATA_DIR` after stopping the installed service, or install on the test PC.
 
 **Lock state (check before and after, open decision 8)**
-- [ ] L1. As K press `Win+L`, wait 3 minutes: K's used minutes do not rise, and the web shows K as locked.
+- [ ] L1. As K (a child with a limit) note the used minutes on web Beranda, press `Win+L`, leave the lock screen up (do not switch user) and watch from the phone for 5 minutes: K shows as locked within 60 s and stays locked, and used minutes rise by at most 1. On the `main` build (the "before") K shows as in use again within 60 s and the minutes keep rising.
+- [ ] L2. Unlock K with the password: within 60 s K shows as in use, and the minutes rise again.
+- [ ] L3. Repeat L1 with "Switch user" in place of `Win+L`: the same result.
 
 **Turns**
 - [ ] T1. Same windows for both. K is playing. On the phone, open `/request`, choose A, ask: K gets the popup with three choices.
