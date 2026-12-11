@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 
+	"github.com/darktama/parentalcontrol/server/internal/devices"
 	"github.com/darktama/parentalcontrol/server/internal/tunnel"
 )
 
@@ -14,6 +15,8 @@ import (
 // device cookie.
 func (s *Service) wireTunnel() {
 	d := s.d
+	devices.AdminSession = s.AdminSession
+	devices.RequireAdmin = RequireAdmin(d)
 	tunnel.CheckOrigin = func(r *http.Request) bool { return CheckOrigin(d.Cfg, r) }
 	tunnel.EnrolHook = func(ctx context.Context) (string, error) {
 		res, err := EnrolFromPC(ctx, d, "pc")

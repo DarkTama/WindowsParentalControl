@@ -17,6 +17,7 @@ import (
 
 	"github.com/darktama/parentalcontrol/server/internal/app"
 	"github.com/darktama/parentalcontrol/server/internal/config"
+	"github.com/darktama/parentalcontrol/server/internal/devices"
 	"github.com/darktama/parentalcontrol/server/internal/store"
 	"github.com/darktama/parentalcontrol/server/internal/tunnel"
 )
@@ -601,5 +602,26 @@ func TestTunnelHooksWired(t *testing.T) {
 	c := e.enrolAndLogin(false)
 	if !e.svc.AdminSession(requestWith(c)) || e.svc.AdminSession(httptest.NewRequest("GET", "/", nil)) {
 		t.Fatal("AdminSession wrong")
+	}
+}
+
+func TestDevicesHooksWired(t *testing.T) {
+	e := newEnv(t)
+	c := e.enrolAndLogin(false)
+	if !devices.AdminSession(requestWith(c)) || devices.AdminSession(httptest.NewRequest("GET", "/", nil)) {
+		t.Fatal("devices.AdminSession not wired")
+	}
+	h := devices.RequireAdmin(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(204) }))
+	r := httptest.NewRequest("GET", "/api/vps/devices", nil)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if w.Code != 401 {
+		t.Fatalf("anon: %d", w.Code)
+	}
+	r.AddCookie(c)
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if w.Code != 204 {
+		t.Fatalf("admin: %d", w.Code)
 	}
 }
