@@ -12,6 +12,7 @@
             <TextBlock Style="{StaticResource Text.Hint}" Text="{Binding Version, Mode=OneWay}" Margin="0,8,0,0" />
             <views:TotpSection DataContext="{Binding Totp}" Margin="0,16,0,0" />
             <views:TelegramSection DataContext="{Binding Telegram}" Margin="0,16,0,0" />
+            <views:VpsSection DataContext="{Binding Vps}" Margin="0,16,0,0" />
             <TextBlock Style="{StaticResource Text.Hint}" Text="{DynamicResource admin.status.settings_on_web}" Margin="0,16,0,8" />
             <Button Style="{StaticResource Btn.Ghost}" HorizontalAlignment="Left"
                     Content="{DynamicResource admin.status.rerun}" Command="{Binding RerunSetupCommand}" />
