@@ -1,0 +1,85 @@
+/* Ink & Gold tokens. Dark is the default; light applies on
+   [data-theme=light] or, when the theme is set to system, via prefers-color-scheme. */
+
+:root {
+  /* AnyLeap primitives (src/index.css) */
+  --ink-950: #12141F;
+  --ink-900: #1B1E2E;
+  --ink-800: #2A2D40;
+  --ink-700: #3A3D52;
+  --gold-400: #D8B46A;
+  --gold-600: #A9822F;
+  --mist-300: #B7C9D6;
+
+  --bg: #12141F;
+  --surface: #1B1E2E;
+  --raised: #2A2D40;
+  --line: #3A3D52;
+  --fg-strong: #ECEAE3;
+  --fg: #C9CBD6;
+  --fg-muted: #8B8FA3;
+  --accent: #D8B46A;
+  --on-accent: #12141F;
+  --accent-text: #D8B46A;
+  --accent-soft: #272519;
+  --info: #B7C9D6;
+  --success: #6DB88B;
+  --success-bg: #1B2C28;
+  --warning: #E0A858;
+  --warning-bg: #2A231D;
+  --danger: #E48282;
+  --danger-bg: #2B1A22;
+  --danger-solid: #B83D3D;
+  --on-danger: #ECEAE3;
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --shadow-elevated: 0 8px 24px rgba(0, 0, 0, 0.36);
+}
+
+:root[data-theme=light] {
+  --bg: #F5F3EE;
+  --surface: #FFFFFF;
+  --raised: #F0EDE6;
+  --line: #DDD9CF;
+  --fg-strong: #12141F;
+  --fg: #2B2E3E;
+  --fg-muted: #5D6070;
+  --accent: #D8B46A;
+  --on-accent: #12141F;
+  --accent-text: #7A5C1E;
+  --accent-soft: #F6EDD9;
+  --info: #3F5A6E;
+  --success: #2E7A50;
+  --success-bg: #E5F2EA;
+  --warning: #B4501A;
+  --warning-bg: #FBEFE4;
+  --danger: #A93636;
+  --danger-bg: #F9E7E7;
+  --danger-solid: #B83D3D;
+  --on-danger: #ECEAE3;
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme=dark]) {
+    --bg: #F5F3EE;
+    --surface: #FFFFFF;
+    --raised: #F0EDE6;
+    --line: #DDD9CF;
+    --fg-strong: #12141F;
+    --fg: #2B2E3E;
+    --fg-muted: #5D6070;
+    --accent: #D8B46A;
+    --on-accent: #12141F;
+    --accent-text: #7A5C1E;
+    --accent-soft: #F6EDD9;
+    --info: #3F5A6E;
+    --success: #2E7A50;
+    --success-bg: #E5F2EA;
+    --warning: #B4501A;
+    --warning-bg: #FBEFE4;
+    --danger: #A93636;
+    --danger-bg: #F9E7E7;
+    --danger-solid: #B83D3D;
+    --on-danger: #ECEAE3;
+  }
+}

@@ -1,0 +1,50 @@
+/* Layout and controls shared by the pages the VPS serves itself (/v/*).
+   Colours come from tokens.css only. */
+
+[hidden] { display: none !important; }
+html, body { min-height: 100%; }
+body { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
+button, input { font-family: inherit; }
+
+.page {
+  flex: 1; display: flex; align-items: center; justify-content: center;
+  padding: calc(24px + env(safe-area-inset-top)) 16px calc(32px + env(safe-area-inset-bottom));
+}
+.panel {
+  box-sizing: border-box; width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 16px;
+  padding: 24px; border: 1px solid var(--line); border-radius: 14px; background-color: var(--surface);
+}
+.panel h1 { margin: 0; color: var(--fg-strong); font-size: 22px; line-height: 1.25; }
+.panel p { margin: 0; line-height: 1.5; }
+.muted { color: var(--fg-muted); font-size: 14px; }
+.notice {
+  padding: 12px; border-radius: 10px; border: 1px solid var(--line);
+  background-color: var(--accent-soft); color: var(--fg-strong); font-size: 14px; line-height: 1.5;
+}
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 44px; padding: 0 14px; box-sizing: border-box;
+  border: 1px solid var(--line); border-radius: 10px;
+  background-color: var(--surface); color: var(--fg-strong);
+  font-size: 15px; font-weight: 600; text-decoration: none; text-align: center;
+  touch-action: manipulation; user-select: none; -webkit-user-select: none;
+}
+.btn:disabled { cursor: default; opacity: .5; }
+.btn-primary { background-color: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.btn-danger { color: var(--danger); }
+.btn-block { width: 100%; }
+
+.field {
+  width: 100%; min-height: 44px; padding: 8px 12px; box-sizing: border-box;
+  border: 1px solid var(--line); border-radius: 10px;
+  background-color: var(--bg); color: var(--fg-strong); font-size: 16px;
+}
+.field-label { display: block; margin-bottom: 4px; color: var(--fg-strong); font-size: 13px; font-weight: 600; }
+.check { display: flex; align-items: center; gap: 10px; min-height: 44px; color: var(--fg-strong); font-size: 15px; }
+.check input { width: 22px; height: 22px; accent-color: var(--accent); }
+
+.status { min-height: 20px; font-size: 14px; line-height: 1.4; }
+.status[data-kind="error"] { color: var(--danger); }
+.status[data-kind="ok"] { color: var(--success); }
+.panel-body { display: flex; flex-direction: column; gap: 16px; }

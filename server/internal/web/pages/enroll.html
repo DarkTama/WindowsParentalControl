@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <meta name="referrer" content="no-referrer">
+  <link rel="stylesheet" href="/v/assets/css/tokens.css">
+  <link rel="stylesheet" href="/v/assets/css/base.css">
+  <link rel="stylesheet" href="/v/assets/css/vps.css">
+  <title data-i18n="enroll.title">Tambah passkey</title>
+</head>
+<body>
+  <main class="page">
+    <section class="panel">
+      <h1 data-i18n="enroll.heading">Tambah passkey</h1>
+      <div id="form" class="panel-body">
+        <p class="muted" data-i18n="enroll.lead">Passkey dipakai untuk masuk ke dasbor orang tua tanpa kata sandi.</p>
+        <p class="notice" data-i18n="enroll.advice">Gunakan akun milik orang tua sendiri. Jangan pakai tablet keluarga yang bisa dimasuki anak.</p>
+        <div>
+          <label class="field-label" for="name" data-i18n="enroll.name_label">Nama passkey</label>
+          <input class="field" id="name" type="text" maxlength="60" autocomplete="off">
+        </div>
+        <button type="button" class="btn btn-primary btn-block" id="enroll" data-i18n="enroll.button">Buat passkey</button>
+      </div>
+      <div id="next" hidden>
+        <p data-i18n="enroll.done_next">Passkey tersimpan. Sekarang masuk dengan passkey tersebut.</p>
+        <a class="btn btn-primary btn-block" href="/v/login.html" data-i18n="enroll.go_login">Ke halaman masuk</a>
+      </div>
+      <p class="status" id="status" role="status" aria-live="polite"></p>
+    </section>
+  </main>
+  <script type="module" src="/v/assets/js/enroll.js"></script>
+</body>
+</html>
