@@ -321,11 +321,12 @@ function renderOffline() {
   }
   const items = offline.queued ?? [];
   const waiting = items.some(i => i.status === 'queued');
-  offlinePanel.replaceChildren(
+  offlinePanel.replaceChildren(...[
     el('div', { class: 'banner banner-error' }, el('strong', {}, t('request.offline.title')), el('br'), t('request.offline.body')),
     items.length ? el('ul', { class: 'queue-list', 'aria-label': t('request.offline.queued') },
       items.map(item => el('li', { class: `queue-item is-${item.status}` }, queuedLine(item)))) : null,
-    waiting ? el('p', { class: 'turn-hint' }, t('request.offline.waiting')) : null);
+    waiting ? el('p', { class: 'turn-hint' }, t('request.offline.waiting')) : null
+  ].filter(Boolean));
   // Only the extension ask is possible without the PC's schedule; one waiting ask blocks another.
   activeTab = 'ext';
   $('tabBtnTurn').disabled = true;
