@@ -1,5 +1,5 @@
 // Schedule editor (#/jadwal/<user>). The weekly draft is saved by the save bar; exceptions save
-// at once through their own endpoint and only reload their own list, so the draft survives.
+// at once through their sheet and only reload their own list, so the draft survives.
 // The form is built once and updated in place: store polls never re-render it.
 import { t } from '/assets/js/i18n.js';
 import { el, icon } from '/assets/js/components/dom.js';
@@ -7,17 +7,11 @@ import { store } from '/assets/js/admin/store.js';
 import { api } from '/assets/js/admin/api.js';
 import { runAction, confirmSheet, applyOnline, skeleton } from '/assets/js/admin/ui.js';
 import * as model from '/assets/js/admin/schedule-model.js';
-import { dayName, summary, exceptionItem, loadSchedule, loadError, intent } from '/assets/js/admin/tabs/schedule.js';
+import { dayName, summary, loadSchedule, loadError, intent } from '/assets/js/admin/tabs/schedule.js';
+import { openExceptionSheet, todayIso } from '/assets/js/admin/tabs/exception-sheet.js';
 import { dateLabel } from '/assets/js/components/date-label.js';
 
 const toMinutes = input => input.value.trim() === '' ? NaN : Number(input.value);
-
-function localIso(offsetDays) {
-  const d = new Date();
-  d.setDate(d.getDate() + offsetDays);
-  const two = n => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
-}
 
 function invalidMessage(kind, day) {
   return kind === 'minutes' ? t('admin.editor.invalid_minutes', { day }) : t('admin.editor.invalid_window', { day });
@@ -30,6 +24,16 @@ function field(label, attrs) {
 
 const minutesAttrs = { type: 'number', inputmode: 'numeric', min: 1, max: 1440, step: 1 };
 
+const rangeLabel = ({ from, to }) => from === to ? dateLabel(from) : `${dateLabel(from)} – ${dateLabel(to)}`;
+
+function exceptionItem(group, action) {
+  return el('li', { class: 'sched-exception' },
+    el('div', { class: 'sched-exception-text' },
+      el('div', { class: 'sched-exception-date' }, rangeLabel(group)),
+      el('div', { class: 'sched-exception-detail' }, summary(group))),
+    action);
+}
+
 export function mount(root, params) {
   let userId = null;
   let username = params.user;
@@ -39,6 +43,7 @@ export function mount(root, params) {
   let loading = false;
   let dead = false;
   let sync = () => {};
+  let siblings = []; // other children's weekly windows, for the overlap note
 
   const title = el('h2', { class: 'sched-editor-title' }, t('admin.editor.title', { user: username }));
   const body = el('div', { class: 'stack' }, skeleton());
@@ -70,6 +75,18 @@ export function mount(root, params) {
     }
   }
 
+  // Only a note, so a failure leaves the editor usable without it.
+  async function loadSiblings() {
+    try {
+      const answer = await api(`/api/admin/schedule/siblings?userId=${encodeURIComponent(userId)}`);
+      if (dead) return;
+      siblings = answer.siblings;
+      if (draft) sync();
+    } catch (e) {
+      console.error(e);
+    }
+  }
+
   // Waits for the first dashboard answer to turn the name into a user id.
   function start() {
     if (dead || draft || loading || !store.data) return;
@@ -81,6 +98,7 @@ export function mount(root, params) {
     ({ userId, username } = child);
     title.textContent = t('admin.editor.title', { user: username });
     load();
+    loadSiblings();
   }
 
   function build(data) {
@@ -132,10 +150,11 @@ export function mount(root, params) {
       const panelId = `sched-day-${dayOfWeek}`;
       const text = el('span', { class: 'sched-day-summary' });
       const tag = el('span', { class: 'sched-day-tag' });
+      const overlap = el('span', { class: 'sched-day-overlap', hidden: true });
       const head = el('button', {
         type: 'button', class: 'sched-day-head', 'aria-controls': panelId,
         onClick: () => { open = open === dayOfWeek ? null : dayOfWeek; sync(); }
-      }, el('span', { class: 'sched-day-name' }, name), text, tag);
+      }, el('span', { class: 'sched-day-name' }, name), text, tag, overlap);
 
       const toggle = el('button', {
         type: 'button', role: 'switch', class: 'switch', 'aria-label': `${name}: ${t('admin.editor.custom_day')}`,
@@ -165,23 +184,24 @@ export function mount(root, params) {
             el('div', { class: 'sched-switch-row' }, el('span', {}, t('admin.editor.custom_day')), toggle),
             fields)));
       const node = el('li', { class: 'sched-day' }, head, panel);
-      return { dayOfWeek, node, head, panel, text, tag, toggle, fields, minutes, from: from.input, until: until.input };
+      return { dayOfWeek, node, head, panel, text, tag, overlap, toggle, fields, minutes, from: from.input, until: until.input };
     });
     const week = el('section', { class: 'card sched-week' },
       el('ul', { class: 'sched-list' }, rows.map(r => r.node)));
 
     // ── Exceptions ──
-    let exceptions = data.upcomingExceptions || [];
+    let schedule = data;
     let listRequest = 0;
     const list = el('div', {});
 
     function renderExceptions() {
-      list.replaceChildren(exceptions.length
-        ? el('ul', { class: 'sched-list sched-exceptions' }, exceptions.map(exception => exceptionItem(exception,
+      const groups = model.groupExceptions(schedule.upcomingExceptions || []);
+      list.replaceChildren(groups.length
+        ? el('ul', { class: 'sched-list sched-exceptions' }, groups.map(group => exceptionItem(group,
           el('button', {
             type: 'button', class: 'btn btn-quiet btn-danger sched-remove', 'data-needs-pc': true,
-            'aria-label': `${t('admin.editor.remove_exception')}: ${dateLabel(exception.date)}`,
-            onClick: () => removeException(exception)
+            'aria-label': `${t('admin.editor.remove_exception')}: ${rangeLabel(group)}`,
+            onClick: () => removeGroup(group)
           }, icon('close', 18)))))
         : el('p', { class: 'hint' }, t('admin.sched.no_exceptions')));
       applyOnline(list);
@@ -193,15 +213,16 @@ export function mount(root, params) {
       try {
         const answer = await loadSchedule(userId);
         if (dead || mine !== listRequest) return;
-        exceptions = answer.upcomingExceptions || [];
+        schedule = answer;
         renderExceptions();
       } catch (e) {
         console.error(e); // The change is saved; only the list is stale.
       }
     }
 
-    async function removeException(exception) {
-      const date = dateLabel(exception.date);
+    async function removeGroup(group) {
+      const date = rangeLabel(group);
+      const range = group.ids.length > 1;
       const confirmed = await confirmSheet({
         title: t('admin.editor.remove_exception'),
         body: t('admin.editor.remove_confirm', { date }),
@@ -210,56 +231,36 @@ export function mount(root, params) {
         needsPc: true
       });
       if (!confirmed) return;
+      const path = range
+        ? `/api/admin/schedule-exception/range?userId=${encodeURIComponent(userId)}&from=${group.from}&to=${group.to}`
+        : `/api/admin/schedule-exception?id=${encodeURIComponent(group.ids[0])}`;
       runAction({
-        key: `schedule-exception:${exception.id}`,
+        key: `schedule-exception:${group.ids[0]}`,
         run: async () => {
-          await api(`/api/admin/schedule-exception?id=${encodeURIComponent(exception.id)}`, { method: 'DELETE' });
+          await api(path, { method: 'DELETE' });
           await reloadExceptions();
         },
         failMessage: t('admin.fail.generic'),
-        doneMessage: t('admin.editor.exception_removed', { date })
+        doneMessage: range
+          ? t('admin.sched.range_removed', { from: dateLabel(group.from), to: dateLabel(group.to) })
+          : t('admin.editor.exception_removed', { date })
       });
     }
 
-    const excDate = field(t('admin.editor.date'), { type: 'date', min: localIso(0), value: localIso(1) });
-    const excMinutes = field(t('admin.editor.minutes'), { ...minutesAttrs, value: 120 });
-    const excStart = field(t('admin.editor.from'), { type: 'time', value: '08:00' });
-    const excEnd = field(t('admin.editor.until'), { type: 'time', value: '22:00' });
-    const excError = el('p', { class: 'sched-error', role: 'alert', hidden: true });
-
-    function addException(e) {
-      e.preventDefault();
-      const date = excDate.input.value;
-      const values = {
-        dailyMinutes: toMinutes(excMinutes.input),
-        scheduleStart: excStart.input.value,
-        scheduleEnd: excEnd.input.value
-      };
-      const invalid = model.validate({ base: values, days: [] });
-      const message = !date || date < localIso(0) ? t('admin.exceptions.pick_date')
-        : invalid ? invalidMessage(invalid.kind, dateLabel(date)) : '';
-      excError.textContent = message;
-      excError.hidden = !message;
-      if (message) return;
-      runAction({
-        key: `schedule-exception-add:${userId}`,
-        run: async () => {
-          await api('/api/admin/schedule-exception', { body: { userId, date, ...values } });
-          await reloadExceptions();
-        },
-        failMessage: t('admin.fail.generic'),
-        doneMessage: t('admin.editor.exception_added', { date: dateLabel(date) })
-      });
-    }
+    // What the sheet shows for a date: the saved schedule, not the unsaved draft.
+    const lookup = date => {
+      const { exceptionId, ...values } = model.effectiveFor(schedule, date);
+      return { values, existingId: exceptionId };
+    };
+    const addException = () => openExceptionSheet({
+      userId, date: todayIso(), ...lookup(todayIso()), lookup, onSaved: reloadExceptions
+    });
 
     const exceptionSection = el('section', { class: 'card stack sched-exception-section' },
       el('h3', { class: 'sched-heading' }, t('admin.sched.exceptions')),
       list,
-      el('form', { class: 'stack sched-add', novalidate: true, onSubmit: addException },
-        excDate.node,
-        el('div', { class: 'sched-fields' }, excMinutes.node, excStart.node, excEnd.node),
-        excError,
-        el('button', { type: 'submit', class: 'btn btn-block', 'data-needs-pc': true }, t('admin.sched.add_exception'))));
+      el('button', { type: 'button', class: 'btn btn-block', 'data-needs-pc': true, onClick: addException },
+        t('admin.sched.add_exception')));
 
     // ── Save bar ──
     const barText = el('span', { class: 'sched-savebar-text' });
@@ -321,6 +322,10 @@ export function mount(root, params) {
           scheduleEnd: day.scheduleEnd || '–'
         });
         row.tag.textContent = day.isCustom ? t('admin.editor.tag_custom') : t('admin.editor.tag_standard');
+        const clashes = model.overlaps(day, siblings)
+          .map(({ username: user, start, end }) => t('admin.editor.overlap', { user, start, end }));
+        row.overlap.textContent = clashes.join('\n');
+        row.overlap.hidden = !clashes.length;
         row.toggle.setAttribute('aria-checked', String(day.isCustom));
         row.fields.hidden = !day.isCustom;
         set(row.minutes, day.dailyMinutes);
@@ -356,8 +361,8 @@ export function mount(root, params) {
 
     if (intent.addException) {
       intent.addException = false;
-      excDate.input.focus({ preventScroll: true });
       exceptionSection.scrollIntoView({ block: 'start' });
+      addException();
     }
   }
 

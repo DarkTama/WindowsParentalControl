@@ -239,7 +239,7 @@ function renderForms() {
   const date = $('schedDate');
   date.min = state.today;
   date.max = addDays(state.today, 7);
-  if (!date.value) date.value = addDays(state.today, 1);
+  if (!date.value) date.value = state.today;
 
   $('tabBtnExt').classList.toggle('active', activeTab === 'ext');
   $('tabBtnSched').classList.toggle('active', activeTab === 'sched');
