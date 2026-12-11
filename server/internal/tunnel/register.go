@@ -19,5 +19,8 @@ var (
 func Register(mux *http.ServeMux, d app.Deps) app.TunnelAPI {
 	s := newServer(d)
 	s.mount(mux)
+	OfflineHook = s.queue.offlineHook
+	OnHello = s.queue.onHello
+	OnAck = s.queue.onAck
 	return s
 }

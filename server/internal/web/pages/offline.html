@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <link rel="stylesheet" href="/v/assets/css/tokens.css">
+  <link rel="stylesheet" href="/v/assets/css/base.css">
+  <link rel="stylesheet" href="/v/assets/css/vps.css">
+  <title data-i18n="offline.title">PC sedang mati</title>
+</head>
+<body>
+  <main class="page">
+    <section class="panel panel-wide">
+      <h1 data-i18n="offline.heading">PC sedang mati</h1>
+      <p class="muted" data-i18n="offline.lead">Halaman admin ada di PC, jadi belum bisa dibuka. Yang masih bisa dilakukan dari sini: mencabut HP yang terhubung.</p>
+      <h2 class="section-title" data-i18n="offline.queue_title">Permintaan menunggu</h2>
+      <ul class="list" id="queue"></ul>
+      <h2 class="section-title" data-i18n="offline.devices_title">HP terhubung</h2>
+      <ul class="list" id="devices"></ul>
+      <h2 class="section-title" data-i18n="offline.passkeys_title">Passkey</h2>
+      <ul class="list" id="passkeys"></ul>
+      <p class="status" id="status" role="status" aria-live="polite"></p>
+    </section>
+  </main>
+  <script type="module" src="/v/assets/js/offline.js"></script>
+</body>
+</html>

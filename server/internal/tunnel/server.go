@@ -18,6 +18,7 @@ import (
 	"github.com/darktama/parentalcontrol/server/internal/app"
 	"github.com/darktama/parentalcontrol/server/internal/ratelimit"
 	"github.com/darktama/parentalcontrol/server/internal/store"
+	"github.com/darktama/parentalcontrol/server/internal/web"
 )
 
 // DefaultForwardTimeout is how long Forward waits for the PC's res.
@@ -31,6 +32,8 @@ type Server struct {
 
 	mu  sync.Mutex
 	cur *peer
+
+	queue *OfflineQueue
 }
 
 // peer is one accepted WebSocket.
@@ -53,7 +56,7 @@ func newServer(d app.Deps) *Server {
 	if d.Limits.MaxBodyBytes == 0 {
 		d.Limits = app.DefaultLimits()
 	}
-	return &Server{d: d, timeout: DefaultForwardTimeout, limit: ratelimit.New(ratelimit.PerMinute(30), 10)}
+	return &Server{d: d, timeout: DefaultForwardTimeout, limit: ratelimit.New(ratelimit.PerMinute(30), 10), queue: newQueue(d)}
 }
 
 func (s *Server) mount(mux *http.ServeMux) {
@@ -64,6 +67,8 @@ func (s *Server) mount(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+path, s.handleTunnel)
 	mux.HandleFunc("POST /api/pc/pair", s.handlePair)
 	mux.HandleFunc("POST /api/pc/enroll", s.handleEnroll)
+	mux.HandleFunc("GET /v/offline.html", s.adminOnly(web.Page("offline.html")))
+	mux.HandleFunc("GET /api/vps/offline", s.adminOnly(s.handleOffline))
 	mux.Handle("/", http.HandlerFunc(s.proxy))
 }
 

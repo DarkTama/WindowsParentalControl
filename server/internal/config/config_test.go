@@ -56,3 +56,20 @@ func contains(s, sub string) bool {
 	}
 	return false
 }
+
+func TestConfigTZ(t *testing.T) {
+	env := map[string]string{"PCS_DOMAIN": "pc.example.com", "PCS_DATA_DIR": "/x"}
+	get := func(k string) string { return env[k] }
+	c, err := FromEnv(get)
+	if err != nil || c.Location == nil {
+		t.Fatalf("default: %v", err)
+	}
+	env["PCS_TZ"] = "UTC"
+	if c, err = FromEnv(get); err != nil || c.Location.String() != "UTC" {
+		t.Fatalf("UTC: %v", err)
+	}
+	env["PCS_TZ"] = "Not/AZone"
+	if _, err = FromEnv(get); err == nil {
+		t.Fatal("bad zone must fail")
+	}
+}
