@@ -1,3 +1,3 @@
-import { loadStrings, applyStrings } from "/v/link.js?lib=1";
+import { loadI18n } from "/v/assets/js/i18n.js";
 
-applyStrings(await loadStrings());
+await loadI18n();

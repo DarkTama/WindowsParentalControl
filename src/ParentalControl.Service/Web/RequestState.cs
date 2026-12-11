@@ -39,7 +39,10 @@ public sealed record RequestStateDto(
     bool IsSessionActive,
     bool IsSessionLocked,
     string DefaultScheduleSummary,
-    string Today
+    string Today,
+    // Through the VPS with a linked phone: one child, no picker. pcOffline is always false here: when the PC is off the VPS answers itself.
+    bool ViaVps = false,
+    bool PcOffline = false
 );
 
 public static class RequestState
@@ -72,7 +75,7 @@ public static class RequestState
             UserRepository.GetAll().Where(u => u.IsRestricted).ToList());
     }
 
-    public static async Task<RequestStateDto> BuildAsync(User targetUser, bool isAdminTesting, SessionTracker sessionTracker)
+    public static async Task<RequestStateDto> BuildAsync(User targetUser, bool isAdminTesting, SessionTracker sessionTracker, bool viaVps = false)
     {
         var today = DateOnly.FromDateTime(DateTime.Now);
         var dayOfWeek = DateTime.Now.DayOfWeek;
@@ -199,6 +202,7 @@ public static class RequestState
             isSessionActive,
             isSessionLocked,
             defaultSummary,
-            today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
+            today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+            viaVps);
     }
 }

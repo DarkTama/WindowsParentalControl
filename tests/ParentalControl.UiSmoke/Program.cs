@@ -37,7 +37,7 @@ internal static class Program
                         Source = new Uri($"/ParentalControl.Admin;component/Shared/{name}.xaml", UriKind.Relative)
                     });
 
-                foreach (var (name, build) in ControlCases.All().Concat(AdminCases.All()).Concat(WidgetCases.All()).Concat(DialogCases.All()))
+                foreach (var (name, build) in ControlCases.All().Concat(AdminCases.All()).Concat(AdminCases.VpsCards()).Concat(WidgetCases.All()).Concat(DialogCases.All()))
                 {
                     current = $"{name}-{theme}-{lang}";
                     Render(build(), Path.Combine(output, current + ".png"));

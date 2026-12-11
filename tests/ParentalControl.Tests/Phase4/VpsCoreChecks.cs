@@ -113,7 +113,7 @@ internal static class VpsCoreChecks
                 var good = ctx.Request.Url!.AbsolutePath == "/api/pc/pair" && body.Contains("\"GOOD-CODE\"");
                 if (good) seenBody = body;
                 ctx.Response.StatusCode = i == 2 ? 429 : good ? 200 : 403;
-                var bytes = Encoding.UTF8.GetBytes(good ? """{"pcId":"pc1","secret":"abc123"}""" : "{}");
+                var bytes = Encoding.UTF8.GetBytes(good ? """{"pc_id":"pc1","pc_secret":"abc123"}""" : "{}");
                 ctx.Response.OutputStream.Write(bytes);
                 ctx.Response.Close();
             }

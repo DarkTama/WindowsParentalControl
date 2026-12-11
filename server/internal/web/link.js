@@ -2,23 +2,7 @@
 // sends to the server; opening or prefetching the page changes nothing. Only
 // the button posts it.
 
-export async function loadStrings() {
-  const lang = (navigator.language || "id").toLowerCase().startsWith("en") ? "en" : "id";
-  const res = await fetch("/v/link.i18n.json", { cache: "no-store" });
-  const all = await res.json();
-  return all[lang] || all.id;
-}
-
-export function applyStrings(strings) {
-  for (const el of document.querySelectorAll("[data-i18n]")) {
-    const text = strings[el.dataset.i18n];
-    if (text) el.textContent = text;
-  }
-}
-
-function fill(text, name) {
-  return text.replace("{name}", name);
-}
+import { loadI18n, t } from "/v/assets/js/i18n.js";
 
 async function post(path, body) {
   const res = await fetch(path, {
@@ -33,15 +17,14 @@ async function post(path, body) {
 }
 
 async function main() {
-  const strings = await loadStrings();
-  applyStrings(strings);
+  await loadI18n();
   const status = document.getElementById("status");
   const form = document.getElementById("form");
   const token = decodeURIComponent(location.hash.replace(/^#/, ""));
   if (location.hash) history.replaceState(null, "", location.pathname);
 
   const fail = (key) => {
-    status.textContent = strings[key];
+    status.textContent = t(key);
     status.classList.add("error");
     status.classList.remove("muted");
     status.hidden = false;
@@ -53,7 +36,7 @@ async function main() {
 
   const childName = peek.data.childName;
   status.hidden = true;
-  document.getElementById("ask").textContent = fill(strings["link.ask"], childName);
+  document.getElementById("ask").textContent = t("link.ask", { name: childName });
   document.getElementById("deviceName").value = peek.data.deviceName || "";
   form.hidden = false;
 
@@ -61,7 +44,7 @@ async function main() {
     ev.preventDefault();
     const go = document.getElementById("go");
     go.disabled = true;
-    go.textContent = strings["link.working"];
+    go.textContent = t("link.working");
     const out = await post("/api/vps/link/redeem", {
       token, deviceName: document.getElementById("deviceName").value,
     });
@@ -70,12 +53,12 @@ async function main() {
       status.hidden = false;
       status.classList.remove("error");
       status.textContent = out.data.status === "pending"
-        ? strings["link.pending"] : fill(strings["link.done"], childName);
+        ? t("link.pending") : t("link.done", { name: childName });
       if (out.data.status !== "pending") document.getElementById("next").hidden = false;
       return;
     }
     go.disabled = false;
-    go.textContent = strings["link.button"];
+    go.textContent = t("link.button");
     form.hidden = true;
     if (out.status === 409) return fail("link.deviceCap");
     if (out.status === 429) return fail("link.tooMany");
@@ -83,4 +66,4 @@ async function main() {
   });
 }
 
-if (!new URL(import.meta.url).searchParams.has("lib")) main();
+main();

@@ -81,6 +81,9 @@ internal static class IdentityChecks
             // A linked child is only ever themselves.
             Debug.Assert(Json(Tunnelled("GET", "/api/request/state", Child(kakak.Sid), "user=Adik"), "username") == "Kakak", "?user= ignored for a linked child");
             Debug.Assert(Json(Tunnelled("GET", "/api/request/state", Child(adik.Sid)), "username") == "Adik", "Each phone sees its own child");
+            var linkedState = Tunnelled("GET", "/api/request/state", Child(kakak.Sid));
+            Debug.Assert(Json(linkedState, "viaVps") == "True" && Json(linkedState, "pcOffline") == "False", "A linked phone's state says viaVps, and the PC is on");
+            Debug.Assert(Json(Tunnelled("GET", "/api/request/state", Admin), "viaVps") != "True", "An admin through the VPS is not in linked mode");
             var stranger = Tunnelled("GET", "/api/request/state", Child("S-1-5-21-1-2-3-4444"), "user=Adik");
             Debug.Assert(Json(stranger, "username") == "" && !Encoding.UTF8.GetString(stranger.Body!).Contains("Kakak"), "An unknown SID gets no child and no names");
             var anonState = Tunnelled("GET", "/api/request/state", Anon, "user=Adik");

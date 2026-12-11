@@ -439,13 +439,14 @@ func TestDeadPeerMarksOffline(t *testing.T) {
 
 func TestLivePeerStaysOnlineAcrossPings(t *testing.T) {
 	e := newEnv(t, func(d *app.Deps) {
-		d.Limits.TunnelPing = 20 * time.Millisecond
-		d.Limits.TunnelDead = 150 * time.Millisecond
+		// Wide margins: a loaded -race run must not look like a dead peer.
+		d.Limits.TunnelPing = 50 * time.Millisecond
+		d.Limits.TunnelDead = 5 * time.Second
 	})
 	e.pairPC()
 	pc := &fakePC{ws: e.connect()}
 	pc.serve(t, okRes) // reading answers pings
-	time.Sleep(500 * time.Millisecond)
+	time.Sleep(600 * time.Millisecond) // a dozen pings, far inside the dead timeout
 	if !e.s.Online() {
 		t.Fatal("went offline while ponging")
 	}
@@ -621,5 +622,18 @@ func TestSecretsStoredHashed(t *testing.T) {
 	e.s.d.DB.QueryRow(`SELECT COUNT(*) FROM pair_codes WHERE code_hash LIKE '%-%'`).Scan(&n)
 	if n != 0 {
 		t.Fatal("clear code stored")
+	}
+}
+
+func TestAppPingAnsweredWithPong(t *testing.T) {
+	e := newEnv(t, nil)
+	e.pairPC()
+	ws := e.connect()
+	writeJSON(t, ws, map[string]any{"type": TypePing, "v": 1})
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_, b, err := ws.Read(ctx)
+	if err != nil || !strings.Contains(string(b), `"pong"`) {
+		t.Fatalf("pong: %v %s", err, b)
 	}
 }

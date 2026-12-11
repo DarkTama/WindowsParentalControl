@@ -44,7 +44,7 @@ public static class RequestSubmission
     /// </param>
     /// <param name="requireOnline">A live ask needs the internet to reach the parent; a queued one is stored and its alert retried.</param>
     public static async Task<SubmitOutcome> SubmitAsync(string body, string? forcedUser, bool requireOnline,
-        SessionTracker sessionTracker, TelegramBotService telegram, Serilog.ILogger logger)
+        SessionTracker sessionTracker, TelegramBotService telegram, Serilog.ILogger logger, long? queueSeq = null)
     {
         try
         {
@@ -114,13 +114,13 @@ public static class RequestSubmission
                 TimeOnly? start = !string.IsNullOrEmpty(startStr) && TimeInput.TryParse(startStr, out var sVal) ? sVal : null;
                 TimeOnly? end = !string.IsNullOrEmpty(endStr) && TimeInput.TryParse(endStr, out var eVal) ? eVal : null;
 
-                var req = GraceRequestRepository.CreateScheduleChange(user.Id, today, targetDate, minutes, start, end, reason);
+                var req = GraceRequestRepository.CreateScheduleChange(user.Id, today, targetDate, minutes, start, end, reason, queueSeq);
                 _ = telegram.SendGraceRequestAlertAsync(req, user.Username);
                 return SubmitOutcome.Done($"Pengajuan jadwal baru untuk {targetDate:dd/MM/yyyy} ({minutes}m) berhasil dikirim ke orang tua.");
             }
             else
             {
-                var req = GraceRequestRepository.Create(user.Id, today, minutes, reason);
+                var req = GraceRequestRepository.Create(user.Id, today, minutes, reason, queueSeq);
                 _ = telegram.SendGraceRequestAlertAsync(req, user.Username);
                 return SubmitOutcome.Done($"Permintaan tambahan waktu +{minutes} menit berhasil dikirim ke orang tua.");
             }

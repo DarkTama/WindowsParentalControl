@@ -6,5 +6,5 @@ import "embed"
 
 // LinkPages is link.html, unlinked.html, their scripts, style and strings.
 //
-//go:embed link.html unlinked.html link.js unlinked.js link.css link.i18n.json
+//go:embed link.html unlinked.html link.js unlinked.js link.css
 var LinkPages embed.FS

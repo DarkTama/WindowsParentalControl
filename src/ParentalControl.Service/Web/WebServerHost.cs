@@ -186,7 +186,7 @@ public sealed class WebServerHost : BackgroundService
         {
             var (user, isAdminTesting) = RequestState.ResolveRequestUser(ctx, _sessionTracker);
             ctx.Response.Headers.CacheControl = "no-store";
-            if (user != null) return Results.Json(await RequestState.BuildAsync(user, isAdminTesting, _sessionTracker));
+            if (user != null) return Results.Json(await RequestState.BuildAsync(user, isAdminTesting, _sessionTracker, ctx.TunnelIdentity() is { Role: "child" }));
 
             // Nobody to show: the page asks which child is holding it.
             return Results.Json(new

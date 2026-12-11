@@ -36,7 +36,10 @@ public static class VpsPairing
         return new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(15) };
     }
 
-    private sealed record PairReply(string? PcId, string? Secret);
+    // The server answers {"pc_id":..., "pc_secret":...} (Go: tunnel.handlePair).
+    private sealed record PairReply(
+        [property: System.Text.Json.Serialization.JsonPropertyName("pc_id")] string? PcId,
+        [property: System.Text.Json.Serialization.JsonPropertyName("pc_secret")] string? Secret);
 
     public static async Task<PairResult> PairAsync(HttpClient http, string baseUrl, string code, string pcName, CancellationToken ct)
     {

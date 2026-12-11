@@ -16,6 +16,7 @@ import (
 	"github.com/coder/websocket"
 
 	"github.com/darktama/parentalcontrol/server/internal/app"
+	"github.com/darktama/parentalcontrol/server/internal/config"
 	"github.com/darktama/parentalcontrol/server/internal/ratelimit"
 	"github.com/darktama/parentalcontrol/server/internal/store"
 	"github.com/darktama/parentalcontrol/server/internal/web"
@@ -62,7 +63,7 @@ func newServer(d app.Deps) *Server {
 func (s *Server) mount(mux *http.ServeMux) {
 	path := s.d.Cfg.TunnelPath
 	if path == "" {
-		path = "/tunnel"
+		path = config.DefaultTunnelPath
 	}
 	mux.HandleFunc("GET "+path, s.handleTunnel)
 	mux.HandleFunc("POST /api/pc/pair", s.handlePair)
@@ -235,6 +236,8 @@ func (s *Server) readLoop(ctx context.Context, p *peer) {
 			return
 		}
 		switch head.Type {
+		case TypePing:
+			p.send(ctx, map[string]string{"type": TypePong})
 		case TypeHello:
 			var h Hello
 			if json.Unmarshal(data, &h) != nil || h.V != Version {

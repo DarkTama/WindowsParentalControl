@@ -33,6 +33,10 @@ public sealed class TunnelWorker : BackgroundService, ITunnelRpc
     public const string DefaultPath = "/tunnel";
     /// <summary>How often settings and the child list are re-read. A field so the checks can shorten it.</summary>
     public static TimeSpan SettingsReload = TimeSpan.FromSeconds(10);
+    /// <summary>App-level ping every 20 s; a VPS that has answered one and then goes silent for 45 s is dead
+    /// (.NET 8 ClientWebSocket has no KeepAliveTimeout). Fields so the checks can shorten them.</summary>
+    public static TimeSpan PingEvery = TimeSpan.FromSeconds(20);
+    public static TimeSpan DeadAfter = TimeSpan.FromSeconds(45);
     private static readonly TimeSpan CallTimeout = TimeSpan.FromSeconds(15);
 
     /// <summary>The running worker, for the admin facade. Null until the host has started it.</summary>
@@ -142,15 +146,22 @@ public sealed class TunnelWorker : BackgroundService, ITunnelRpc
 
             var replay = TunnelReplay.ForPort(WebAddress.Port(Environment.GetEnvironmentVariable("PARENTAL_CONTROL_WEB_PORT")), _loopback);
             var watcher = WatchSettingsAsync(config, session);
+            var lastRx = new long[] { Environment.TickCount64 };
+            var ponged = new bool[1];
+            var pinger = PingAsync(ws, session, lastRx, ponged);
             await SendHelloAsync(ws, session.Token);
 
             while (ws.State == WebSocketState.Open && !session.IsCancellationRequested)
             {
                 var text = await ReceiveAsync(ws, session.Token);
                 if (text == null) break;
+                Interlocked.Exchange(ref lastRx[0], Environment.TickCount64);
                 var kind = PeekType(text);
                 switch (kind)
                 {
+                    case "pong":
+                        ponged[0] = true;
+                        break;
                     case "welcome":
                         welcomed = true;
                         if (Interlocked.Exchange(ref _announced, 1) == 0) EventRepository.LogEvent("", EventType.VPS_CONNECTED, "");
@@ -174,7 +185,7 @@ public sealed class TunnelWorker : BackgroundService, ITunnelRpc
                 }
             }
             session.Cancel();
-            await watcher.WaitAsync(TimeSpan.FromSeconds(1)).ContinueWith(_ => { }, TaskScheduler.Default);
+            await Task.WhenAll(watcher, pinger).WaitAsync(TimeSpan.FromSeconds(1)).ContinueWith(_ => { }, TaskScheduler.Default);
         }
         finally
         {
@@ -185,6 +196,27 @@ public sealed class TunnelWorker : BackgroundService, ITunnelRpc
             _connected = false;
         }
         return welcomed;
+    }
+
+    /// <summary>Sends {"type":"ping"} every PingEvery and ends the session when the VPS, having answered before, stays silent for DeadAfter.</summary>
+    private async Task PingAsync(ClientWebSocket ws, CancellationTokenSource session, long[] lastRx, bool[] ponged)
+    {
+        try
+        {
+            while (!session.IsCancellationRequested)
+            {
+                await Task.Delay(PingEvery, session.Token);
+                if (ponged[0] && Environment.TickCount64 - Interlocked.Read(ref lastRx[0]) > DeadAfter.TotalMilliseconds)
+                {
+                    _logger.Warning("VPS tunnel silent, reconnecting");
+                    session.Cancel();
+                    return;
+                }
+                await SendAsync(ws, new Ping(), session.Token);
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception e) { _logger.Warning("VPS ping failed: {Error}", e.GetType().Name); session.Cancel(); }
     }
 
     /// <summary>Reloads settings every 10 s: a changed address, secret or switch ends the session; a changed child list resends hello.</summary>

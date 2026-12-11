@@ -52,5 +52,20 @@
   "offline.kind_schedule": "Schedule change",
   "offline.st_queued": "Waiting for the PC",
   "offline.st_applied": "Sent to your parent",
-  "offline.st_dropped": "Not sent"
+  "offline.st_dropped": "Not sent",
+  "link.title": "Link phone",
+  "link.loading": "Checking the code...",
+  "link.ask": "Link this phone to the account of {name}?",
+  "link.deviceName": "Phone name",
+  "link.button": "Link",
+  "link.working": "Linking...",
+  "link.done": "Phone linked to the account of {name}.",
+  "link.pending": "Phone linked. Waiting for a parent to approve it.",
+  "link.open": "Open the request page",
+  "link.invalid": "The code expired. Create a new one on the PC.",
+  "link.deviceCap": "This account already has 5 phones. Ask a parent to remove one.",
+  "link.tooMany": "Too many attempts. Try again in a few minutes.",
+  "link.failed": "Linking failed. Try again.",
+  "unlinked.title": "Phone not linked",
+  "unlinked.body": "Open the Agent on the PC, choose Hubungkan HP, then scan the code with this phone."
 }

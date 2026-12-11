@@ -18,13 +18,16 @@ public static class QueueApply
     public const string Dropped = "dropped";
     private const int Keep = 200;
 
+    /// <summary>The kinds the VPS queues: the "requestType" of the child's ask (Go: tunnel.KindExtension, KindScheduleChange).</summary>
+    private static readonly HashSet<string> KnownKinds = new(StringComparer.Ordinal) { "extension", "schedule_change" };
+
     public static async Task<Ack> ApplyAsync(QueueItem item, SessionTracker tracker, TelegramBotService telegram, Serilog.ILogger logger)
     {
         if (Lookup(item.Seq) is { } done) return ToAck(item.Seq, done);
 
         Ack ack;
         var child = string.IsNullOrEmpty(item.ChildSid) ? null : UserRepository.GetBySid(item.ChildSid);
-        if (!string.Equals(item.Kind, "request", StringComparison.Ordinal) || item.Payload is not { ValueKind: JsonValueKind.Object } payload)
+        if (!KnownKinds.Contains(item.Kind) || item.Payload is not { ValueKind: JsonValueKind.Object } payload)
         {
             ack = new Ack(item.Seq, Dropped, ErrorCodes.RequestInvalid);
         }
@@ -35,7 +38,8 @@ public static class QueueApply
         else
         {
             // Child forced from the item, not from the body; the same validation, daily limit and parent alert as a live ask.
-            var outcome = await RequestSubmission.SubmitAsync(payload.GetRawText(), child.Username, false, tracker, telegram, logger);
+            // The request and its applied_queue row are written in one transaction (a crash cannot duplicate it on retry).
+            var outcome = await RequestSubmission.SubmitAsync(payload.GetRawText(), child.Username, false, tracker, telegram, logger, item.Seq);
             ack = outcome.Created ? new Ack(item.Seq, Applied) : new Ack(item.Seq, Dropped, outcome.Code ?? ErrorCodes.RequestInvalid);
         }
 

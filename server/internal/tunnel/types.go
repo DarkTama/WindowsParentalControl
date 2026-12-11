@@ -25,6 +25,8 @@ const (
 // Message type names.
 const (
 	TypeHello   = "hello"
+	TypePing    = "ping" // PC to VPS keep-alive, answered with TypePong; lets the PC notice a dead VPS
+	TypePong    = "pong"
 	TypeWelcome = "welcome"
 	TypeReq     = "req"
 	TypeRes     = "res"

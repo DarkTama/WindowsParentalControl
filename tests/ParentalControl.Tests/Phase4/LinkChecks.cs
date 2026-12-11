@@ -52,6 +52,7 @@ internal static class LinkChecks
         var parent = UserRepository.Upsert("S-1-5-21-999999999-999999999-999999999-8203", "LinkParent", false);
         SettingsRepository.Set(SettingsRepository.KeyVpsEnabled, "true");
 
+        var oldResolve = LinkEndpoints.ResolveCallerSid;
         var rpc = new FakeRpc();
         var callerSid = (string?)kakak.Sid;
         var now = DateTime.Now;
@@ -114,6 +115,8 @@ internal static class LinkChecks
         finally
         {
             LinkEndpoints.Rpc = () => TunnelWorker.Current;
+            LinkEndpoints.Now = () => DateTime.Now;
+            LinkEndpoints.ResolveCallerSid = oldResolve;
             SettingsRepository.Set(SettingsRepository.KeyVpsEnabled, "false");
         }
     }

@@ -45,6 +45,10 @@ public sealed record QueueItem(long Seq, string ChildSid, string Kind, JsonEleme
 public sealed record Ack(long Seq, string Result, string? Code = null)
 { public string Type { get; init; } = "ack"; }
 
+/// <summary>PC to VPS keep-alive, answered with {"type":"pong"}. Not in the golden fixtures (carries nothing). Go: tunnel.TypePing.</summary>
+public sealed record Ping(int V = 1)
+{ public string Type { get; init; } = "ping"; }
+
 /// <summary>Wire protocol shared with the Go server (golden fixtures in server/internal/tunnel/testdata/protocol).</summary>
 public static class VpsProtocol
 {

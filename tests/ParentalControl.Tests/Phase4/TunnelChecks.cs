@@ -130,9 +130,41 @@ internal static class TunnelChecks
             SettingsRepository.Set(SettingsRepository.KeyVpsUrl, "");
             UserRepository.DeleteBySid(kakak.Sid);
         }
+        DeadPeerCheck();
         Console.WriteLine("✅ Tunnel Client Passed.");
     }
 
+
+    /// <summary>A VPS that answers one app ping and then goes silent is declared dead and the worker reconnects.</summary>
+    private static void DeadPeerCheck()
+    {
+        var (oldPing, oldDead) = (TunnelWorker.PingEvery, TunnelWorker.DeadAfter);
+        TunnelWorker.PingEvery = TimeSpan.FromMilliseconds(200);
+        TunnelWorker.DeadAfter = TimeSpan.FromSeconds(1);
+        using var vps = new FakeVps();
+        using var cts = new CancellationTokenSource();
+        var worker = new TunnelWorker(Phase4Host.Tracker, Phase4Host.Telegram, Phase4Host.Logger);
+        try
+        {
+            VpsSecretStore.Save("secret-two");
+            SettingsRepository.Set(SettingsRepository.KeyVpsUrl, vps.Url);
+            SettingsRepository.Set(SettingsRepository.KeyVpsEnabled, "true");
+            worker.StartAsync(cts.Token).GetAwaiter().GetResult();
+            Debug.Assert(vps.Accept(TimeSpan.FromSeconds(15)) != null, "Dead peer: first connection");
+            Debug.Assert(vps.Next("ping", TimeSpan.FromSeconds(10)) != null, "The worker pings the VPS");
+            vps.Send(new { type = "pong" });
+            // Silence from here on; the socket stays open, so only the app-level timeout can notice.
+            Debug.Assert(vps.Accept(TimeSpan.FromSeconds(20)) != null, "A silent VPS makes the worker reconnect");
+        }
+        finally
+        {
+            cts.Cancel();
+            worker.StopAsync(CancellationToken.None).GetAwaiter().GetResult();
+            (TunnelWorker.PingEvery, TunnelWorker.DeadAfter) = (oldPing, oldDead);
+            VpsPairing.Disconnect();
+            SettingsRepository.Set(SettingsRepository.KeyVpsUrl, "");
+        }
+    }
 
     internal static Res ViaTunnel(string method, string path, TunnelIdentity id, string? body)
     {

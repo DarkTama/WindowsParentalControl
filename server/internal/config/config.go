@@ -26,6 +26,9 @@ type Config struct {
 	Location *time.Location
 }
 
+// DefaultTunnelPath is the tunnel route when PCS_TUNNEL_PATH is not set.
+const DefaultTunnelPath = "/tunnel"
+
 // FromEnv builds a Config from getenv (os.Getenv in production).
 func FromEnv(getenv func(string) string) (Config, error) {
 	get := func(k, def string) string {
@@ -40,7 +43,7 @@ func FromEnv(getenv func(string) string) (Config, error) {
 		HTTPSAddr:  get("PCS_HTTPS_ADDR", ":443"),
 		HTTPAddr:   get("PCS_HTTP_ADDR", ":80"),
 		TLSMode:    get("PCS_TLS_MODE", "autocert"),
-		TunnelPath: get("PCS_TUNNEL_PATH", "/tunnel"),
+		TunnelPath: get("PCS_TUNNEL_PATH", DefaultTunnelPath),
 		LogLevel:   get("PCS_LOG_LEVEL", "info"),
 		CertFile:   get("PCS_TLS_CERT", ""),
 		KeyFile:    get("PCS_TLS_KEY", ""),

@@ -5,7 +5,9 @@ using ParentalControl.Admin.ViewModels;
 using ParentalControl.Admin.Views;
 using ParentalControl.Core;
 using ParentalControl.Core.Data;
+using ParentalControl.Core.Models;
 using ParentalControl.Core.Setup;
+using ParentalControl.Core.Vps;
 
 namespace ParentalControl.UiSmoke;
 
@@ -71,6 +73,53 @@ internal static class AdminCases
             status.Totp.ActivateCommand.Execute(null);
             return view;
         });
+    }
+
+    // The VPS card in its three states. Each case sets the pairing it needs and clears it again, so the others stay unpaired.
+    public static IEnumerable<(string Name, Func<FrameworkElement> Build)> VpsCards()
+    {
+        yield return ("admin-page-vps-unpaired", () => VpsPage(paired: false, connected: false, passkey: false));
+        yield return ("admin-page-vps-paired-offline", () => VpsPage(paired: true, connected: false, passkey: false));
+        yield return ("admin-page-vps-connected", () => VpsPage(paired: true, connected: true, passkey: false));
+        yield return ("admin-page-vps-passkey-qr", () => VpsPage(paired: true, connected: true, passkey: true));
+        yield return ("admin-page-vps-error-narrow", () => VpsPage(paired: false, connected: false, passkey: false, width: 544, pairFails: true));
+    }
+
+    private static StatusView VpsPage(bool paired, bool connected, bool passkey, double width = 704, bool pairFails = false)
+    {
+        Seed(totp: true);
+        SettingsRepository.Set(SettingsRepository.KeyVpsUrl, paired ? "https://pc.example.com" : "");
+        SettingsRepository.Set(SettingsRepository.KeyVpsEnabled, paired ? "true" : "false");
+        if (paired) VpsSecretStore.Save("smoke-secret"); else VpsSecretStore.Clear();
+        EventRepository.LogEvent("", connected ? EventType.VPS_CONNECTED : EventType.VPS_DISCONNECTED);
+
+        var vps = new VpsSectionModel(
+            pair: (_, _) => Task.FromResult(new PairResult(false, "rejected")),
+            enroll: (_, _) => Task.FromResult(new EnrollOutcome("https://pc.example.com/enroll?t=0123456789abcdef0123456789abcdef", null)),
+            confirm: _ => true, copy: _ => true);
+        var view = new StatusView { DataContext = new StatusViewModel(() => { }, Lan, vps), Width = width };
+
+        // The model's own rules, checked where the WPF types are available: the unit tests do not reference Admin.
+        Check(vps.IsPaired == paired, "IsPaired follows the saved pairing");
+        Check(vps.IsConnected == (paired && connected), "IsConnected needs a pairing and a connect event");
+        if (passkey)
+        {
+            vps.CreatePasskeyLinkCommand.Execute(null);
+            Check(vps.PasskeyUrl != null && vps.PasskeyQr != null && vps.PasskeyCountdown.Length > 0, "The passkey link, its QR and countdown show");
+        }
+        if (pairFails)
+        {
+            vps.Address = "https://pc.example.com";
+            vps.Code = "123456";
+            vps.PairCommand.Execute(null);
+            Check(vps.Status.Length > 0 && !vps.IsPaired, "A refused code shows a message and stays unpaired");
+        }
+        return view;
+    }
+
+    private static void Check(bool ok, string what)
+    {
+        if (!ok) throw new InvalidOperationException("VPS card check failed: " + what);
     }
 
     private const string LongName = "Muhammad_Alexander_Raka_Pratama_Wijayaku"; // 40 characters

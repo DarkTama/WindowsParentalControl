@@ -52,5 +52,20 @@
   "offline.kind_schedule": "Ubah jadwal",
   "offline.st_queued": "Menunggu PC",
   "offline.st_applied": "Sudah dikirim ke orang tua",
-  "offline.st_dropped": "Tidak dikirim"
+  "offline.st_dropped": "Tidak dikirim",
+  "link.title": "Hubungkan HP",
+  "link.loading": "Memeriksa kode...",
+  "link.ask": "Hubungkan HP ini ke akun {name}?",
+  "link.deviceName": "Nama HP",
+  "link.button": "Hubungkan",
+  "link.working": "Menghubungkan...",
+  "link.done": "HP terhubung ke akun {name}.",
+  "link.pending": "HP terhubung. Menunggu persetujuan orang tua.",
+  "link.open": "Buka halaman permintaan",
+  "link.invalid": "Kode kedaluwarsa, buat lagi di PC.",
+  "link.deviceCap": "Akun ini sudah punya 5 HP. Minta orang tua mencabut salah satu.",
+  "link.tooMany": "Terlalu banyak percobaan. Coba lagi beberapa menit lagi.",
+  "link.failed": "Gagal menghubungkan. Coba lagi.",
+  "unlinked.title": "HP belum terhubung",
+  "unlinked.body": "Buka Agent di PC lalu pilih Hubungkan HP, kemudian pindai kodenya dengan HP ini."
 }

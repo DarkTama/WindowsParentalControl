@@ -376,7 +376,7 @@ func (s *Service) Compose(r *http.Request) app.Identity {
 func (s *Service) Mount(mux *http.ServeMux) {
 	mux.HandleFunc("GET /link", s.servePage("link.html"))
 	mux.HandleFunc("GET /v/unlinked.html", s.servePage("unlinked.html"))
-	for _, f := range []string{"link.js", "unlinked.js", "link.css", "link.i18n.json"} {
+	for _, f := range []string{"link.js", "unlinked.js", "link.css"} {
 		mux.HandleFunc("GET /v/"+f, s.servePage(f))
 	}
 	mux.HandleFunc("POST /api/vps/link/peek", s.handlePeek)
