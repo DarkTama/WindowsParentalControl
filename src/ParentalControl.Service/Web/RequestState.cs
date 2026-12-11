@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http;
 using ParentalControl.Core.Data;
 using ParentalControl.Core.Models;
 using ParentalControl.Core.Services;
+using ParentalControl.Service.Tunnel;
 
 namespace ParentalControl.Service.Web;
 
@@ -46,6 +47,22 @@ public static class RequestState
     /// <summary>Picks whose portal to show; see <see cref="PortalUser.Resolve"/>.</summary>
     public static (User? User, bool IsAdminTesting) ResolveRequestUser(HttpContext ctx, SessionTracker sessionTracker)
     {
+        // Through the VPS the PC's console and the "?user=" are not evidence of anything: identity decides.
+        if (ctx.TunnelIdentity() is { } tunnelled)
+        {
+            switch (tunnelled.Role)
+            {
+                case "child":
+                    return (TunnelGate.LinkedChild(tunnelled), false);
+                case "admin":
+                    var testing = PortalUser.Resolve(ctx.Request.Query["user"].ToString(), null, false,
+                        UserRepository.GetAll().Where(u => u.IsRestricted).ToList());
+                    return (testing.User, testing.User != null);
+                default:
+                    return (null, false);
+            }
+        }
+
         var consoleSession = sessionTracker.GetConsoleSession();
         var consoleUser = consoleSession != null ? UserRepository.GetBySid(consoleSession.UserSid) : null;
         var remote = ctx.Connection.RemoteIpAddress;

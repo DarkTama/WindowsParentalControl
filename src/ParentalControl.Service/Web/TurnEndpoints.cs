@@ -8,6 +8,7 @@ using ParentalControl.Core.Models;
 using ParentalControl.Core.Platform;
 using ParentalControl.Core.Services;
 using ParentalControl.Core.Turns;
+using ParentalControl.Service.Tunnel;
 
 namespace ParentalControl.Service.Web;
 
@@ -25,7 +26,7 @@ public static class TurnEndpoints
 
             var now = DateTime.Now;
             var children = Children();
-            var me = Find(children, ctx.Request.Query["user"].ToString());
+            var me = Find(children, ctx.ClaimedUsername(ctx.Request.Query["user"].ToString()));
             var active = tracker.GetConsoleUser()?.Id;
             var board = TurnService.Board(active, now);
             var code = Refusal(me, active, now);
@@ -56,7 +57,7 @@ public static class TurnEndpoints
         {
             if (await ReadBodyAsync(ctx) is not { } body) return InvalidPayload();
 
-            var requester = Find(Children(), Text(body, "username"));
+            var requester = Find(Children(), ctx.ClaimedUsername(Text(body, "username")));
             var holder = tracker.GetConsoleUser();
             var result = TurnService.Create(requester?.Id ?? 0, holder?.Id, DateTime.Now);
             if (result.Request is not { } request)
@@ -78,7 +79,7 @@ public static class TurnEndpoints
         {
             if (await ReadBodyAsync(ctx) is not { } body || Number(body, "requestId") is not { } id) return InvalidPayload();
 
-            var requester = Find(Children(), Text(body, "username"));
+            var requester = Find(Children(), ctx.ClaimedUsername(Text(body, "username")));
             if (requester == null)
                 return ApiError.Result(ErrorCodes.TurnUnknownChild, RefusalText(ErrorCodes.TurnUnknownChild));
 
