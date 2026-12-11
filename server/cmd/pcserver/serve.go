@@ -62,8 +62,18 @@ func serve(getenv func(string) string, stderr *os.File) int {
 	}
 	defer db.Close()
 
+	keep, err := backupKeep(getenv)
+	if err != nil {
+		fmt.Fprintln(stderr, "pcserver:", err)
+		return 2
+	}
+	startDailyBackup(db, backupDir(cfg.DataDir), keep, log, time.Now)
+
 	d := app.Deps{Cfg: cfg, DB: db, Log: log, Limits: app.DefaultLimits(), Now: time.Now}
 	handler := buildHandler(d)
+	if cfg.TLSMode == "proxy" {
+		handler = trustProxy(handler)
+	}
 
 	srv := &http.Server{Addr: cfg.HTTPSAddr, Handler: handler, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
 	var httpSrv *http.Server

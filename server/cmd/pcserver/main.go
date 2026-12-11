@@ -28,7 +28,9 @@ func run(args []string, getenv func(string) string, stdout, stderr *os.File) int
 		return adminInvite(getenv, stdout, stderr)
 	case "sessions":
 		return sessionsCmd(args, getenv, stdout, stderr)
-	case "backup", "pc":
+	case "backup":
+		return backupCmd(args, getenv, stdout, stderr)
+	case "pc":
 		fmt.Fprintf(stderr, "pcserver %s: not implemented\n", cmd)
 		return 2
 	default:
