@@ -1,4 +1,4 @@
-// Jadwal tab (#/jadwal): child pills, the week and upcoming exceptions, read only.
+// Jadwal tab (#/jadwal): child pills, presets and the dated week. A date opens its exception sheet.
 // The bits shared with the editor page are exported from here.
 import { t } from '/assets/js/i18n.js';
 import { el } from '/assets/js/components/dom.js';
@@ -6,6 +6,8 @@ import { dateLabel } from '/assets/js/components/date-label.js';
 import { store } from '/assets/js/admin/store.js';
 import { api } from '/assets/js/admin/api.js';
 import { applyOnline, skeleton, noChildren } from '/assets/js/admin/ui.js';
+import * as model from '/assets/js/admin/schedule-model.js';
+import { openExceptionSheet, openRangeSheet, openUntilSheet, todayIso } from '/assets/js/admin/tabs/exception-sheet.js';
 
 const DAY_KEYS = ['admin.day.sun', 'admin.day.mon', 'admin.day.tue', 'admin.day.wed', 'admin.day.thu', 'admin.day.fri', 'admin.day.sat'];
 
@@ -13,14 +15,6 @@ export const dayName = dayOfWeek => t(DAY_KEYS[dayOfWeek]);
 
 export const summary = ({ dailyMinutes, scheduleStart, scheduleEnd }) =>
   t('admin.sched.summary', { m: dailyMinutes, start: scheduleStart, end: scheduleEnd });
-
-export function exceptionItem(exception, action) {
-  return el('li', { class: 'sched-exception' },
-    el('div', { class: 'sched-exception-text' },
-      el('div', { class: 'sched-exception-date' }, dateLabel(exception.date)),
-      el('div', { class: 'sched-exception-detail' }, summary(exception))),
-    action || null);
-}
 
 export const loadSchedule = userId => api(`/api/admin/schedule?userId=${encodeURIComponent(userId)}`);
 
@@ -42,6 +36,7 @@ export function mount(root) {
   let failed = false;
   let request = 0;
   let shown = '';
+  let page = 0; // weeks ahead of today
 
   const editorHref = child => `#/jadwal/${encodeURIComponent(child.username)}`;
 
@@ -57,34 +52,74 @@ export function mount(root) {
     if (mine === request) render();
   }
 
-  // Without a limit the server's values are only the editor's starting point, so they are not shown.
-  function week() {
-    if (!data.hasLimit && !data.days.some(day => day.isCustom)) {
-      return el('section', { class: 'card stack' },
-        el('h3', { class: 'sched-heading' }, t('admin.home.no_limit')),
-        el('p', { class: 'hint' }, t('admin.sched.no_limit_hint')));
-    }
-    const today = new Date().getDay();
-    return el('section', { class: 'card sched-week' },
-      el('h3', { class: 'sched-heading' }, t('admin.sched.week')),
-      el('ul', { class: 'sched-list' }, data.days.map(day => {
-        const isToday = day.dayOfWeek === today;
-        const tags = [isToday && t('admin.sched.today'), day.isCustom && t('admin.sched.custom')].filter(Boolean);
-        return el('li', { class: `sched-week-row${isToday ? ' is-today' : ''}`, 'aria-current': isToday ? 'date' : null },
-          el('span', { class: 'sched-week-day' },
-            el('span', { class: 'sched-week-name' }, dayName(day.dayOfWeek)),
-            tags.length ? el('span', { class: 'sched-week-tag' }, tags.join(' · ')) : null),
-          el('span', { class: 'sched-week-value' }, data.hasLimit || day.isCustom ? summary(day) : t('admin.home.no_limit')));
-      })));
+  const hasValues = date => data.hasLimit || data.days.find(d => d.dayOfWeek === model.weekdayOf(date)).isCustom;
+
+  function openDate(date) {
+    const { exceptionId, ...values } = model.effectiveFor(data, date);
+    openExceptionSheet({ userId, date, values, existingId: exceptionId, onSaved: load });
   }
 
-  function exceptions() {
-    const list = data.upcomingExceptions || [];
+  function presets() {
+    const preset = (key, label, onClick) => el('button', {
+      type: 'button', class: 'btn btn-small', 'data-key': key, 'data-needs-pc': true, onClick
+    }, label);
+    return el('div', { class: 'sched-quick' },
+      el('h3', { class: 'field-label' }, t('admin.sched.presets')),
+      el('div', { class: 'sched-quick-buttons' },
+        preset('until', t('admin.sched.preset_until'), () => openUntilSheet({ userId, schedule: data, onSaved: load })),
+        preset('tomorrow', t('admin.sched.preset_tomorrow'), () => {
+          const date = model.addDays(todayIso(), 1);
+          openExceptionSheet({
+            userId, date, values: model.holidayValues(data),
+            existingId: model.effectiveFor(data, date).exceptionId, onSaved: load
+          });
+        }),
+        preset('range', t('admin.sched.preset_range'), () =>
+          openRangeSheet({ userId, values: model.holidayValues(data), onSaved: load }))));
+  }
+
+  function noLimit() {
+    if (data.hasLimit || data.days.some(day => day.isCustom)) return null;
     return el('section', { class: 'card stack' },
-      el('h3', { class: 'sched-heading' }, t('admin.sched.exceptions')),
-      list.length
-        ? el('ul', { class: 'sched-list sched-exceptions' }, list.map(e => exceptionItem(e)))
-        : el('p', { class: 'hint' }, t('admin.sched.no_exceptions')));
+      el('h3', { class: 'sched-heading' }, t('admin.home.no_limit')),
+      el('p', { class: 'hint' }, t('admin.sched.no_limit_hint')));
+  }
+
+  function dateRow(date) {
+    const day = model.effectiveFor(data, date);
+    const isToday = date === todayIso();
+    const isException = day.exceptionId !== null;
+    const custom = !isException && data.days.find(d => d.dayOfWeek === model.weekdayOf(date)).isCustom;
+    const tags = [
+      isToday && t('admin.sched.today'),
+      isException ? t('admin.sched.exception_tag') : custom && t('admin.sched.custom')
+    ].filter(Boolean);
+    return el('li', {},
+      el('button', {
+        type: 'button', class: `sched-date${isToday ? ' is-today' : ''}${isException ? ' is-exception' : ''}`,
+        'aria-current': isToday ? 'date' : null, 'data-key': date, 'data-needs-pc': true,
+        onClick: () => openDate(date)
+      },
+        el('span', { class: 'sched-week-day' },
+          el('span', { class: 'sched-week-name' }, dateLabel(date)),
+          tags.length ? el('span', { class: 'sched-week-tag' }, tags.join(' · ')) : null),
+        el('span', { class: 'sched-week-value' },
+          isException || hasValues(date) ? summary(day) : t('admin.home.no_limit'))));
+  }
+
+  function calendar() {
+    const first = model.addDays(todayIso(), page * 7);
+    const dates = Array.from({ length: 7 }, (_, i) => model.addDays(first, i));
+    const pager = (key, label, step, disabled) => el('button', {
+      type: 'button', class: 'btn btn-small', 'data-key': key, disabled,
+      onClick: () => { page += step; render(); }
+    }, label);
+    return el('section', { class: 'card sched-week' },
+      el('h3', { class: 'sched-heading' }, t('admin.sched.week')),
+      el('div', { class: 'sched-pager' },
+        pager('prev', t('admin.sched.prev_week'), -1, page === 0),
+        pager('next', t('admin.sched.next_week'), 1, false)),
+      el('ul', { class: 'sched-list' }, dates.map(dateRow)));
   }
 
   function actions(child) {
@@ -102,15 +137,17 @@ export function mount(root) {
     const child = children?.find(c => c.userId === selected) || children?.[0] || null;
     if (child && child.userId !== userId) {
       userId = selected = child.userId;
+      page = 0;
       data = null;
       load();
     }
     // The store notifies on every poll; rebuilding then would drop focus.
-    const signature = JSON.stringify([!!store.data, children?.map(c => [c.userId, c.username]), userId, data, failed, new Date().getDay()]);
+    const signature = JSON.stringify([!!store.data, children?.map(c => [c.userId, c.username]), userId, data, failed, page, todayIso()]);
     if (signature === shown) return;
     shown = signature;
 
-    const focused = root.contains(document.activeElement) ? document.activeElement.dataset.user : null;
+    const active = root.contains(document.activeElement) ? document.activeElement.dataset : {};
+    const focused = active.user ? `[data-user="${active.user}"]` : active.key ? `[data-key="${active.key}"]` : null;
     root.replaceChildren(...[
       el('h2', { class: 'view-title' }, t('admin.nav.schedule')),
       !store.data ? skeleton() : !child ? noChildren() : [
@@ -120,11 +157,11 @@ export function mount(root) {
           onClick: () => { selected = c.userId; render(); }
         }, el('span', {}, c.username)))),
         failed ? loadError(() => { load(); render(); })
-          : data ? [week(), exceptions(), actions(child)]
+          : data ? [noLimit(), presets(), calendar(), actions(child)]
             : skeleton(1)
       ]
-    ].flat(Infinity));
-    if (focused) root.querySelector(`[data-user="${focused}"]`)?.focus();
+    ].flat(Infinity).filter(Boolean));
+    if (focused) root.querySelector(focused)?.focus();
     applyOnline(root);
   }
 

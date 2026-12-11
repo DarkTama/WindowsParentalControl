@@ -78,6 +78,76 @@ export function isDirty(a, b) {
   return key(a) !== key(b);
 }
 
+// ── Dated schedule: exceptions, presets and overlaps ──
+// Dates are "yyyy-MM-dd", times "HH:mm". A schedule is the GET /api/admin/schedule answer.
+
+const utc = iso => new Date(`${iso}T00:00:00Z`);
+
+export function addDays(iso, count) {
+  const date = utc(iso);
+  date.setUTCDate(date.getUTCDate() + count);
+  return date.toISOString().slice(0, 10);
+}
+
+export const weekdayOf = iso => utc(iso).getUTCDay();
+
+// What applies on a date: its exception, else that weekday (which already falls back to the standard).
+export function effectiveFor(schedule, iso) {
+  const exception = (schedule.upcomingExceptions || []).find(e => e.date === iso);
+  const source = exception || schedule.days.find(d => d.dayOfWeek === weekdayOf(iso));
+  return { ...values(source), exceptionId: exception ? exception.id : null };
+}
+
+const toClock = time => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+
+// "Today until end": the allowance is raised so the child can really use the PC until then.
+// totalAllowed is today's server total; its difference from the limit is the extra (or taken) time.
+export function untilPreset(day, { usedMinutes, totalAllowed }, now, end) {
+  if (!end || end <= now || end <= day.scheduleStart) return null;
+  const bonus = totalAllowed - day.dailyMinutes;
+  const from = Math.max(toClock(now), toClock(day.scheduleStart));
+  const needed = usedMinutes + (toClock(end) - from) - bonus;
+  return {
+    dailyMinutes: Math.min(MAX_MINUTES, Math.max(1, day.dailyMinutes, needed)),
+    scheduleStart: day.scheduleStart,
+    scheduleEnd: end
+  };
+}
+
+// A day off gets the Saturday schedule.
+export function holidayValues(schedule) {
+  const saturday = schedule.days.find(d => d.dayOfWeek === 6);
+  return values(saturday && (schedule.hasLimit || saturday.isCustom) ? saturday : PRESETS.weekend.values);
+}
+
+// Where a day's window meets another child's window on the same weekday.
+export function overlaps(day, siblings) {
+  if (!day.scheduleStart || !day.scheduleEnd) return [];
+  return siblings.flatMap(({ username, days }) => {
+    const other = days.find(d => d.dayOfWeek === day.dayOfWeek);
+    if (!other) return [];
+    const start = day.scheduleStart > other.scheduleStart ? day.scheduleStart : other.scheduleStart;
+    const end = day.scheduleEnd < other.scheduleEnd ? day.scheduleEnd : other.scheduleEnd;
+    return start < end ? [{ username, start, end }] : [];
+  });
+}
+
+// Consecutive dates with the same values become one range. The list is sorted by date.
+export function groupExceptions(list) {
+  const groups = [];
+  for (const exception of list) {
+    const last = groups[groups.length - 1];
+    if (last && addDays(last.to, 1) === exception.date
+      && JSON.stringify(values(last)) === JSON.stringify(values(exception))) {
+      last.to = exception.date;
+      last.ids.push(exception.id);
+    } else {
+      groups.push({ from: exception.date, to: exception.date, ...values(exception), ids: [exception.id] });
+    }
+  }
+  return groups;
+}
+
 export function toPayload(userId, draft) {
   return {
     userId,
