@@ -52,7 +52,7 @@
             <!-- ═══ EXPANDED WIDGET ═══ -->
             <Border x:Name="ExpandedPanel"
                     Width="240"
-                    Height="192"
+                    MinHeight="192"
                     Background="{DynamicResource --surface}"
                     BorderBrush="{DynamicResource --line}"
                     BorderThickness="1.5"
@@ -109,6 +109,9 @@
                                 <TextBlock x:Name="CurfewText" Text="{DynamicResource agent.widget.window_unknown}" FontSize="10"
                                            Foreground="{DynamicResource --fg-muted}" TextTrimming="CharacterEllipsis" />
                             </DockPanel>
+                            <!-- Turns: shown when two or more children share this PC. -->
+                            <TextBlock x:Name="TurnBoardText" FontSize="11" Foreground="{DynamicResource --fg}"
+                                       TextWrapping="Wrap" TextAlignment="Center" Margin="0,4,0,0" Visibility="Collapsed" />
                         </StackPanel>
                     </Border>
 

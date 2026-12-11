@@ -39,7 +39,7 @@ internal static class GuardChecks
         XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
         var keys = XDocument.Load(Path.Combine(src, "Shared/Strings.id.xaml")).Root!.Elements().Select(e => (string)e.Attribute(x + "Key")!).ToHashSet();
         var all = string.Join("\n", files.Concat(Directory.EnumerateFiles(Path.Combine(src, "ParentalControl.Core/Setup"), "*.cs")).Select(File.ReadAllText));
-        var used = Regex.Matches(all, @"\b(?:admin|agent)\.[a-z_]+(?:\.[a-z_]+)*\b").Select(m => m.Value).ToHashSet();
+        var used = Regex.Matches(all, @"\b(?:admin|agent)\.[a-z0-9_]+(?:\.[a-z0-9_]+)*\b").Select(m => m.Value).ToHashSet();
         Debug.Assert(!used.Except(keys).Any(), "Missing strings: " + string.Join(", ", used.Except(keys)));
         Debug.Assert(!keys.Except(used).Any(), "Unused strings: " + string.Join(", ", keys.Except(used)));
 
