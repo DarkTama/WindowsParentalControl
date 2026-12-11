@@ -364,5 +364,15 @@
   "error.request.disabled": "Permintaan tambahan waktu dinonaktifkan oleh administrator.",
   "error.request.pending": "Anda masih memiliki permintaan yang sedang menunggu keputusan administrator.",
   "error.request.limit_reached": "Anda telah mencapai batas maksimal ({max}) permintaan untuk hari ini.",
-  "error.request.bad_date": "Tanggal sasaran tidak valid."
+  "error.request.bad_date": "Tanggal sasaran tidak valid.",
+  "admin.apps.title": "Aplikasi yang sering dipakai",
+  "admin.apps.pick_child": "Pilih satu anak untuk melihat aplikasinya.",
+  "admin.apps.chip7": "7 hari",
+  "admin.apps.chip30": "30 hari",
+  "admin.apps.totals": "7 hari {week} · 30 hari {month}",
+  "admin.apps.last_used": "Terakhir dipakai {date}",
+  "admin.apps.show_all": "Tampilkan semua ({n})",
+  "admin.apps.none": "Tidak ada aplikasi yang dipakai dalam periode ini.",
+  "admin.apps.note": "Hanya waktu aplikasi di latar depan, 30 hari terakhir.",
+  "admin.apps.fail": "Daftar aplikasi belum bisa dimuat."
 }
