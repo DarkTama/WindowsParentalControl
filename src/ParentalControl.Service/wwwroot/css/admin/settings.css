@@ -32,3 +32,22 @@
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
   margin: 2px 0 0; color: var(--fg-muted); font-size: 13px; line-height: 1.4; overflow-wrap: anywhere;
 }
+
+/* Linked phones and passkeys (settings-vps.js). Names come from outside, so every text wraps. */
+.vps-body { min-width: 0; }
+.vps-body .banner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.vps-group { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.vps-child { margin: 0; color: var(--fg-strong); font-size: 14px; overflow-wrap: anywhere; }
+.vps-list { margin: 0; padding: 0; list-style: none; }
+.vps-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.vps-list > .vps-row:first-child { border-top: 0; }
+.vps-main { flex: 1; min-width: 0; }
+.vps-name { margin: 0; color: var(--fg-strong); font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.vps-meta { margin: 2px 0 0; color: var(--fg-muted); font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
+.vps-badge { margin: 4px 0 0; color: var(--warning); font-size: 13px; font-weight: 600; }
+.vps-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; flex-shrink: 0; }
+@media (max-width: 480px) {
+  .vps-row { flex-direction: column; align-items: stretch; gap: 8px; }
+  .vps-actions { justify-content: stretch; }
+  .vps-actions .btn { flex: 1 1 auto; }
+}

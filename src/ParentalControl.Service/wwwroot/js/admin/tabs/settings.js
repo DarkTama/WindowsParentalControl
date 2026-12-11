@@ -12,6 +12,7 @@ import { store } from '/assets/js/admin/store.js';
 import { runAction, isBusy, toast, confirmSheet, changeLanguage, skeleton } from '/assets/js/admin/ui.js';
 import { getTheme, setTheme } from '/assets/js/theme.js';
 import { messagesSection } from '/assets/js/admin/tabs/settings-messages.js';
+import { vpsSection } from '/assets/js/admin/tabs/settings-vps.js';
 
 const LANG_OPTIONS = [
   { value: 'id', key: 'common.lang.id' },
@@ -364,7 +365,8 @@ export function mount(root) {
   const title = el('h2', { class: 'view-title' }, t('admin.nav.settings'));
   const device = deviceSection();
   const serverSlot = el('div', { class: 'stack' }, skeleton(2));
-  root.replaceChildren(title, device, serverSlot);
+  const vps = vpsSection();
+  root.replaceChildren(title, device, serverSlot, vps.root);
 
   let server = null;
   const update = () => {
@@ -378,7 +380,7 @@ export function mount(root) {
   update();
 
   return {
-    unmount: unsubscribe,
+    unmount: () => { unsubscribe(); vps.unmount(); },
     // Unsaved warning and request edits are asked about before the view goes; a discard lets it go.
     canLeave: async () => {
       if (!server?.limitsDirty()) return true;
