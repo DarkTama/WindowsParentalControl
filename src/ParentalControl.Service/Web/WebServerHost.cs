@@ -384,6 +384,13 @@ public sealed class WebServerHost : BackgroundService
             var remainingSeconds = Math.Min(dailySec, curfewSec);
             var isCurfewClamped = curfewSec < dailySec;
 
+            var turn = TurnEndpoints.ForHolder(user.Id, DateTime.Now);
+            // The countdown on the widget never runs past the moment the turn passes.
+            if (turn is { Status: "COUNTDOWN" }) remainingSeconds = Math.Min(remainingSeconds, turn.LockSeconds);
+            var turnBoard = UserRepository.GetAll().Count(u => u.IsRestricted) < 2
+                ? null
+                : TurnEndpoints.Board(_sessionTracker.GetConsoleUser()?.Id, DateTime.Now);
+
             var latestReq = GraceRequestRepository.GetLatestRequest(user.Id);
             int? lastDeclinedId = null;
             string? lastDeclinedReason = null;
@@ -426,7 +433,9 @@ public sealed class WebServerHost : BackgroundService
                 captureRequested,
                 watchIntervalSeconds = watchInterval,
                 language = SettingsRepository.Get(SettingsRepository.KeyLanguagePreset, "id"),
-                activePrompt = activePromptObj
+                activePrompt = activePromptObj,
+                turn,
+                turnBoard
             });
         });
 
@@ -814,6 +823,8 @@ public sealed class WebServerHost : BackgroundService
 
             return Results.Ok(new
             {
+                turn = TurnEndpoints.Board(_sessionTracker.GetConsoleUser()?.Id, DateTime.Now),
+                turns = TurnEndpoints.LiveTurns(DateTime.Now),
                 sessions = sessionList,
                 children,
                 events = recentEvents,
@@ -1514,6 +1525,7 @@ public sealed class WebServerHost : BackgroundService
                 languagePreset = SettingsRepository.Get(SettingsRepository.KeyLanguagePreset, "id"),
                 alertIntervals = SettingsRepository.Get(SettingsRepository.KeyAlertIntervals, "15,5,1"),
                 maxDailyRequests = SettingsRepository.GetMaxDailyRequests(),
+                turnWrapUpMinutes = SettingsRepository.GetTurnWrapUpMinutes(),
                 messages = SettingsInput.MessageNames.ToDictionary(m => m.Key, m => SettingsRepository.GetMessage(m.Value)),
                 messageDefaults = ChildMessageDefaults()
             });

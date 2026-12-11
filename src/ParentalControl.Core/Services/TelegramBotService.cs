@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using ParentalControl.Core.Data;
 using ParentalControl.Core.Models;
 using ParentalControl.Core.Platform;
+using ParentalControl.Core.Turns;
 
 namespace ParentalControl.Core.Services;
 
@@ -327,6 +328,19 @@ public sealed class TelegramBotService
             return;
         }
 
+        // Turn requests have their own ids, so they are handled before the grace request lookup.
+        if (action is "turn_ok" or "turn_no")
+        {
+            var turnLang = PopupText.Language();
+            var approve = action == "turn_ok";
+            var decided = int.TryParse(parts[1], out var turnId) && int.TryParse(parts[2], out var turnMinutes)
+                && TurnService.Decide(turnId, approve ? "approve" : "decline", approve ? turnMinutes : null, null, DateTime.Now);
+            var outcome = BuildTurnDecisionText(decided, approve, turnLang);
+            await AnswerCallbackQueryAsync(botToken, callbackId, outcome);
+            await EditMessageTextAsync(botToken, configuredChatId, messageId,
+                EscapeMarkdown(messageNode?["text"]?.ToString() ?? "") + "\n\n" + outcome);
+            return;
+        }
 
         if (!int.TryParse(parts[1], out var requestId))
         {
@@ -1054,6 +1068,70 @@ public sealed class TelegramBotService
         return success;
     }
 
+    /// <summary>The escalated turn the parent decides on; <paramref name="reason"/> is "refused" or "no_answer".</summary>
+    public static (string Text, object Keyboard) BuildTurnEscalation(int requestId, string requester, string holder, string reason, int wrapUp, string lang)
+    {
+        var en = lang == "en";
+        requester = EscapeMarkdown(requester);
+        holder = EscapeMarkdown(holder);
+        var answer = reason == "no_answer"
+            ? en ? $"{holder} did not answer." : $"{holder} tidak menjawab."
+            : en ? $"{holder} said not now." : $"{holder} bilang nanti dulu.";
+        var text = en
+            ? $"*Turn request*\n{requester} asked for a turn. {answer}"
+            : $"*Permintaan giliran*\n{requester} minta giliran. {answer}";
+
+        var keyboard = new
+        {
+            inline_keyboard = new object[][]
+            {
+                [new { text = en ? $"Approve ({wrapUp} min to wrap up)" : $"Setujui (selesaikan dalam {wrapUp} menit)", callback_data = $"turn_ok:{requestId}:{wrapUp}" }],
+                [new { text = en ? "Decline" : "Tolak", callback_data = $"turn_no:{requestId}:0" }]
+            }
+        };
+        return (text, keyboard);
+    }
+
+    /// <summary>Plain text: used as a callback toast and appended to the message.</summary>
+    public static string BuildTurnDecisionText(bool decided, bool approve, string lang) => (decided, approve) switch
+    {
+        (false, _) => lang == "en" ? "Already decided." : "Sudah diputuskan sebelumnya.",
+        (true, true) => lang == "en" ? "Turn approved." : "Giliran disetujui.",
+        _ => lang == "en" ? "Turn declined." : "Giliran ditolak."
+    };
+
+    /// <summary>The escalation message while the request still waits for a parent today, else null.</summary>
+    public static (string Text, object Keyboard)? PendingTurnEscalation(int requestId, DateTime now, string lang)
+    {
+        var row = TurnRequestRepository.GetById(requestId);
+        if (row is not { Status: TurnStatus.ESCALATED } || row.CreatedAt.Date != now.Date) return null;
+
+        return BuildTurnEscalation(row.Id,
+            UserRepository.GetById(row.RequesterId)?.Username ?? "?",
+            UserRepository.GetById(row.HolderId)?.Username ?? "?",
+            row.EscalationReason ?? "refused", SettingsRepository.GetTurnWrapUpMinutes(), lang);
+    }
+
+    public async Task SendTurnEscalationAsync(int requestId)
+    {
+        var token = SettingsRepository.Get(SettingsRepository.KeyTelegramBotToken);
+        var chatId = SettingsRepository.Get(SettingsRepository.KeyTelegramChatId);
+        if (string.IsNullOrWhiteSpace(token) || string.IsNullOrWhiteSpace(chatId)) return;
+
+        var time = DateTime.Now;
+        // Asked again on each retry: nothing is sent once somebody has decided.
+        var sent = await SendWithRetryAsync(() => SendPendingTurnEscalationAsync(chatId, requestId));
+        if (!sent)
+        {
+            PendingNotificationRepository.Enqueue("TURN_ESCALATED", JsonSerializer.Serialize(new { requestId }), time);
+        }
+    }
+
+    /// <summary>True when sent, or when there is nothing left to send.</summary>
+    private async Task<bool> SendPendingTurnEscalationAsync(string chatId, int requestId) =>
+        PendingTurnEscalation(requestId, DateTime.Now, PopupText.Language()) is not { } message
+        || await SendTextMessageWithKeyboardAsync(chatId, message.Text, message.Keyboard);
+
     public async Task<bool> SendAdminSignInAlertAsync(int sessionId, string username, string machineName, DateTime time)
     {
         var token = SettingsRepository.Get(SettingsRepository.KeyTelegramBotToken);
@@ -1197,6 +1275,12 @@ public sealed class TelegramBotService
                         var (text, keyboard) = BuildAdminSignInAlert(payload.SessionId, payload.Username, payload.MachineName, item.EventTime, lang);
                         sent = await SendTextMessageWithKeyboardAsync(chatId, text, keyboard);
                     }
+                }
+
+                else if (item.NotificationType == "TURN_ESCALATED")
+                {
+                    using var payload = JsonDocument.Parse(item.PayloadJson);
+                    sent = await SendPendingTurnEscalationAsync(chatId, payload.RootElement.GetProperty("requestId").GetInt32());
                 }
 
                 if (sent)

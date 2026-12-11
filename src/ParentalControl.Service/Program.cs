@@ -15,6 +15,7 @@ builder.Services.AddSingleton(logger);
 builder.Services.AddSingleton<TelegramBotService>();
 builder.Services.AddSingleton<SessionTracker>();
 builder.Services.AddHostedService<UsageMonitorWorker>();
+builder.Services.AddHostedService<TurnWorker>();
 builder.Services.AddHostedService<TelegramWorker>();
 builder.Services.AddHostedService<WebServerHost>();
 if (WindowsServiceHelpers.IsWindowsService())
