@@ -4,6 +4,7 @@ import { initTheme, setTheme, getTheme } from '/assets/js/theme.js';
 import { initI18n, t, tn, setLang, applyI18n } from '/assets/js/i18n.js';
 import { initTurn, readMe, writeMe } from '/assets/js/request-turn.js';
 import { el } from '/assets/js/components/dom.js';
+import { portalMode } from '/assets/js/request-mode.js';
 
 const THEME_ORDER = ['system', 'light', 'dark'];
 
@@ -21,6 +22,9 @@ let activeTab = 'ext';
 let turn = null;         // only with two or more children
 let picking = false;     // the server cannot tell whose phone this is, so the page asks
 let chosen = null;       // the child picked on this phone (pc.me)
+let offline = null;      // the VPS answer while the PC is off: { queued: [...] }
+let offlinePanel = null;
+let watchId = 0;
 
 function currentLang() {
   return document.documentElement.lang === 'en' ? 'en' : 'id';
@@ -293,8 +297,55 @@ function renderPicker() {
   $('meHint').textContent = names.length === 0 ? t('error.request.no_child') : t('request.turn.choose');
 }
 
+// A queued ask: kind, minutes, status ('queued' | 'applied' | 'dropped') and, for a dropped one, code.
+function queuedLine(item) {
+  const what = item.kind === 'schedule_change' ? t('request.offline.kind.schedule_change')
+    : item.minutes ? t('request.offline.kind.extension_min', { m: item.minutes }) : t('request.offline.kind.extension');
+  const status = t(`request.offline.status.${item.status}`);
+  let text = `${what}: ${status}`;
+  if (item.status === 'dropped') {
+    const key = item.code ? `error.${item.code}` : null;
+    const reason = key ? t(key) : key;
+    text += ` (${reason && reason !== key ? reason : t('request.offline.dropped_generic')})`;
+  }
+  return text;
+}
+
+function renderOffline() {
+  const portal = $('portal');
+  portal.classList.add('pc-off');
+  portal.classList.remove('needs-child');
+  if (!offlinePanel) {
+    offlinePanel = el('section', { id: 'pcOffPanel', 'aria-live': 'polite' });
+    portal.querySelector('.header-row').after(offlinePanel);
+  }
+  const items = offline.queued ?? [];
+  const waiting = items.some(i => i.status === 'queued');
+  offlinePanel.replaceChildren(...[
+    el('div', { class: 'banner banner-error' }, el('strong', {}, t('request.offline.title')), el('br'), t('request.offline.body')),
+    items.length ? el('ul', { class: 'queue-list', 'aria-label': t('request.offline.queued') },
+      items.map(item => el('li', { class: `queue-item is-${item.status}` }, queuedLine(item)))) : null,
+    waiting ? el('p', { class: 'turn-hint' }, t('request.offline.waiting')) : null
+  ].filter(Boolean));
+  // Only the extension ask is possible without the PC's schedule; one waiting ask blocks another.
+  activeTab = 'ext';
+  $('tabBtnTurn').disabled = true;
+  $('formExt').hidden = submitted || waiting;
+  $('formExt').querySelectorAll('input, textarea, button').forEach(node => { node.disabled = !!sending; });
+  $('btnExt').textContent = sending === 'ext' ? t('request.ext.sending') : t('request.ext.submit');
+}
+
 function render() {
   renderControls();
+  const off = portalMode(offline ? { pcOffline: true } : state) === 'offline';
+  $('portal').classList.toggle('pc-off', off);
+  if (off) {
+    renderFeedback();
+    renderOffline();
+    return;
+  }
+  $('tabBtnTurn').disabled = false;
+  offlinePanel?.replaceChildren();
   if (!state) return;
   renderPicker();
   $('portal').classList.toggle('needs-child', !state.username);
@@ -328,6 +379,8 @@ const forChild = name => getState(`?user=${encodeURIComponent(name)}`);
 async function fetchState() {
   if (chosen) return forChild(chosen);
   const data = await getState(location.search);
+  // The PC is off: nothing to ask or show except the queue.
+  if (portalMode(data) === 'offline') return data;
   if (data.username) return data;
   picking = true;
   const stored = readMe();
@@ -337,12 +390,17 @@ async function fetchState() {
 }
 
 function useState(next) {
+  const mode = portalMode(next);
+  offline = mode === 'offline' ? next : null;
+  if (offline) return;
   const changed = next.username !== state?.username;
   state = next;
+  // Through the VPS the phone is one child: the page never asks "who is this".
+  if (mode === 'linked') picking = false;
   if (!state.username) return;
   if (changed) selectedDay = Math.max(0, state.days.findIndex(d => d.isToday));
   startCountdown();
-  if (!turn && state.availableUsers.length > 1) startTurns(state.availableUsers);
+  if (!turn && mode !== 'linked' && (state.availableUsers ?? []).length > 1) startTurns(state.availableUsers);
 }
 
 async function chooseChild(name) {
@@ -375,10 +433,14 @@ async function submit(kind, body, successText, failKey) {
     const res = await fetch('/api/request', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...body, username: state.username })
+      body: JSON.stringify({ ...body, username: state?.username })
     });
     const data = await res.json();
-    if (res.ok && data.success) {
+    if (res.status === 202 && data.queued) {
+      // The PC is off: the VPS keeps the ask and hands it over when the PC starts.
+      submitted = true;
+      feedback = { ok: true, text: () => t('request.offline.sent') };
+    } else if (res.ok && data.success) {
       submitted = true;
       feedback = { ok: true, text: successText };
     } else {
@@ -456,9 +518,10 @@ async function load() {
   $('loadError').hidden = true;
   try {
     const next = await fetchState();
-    await initI18n(next.languagePreset);
+    await initI18n(next.languagePreset ?? readLangFallback());
     useState(next);
     $('portal').hidden = false;
+    watch();
   } catch (e) {
     await initI18n('id');
     applyI18n();
@@ -479,6 +542,28 @@ function startTurns(children) {
       renderForms();
     }
   });
+}
+
+// A phone through the VPS can lose the PC (or get it back) while the page is open, so it asks again now and then.
+// Nothing changes on the home network, where the page is only refreshed by what the child does.
+function watch() {
+  clearInterval(watchId);
+  if (!offline && portalMode(state) !== 'linked') return;
+  watchId = setInterval(async () => {
+    if (document.hidden || sending) return;
+    try {
+      const was = offline !== null;
+      const next = await fetchState();
+      useState(next);
+      if (was && !offline) submitted = false;
+      render();
+      watch();
+    } catch (e) { /* the next tick tries again */ }
+  }, 20000);
+}
+
+function readLangFallback() {
+  return document.documentElement.lang === 'en' ? 'en' : 'id';
 }
 
 $('retryBtn').addEventListener('click', load);

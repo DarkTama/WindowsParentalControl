@@ -33,6 +33,8 @@ public static class VpsEndpoints
         app.MapGet("/api/admin/devices", async Task<IResult> (HttpContext ctx) => await Relay(ctx, checkAuth, rpc, "devices.list", null));
         app.MapPost("/api/admin/devices/revoke", async Task<IResult> (HttpContext ctx) =>
             await RelayWithId(ctx, checkAuth, rpc, "devices.revoke"));
+        app.MapPost("/api/admin/devices/approve", async Task<IResult> (HttpContext ctx) =>
+            await RelayWithId(ctx, checkAuth, rpc, "devices.approve"));
         app.MapGet("/api/admin/passkeys", async Task<IResult> (HttpContext ctx) => await Relay(ctx, checkAuth, rpc, "passkeys.list", null));
         app.MapPost("/api/admin/passkeys/remove", async Task<IResult> (HttpContext ctx) =>
             await RelayWithId(ctx, checkAuth, rpc, "passkeys.remove"));
