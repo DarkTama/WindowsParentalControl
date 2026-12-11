@@ -184,6 +184,22 @@
       text-align: center;
     }
 
+    .remember {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-height: 44px;
+      font-size: 15px;
+      color: var(--fg-strong);
+    }
+
+    .remember input {
+      width: 22px;
+      height: 22px;
+      margin: 0;
+      accent-color: var(--accent);
+    }
+
     .submit {
       width: 100%;
       height: 52px;
@@ -214,6 +230,7 @@
       </div>
 
       <p class="error" id="login-error" role="alert" hidden data-i18n="login.error.invalid"></p>
+      <p class="error" id="login-throttled" role="alert" hidden data-i18n="login.error.throttled"></p>
 
       <form class="form" id="login-form" method="POST" action="/api/admin/login">
         <label class="code-label" for="code" data-i18n="login.code.label"></label>
@@ -229,6 +246,10 @@
           <input class="code-input" id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" autofocus required data-i18n-placeholder="login.code.placeholder" aria-describedby="code-hint">
         </div>
         <p class="hint" id="code-hint" data-i18n="login.hint"></p>
+        <label class="remember">
+          <input type="checkbox" id="remember" name="remember" value="1">
+          <span data-i18n="login.remember"></span>
+        </label>
         <button type="submit" class="submit" data-i18n="login.submit"></button>
       </form>
     </section>

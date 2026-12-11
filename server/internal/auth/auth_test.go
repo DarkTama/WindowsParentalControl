@@ -18,6 +18,7 @@ import (
 	"github.com/darktama/parentalcontrol/server/internal/app"
 	"github.com/darktama/parentalcontrol/server/internal/config"
 	"github.com/darktama/parentalcontrol/server/internal/store"
+	"github.com/darktama/parentalcontrol/server/internal/tunnel"
 )
 
 const origin = "https://pc.example.com"
@@ -574,5 +575,31 @@ func TestRevokeAllSessions(t *testing.T) {
 	}
 	if ok, _ := Identify(e.d, requestWith(c)); ok {
 		t.Fatal("session survived revoke --all")
+	}
+}
+
+func TestTunnelHooksWired(t *testing.T) {
+	e := newEnv(t)
+	post := httptest.NewRequest("POST", "/api/admin/x", nil)
+	post.Header.Set("Origin", "https://evil.test")
+	if tunnel.CheckOrigin(post) {
+		t.Fatal("evil origin passed the tunnel CSRF hook")
+	}
+	post.Header.Set("Origin", origin)
+	if !tunnel.CheckOrigin(post) {
+		t.Fatal("own origin refused")
+	}
+	url, err := tunnel.EnrolHook(context.Background())
+	if err != nil || !strings.HasPrefix(url, origin+"/enroll#") {
+		t.Fatalf("enrol hook: %q %v", url, err)
+	}
+	var src string
+	e.d.DB.QueryRow(`SELECT source FROM enroll_tokens ORDER BY created_at DESC, rowid DESC LIMIT 1`).Scan(&src)
+	if src != "pc" {
+		t.Fatalf("source %q", src)
+	}
+	c := e.enrolAndLogin(false)
+	if !e.svc.AdminSession(requestWith(c)) || e.svc.AdminSession(httptest.NewRequest("GET", "/", nil)) {
+		t.Fatal("AdminSession wrong")
 	}
 }

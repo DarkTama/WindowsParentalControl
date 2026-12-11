@@ -1,0 +1,36 @@
+{
+  "id": {
+    "link.title": "Hubungkan HP",
+    "link.loading": "Memeriksa kode...",
+    "link.ask": "Hubungkan HP ini ke akun {name}?",
+    "link.deviceName": "Nama HP",
+    "link.button": "Hubungkan",
+    "link.working": "Menghubungkan...",
+    "link.done": "HP terhubung ke akun {name}.",
+    "link.pending": "HP terhubung. Menunggu persetujuan orang tua.",
+    "link.open": "Buka halaman permintaan",
+    "link.invalid": "Kode kedaluwarsa, buat lagi di PC.",
+    "link.deviceCap": "Akun ini sudah punya 5 HP. Minta orang tua mencabut salah satu.",
+    "link.tooMany": "Terlalu banyak percobaan. Coba lagi beberapa menit lagi.",
+    "link.failed": "Gagal menghubungkan. Coba lagi.",
+    "unlinked.title": "HP belum terhubung",
+    "unlinked.body": "Buka Agent di PC lalu pilih Hubungkan HP, kemudian pindai kodenya dengan HP ini."
+  },
+  "en": {
+    "link.title": "Link phone",
+    "link.loading": "Checking the code...",
+    "link.ask": "Link this phone to the account of {name}?",
+    "link.deviceName": "Phone name",
+    "link.button": "Link",
+    "link.working": "Linking...",
+    "link.done": "Phone linked to the account of {name}.",
+    "link.pending": "Phone linked. Waiting for a parent to approve it.",
+    "link.open": "Open the request page",
+    "link.invalid": "The code expired. Create a new one on the PC.",
+    "link.deviceCap": "This account already has 5 phones. Ask a parent to remove one.",
+    "link.tooMany": "Too many attempts. Try again in a few minutes.",
+    "link.failed": "Linking failed. Try again.",
+    "unlinked.title": "Phone not linked",
+    "unlinked.body": "Open the Agent on the PC, choose Hubungkan HP, then scan the code with this phone."
+  }
+}

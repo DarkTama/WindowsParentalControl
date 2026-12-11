@@ -22,11 +22,13 @@ func run(args []string, getenv func(string) string, stdout, stderr *os.File) int
 	case "version", "--version":
 		fmt.Fprintln(stdout, version)
 		return 0
+	case "pair":
+		return pair(args, getenv, stdout, stderr)
 	case "admin-invite":
 		return adminInvite(getenv, stdout, stderr)
 	case "sessions":
 		return sessionsCmd(args, getenv, stdout, stderr)
-	case "pair", "backup", "pc":
+	case "backup", "pc":
 		fmt.Fprintf(stderr, "pcserver %s: not implemented\n", cmd)
 		return 2
 	default:

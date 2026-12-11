@@ -10,6 +10,7 @@ const CODE_LENGTH = 6;
 const themeBtn = document.getElementById('theme-toggle');
 const langBtn = document.getElementById('lang-toggle');
 const errorBox = document.getElementById('login-error');
+const throttledBox = document.getElementById('login-throttled');
 const form = document.getElementById('login-form');
 const codeInput = document.getElementById('code');
 const boxes = Array.from(document.querySelectorAll('.code-box'));
@@ -72,7 +73,9 @@ langBtn.addEventListener('click', async () => {
 async function boot() {
   initTheme();
   await initI18n('id');
-  errorBox.hidden = new URLSearchParams(location.search).get('error') !== '1';
+  const err = new URLSearchParams(location.search).get('error');
+  errorBox.hidden = err !== '1';
+  throttledBox.hidden = err !== '2';
   renderControls();
   renderBoxes();
 }

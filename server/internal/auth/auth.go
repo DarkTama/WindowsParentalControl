@@ -88,6 +88,7 @@ func Register(mux *http.ServeMux, d app.Deps) {
 
 // Mount registers every route on mux.
 func (s *Service) Mount(mux *http.ServeMux) {
+	s.wireTunnel()
 	web.Mount(mux)
 	mux.HandleFunc("GET /enroll", web.Page("enroll.html"))
 

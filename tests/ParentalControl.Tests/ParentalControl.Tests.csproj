@@ -8,5 +8,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\ParentalControl.Core\ParentalControl.Core.csproj" />
+    <!-- Service files with no ASP.NET dependency, compiled in so the checks can call them -->
+    <Compile Include="..\..\src\ParentalControl.Service\Web\AdminSessions.cs" Link="Linked\AdminSessions.cs" />
   </ItemGroup>
 </Project>

@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Hubungkan HP</title>
+<link rel="stylesheet" href="/v/link.css">
+</head>
+<body>
+<main>
+  <div class="card">
+    <h1 data-i18n="link.title">Hubungkan HP</h1>
+    <p id="status" class="muted" data-i18n="link.loading">Memeriksa kode...</p>
+    <form id="form" hidden>
+      <p id="ask"></p>
+      <label for="deviceName" data-i18n="link.deviceName">Nama HP</label>
+      <input id="deviceName" name="deviceName" maxlength="40" autocomplete="off">
+      <button id="go" type="submit" data-i18n="link.button">Hubungkan</button>
+    </form>
+    <p id="next" hidden><a id="nextLink" href="/request" data-i18n="link.open">Buka halaman permintaan</a></p>
+  </div>
+</main>
+<script type="module" src="/v/link.js"></script>
+</body>
+</html>
