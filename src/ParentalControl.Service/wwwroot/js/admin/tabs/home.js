@@ -1,4 +1,5 @@
-// Beranda: pending requests, one card per child, other sessions and recent events.
+// Beranda: pending requests and escalated turns, whose turn it is, one card per child, other sessions
+// and recent events.
 // Contract: see js/admin/main.js.
 import { t, tn } from '/assets/js/i18n.js';
 import { el, icon } from '/assets/js/components/dom.js';
@@ -31,7 +32,10 @@ export const EVENT_KEYS = {
   bonus_taken: 'admin.event.bonus_taken',
   granted: 'admin.event.granted',
   approved: 'admin.event.approved',
-  declined: 'admin.event.declined'
+  declined: 'admin.event.declined',
+  turn_requested: 'admin.event.turn_requested',
+  turn_escalated: 'admin.event.turn_escalated',
+  turn_passed: 'admin.event.turn_passed'
 };
 
 // The step last tapped per child, which shows "…" while the grant is in flight.
@@ -100,6 +104,66 @@ function decline(request) {
     onSubmit: reason => resolve(request, { action: 'decline', reason },
       t('admin.home.declined', { user: request.username }))
   });
+}
+
+// ═══ TURNS ═══
+
+function resolveTurn(turn, body, doneMessage) {
+  runAction({
+    key: `turn:${turn.id}`,
+    run: () => api('/api/admin/turn/resolve', { body: { requestId: turn.id, ...body } }),
+    failMessage: t('admin.fail.generic'),
+    doneMessage
+  });
+}
+
+function turnCard(turn, wrapUp) {
+  const { requester: user, holder } = turn;
+  return createRequestCard({
+    request: {
+      id: turn.id, requestType: 'turn', username: user, holder,
+      escalationReason: turn.escalationReason, createdAt: turn.createdAt, requestedMinutes: wrapUp
+    },
+    busy: isBusy(`turn:${turn.id}`),
+    onApprove: () => resolveTurn(turn, { action: 'approve' }, t('admin.turn.approved', { user })),
+    onDecline: () => openDeclineSheet({
+      username: user,
+      childLang: store.settings?.languagePreset ?? 'id',
+      onSubmit: reason => resolveTurn(turn, { action: 'decline', reason }, t('admin.turn.declined', { user }))
+    })
+  });
+}
+
+// A running countdown or a hold, each with the one thing the parent can do about it.
+function turnRow(turn) {
+  const { id, requester: user, holder } = turn;
+  const counting = turn.status === 'COUNTDOWN';
+  return el('li', { class: 'home-row turn-row' },
+    el('span', { class: 'turn-text' }, counting
+      ? t('admin.turn.locks_at', { holder, user, time: turn.lockAt })
+      : t('admin.turn.waiting', { holder, user })),
+    actionButton({
+      focus: `turn:${id}`,
+      className: 'btn btn-small',
+      busy: isBusy(`turn:${id}`),
+      onClick: () => counting
+        ? resolveTurn(turn, { action: 'decline', cancelCountdown: true }, t('admin.turn.cancelled'))
+        : resolveTurn(turn, { action: 'release' }, t('admin.turn.released', { holder }))
+    }, counting ? t('admin.turn.cancel') : t('admin.turn.release')));
+}
+
+function turnStrip(board, rows) {
+  let next = t('admin.turn.next_nobody');
+  if (board.next) {
+    next = board.nextAt
+      ? t('admin.turn.next_at', { user: board.next, time: board.nextAt })
+      : t('admin.turn.next', { user: board.next });
+  }
+  return el('section', { class: 'card home-list turn-strip', 'aria-label': t('admin.turn.board') },
+    el('div', { class: 'turn-board-line' },
+      el('strong', {}, board.now ? t('admin.turn.now', { user: board.now }) : t('admin.turn.now_nobody')),
+      el('span', { class: 'turn-next-line' }, next)),
+    rows.length ? el('ul', {}, rows.map(turnRow)) : null);
 }
 
 // ═══ RENDER ═══
@@ -222,7 +286,7 @@ function listCard(title, rows) {
 }
 
 function view(model) {
-  const { children, requests, others, events } = model;
+  const { children, requests, others, events, board, turns, wrapUp } = model;
   const eventRows = events.map(eventRow).filter(Boolean);
   return [
     el('h2', { class: 'view-title home-title' }, t('admin.nav.home')),
@@ -232,6 +296,10 @@ function view(model) {
       onApprove: minutes => approve(request, minutes),
       onDecline: () => decline(request)
     })),
+    ...turns.filter(turn => turn.status === 'ESCALATED').map(turn => turnCard(turn, wrapUp)),
+    board && children.length > 1
+      ? turnStrip(board, turns.filter(turn => turn.status === 'COUNTDOWN' || turn.status === 'HANDOVER'))
+      : null,
     children.length ? el('div', { class: 'home-grid' }, children.map(childCard)) : noChildren(),
     others.length ? listCard(t('admin.home.other_sessions'), el('ul', {}, others.map(sessionRow))) : null,
     listCard(t('admin.home.events'), eventRows.length
@@ -245,19 +313,23 @@ function readModel(data) {
     children: data.children ?? [],
     requests: (data.requests ?? []).filter(r => r.status === 'PENDING'),
     others: (data.sessions ?? []).filter(s => !s.isRestricted),
-    events: data.events ?? []
+    events: data.events ?? [],
+    board: data.turn ?? null,
+    turns: data.turns ?? [],
+    wrapUp: store.settings?.turnWrapUpMinutes ?? 0
   };
 }
 
 // Everything on screen, including which controls are busy.
-function signatureOf({ children, requests, others, events }) {
+function signatureOf({ children, requests, others, events, board, turns, wrapUp }) {
   const keys = [
     ...children.flatMap(c => [`grant:${c.userId}`, `message:${c.username}`,
       `lock:${c.session?.sessionId}`, `logoff:${c.session?.sessionId}`]),
     ...requests.map(r => `request:${r.id}`),
+    ...turns.map(turn => `turn:${turn.id}`),
     ...others.flatMap(s => [`message:${s.username}`, `lock:${s.sessionId}`, `logoff:${s.sessionId}`])
   ];
-  return JSON.stringify([children, requests, others, events, keys.filter(isBusy)]);
+  return JSON.stringify([children, requests, others, events, board, turns, wrapUp, keys.filter(isBusy)]);
 }
 
 export function mount(root) {

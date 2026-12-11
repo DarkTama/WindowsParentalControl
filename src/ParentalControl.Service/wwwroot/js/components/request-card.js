@@ -4,7 +4,9 @@
 //   request: { id, username, requestType, requestedMinutes, targetDate, requestedStart,
 //              requestedEnd, reason, createdAt }
 //   Approve calls onApprove(requestedMinutes). "Beri 15" calls onApprove(15) and is left out for
-//   schedule_change and when requestedMinutes <= 15. Tolak calls onDecline().
+//   schedule_change, turn and when requestedMinutes <= 15. Tolak calls onDecline().
+//   requestType 'turn' (an escalated turn) also takes holder and escalationReason
+//   ('refused' | 'no_answer'); requestedMinutes is the wrap-up time the holder gets on approval.
 //   The reason shows at most 3 lines; a "more"/"less" toggle appears only when it is longer.
 //   The schedule date reads as "Sab, 13 Des" (see date-label.js).
 //   busy disables every button. Every button that calls the service carries data-needs-pc.
@@ -20,17 +22,26 @@ function overflows(node) {
 
 export function createRequestCard({ request, busy = false, onApprove, onDecline }) {
   const isSchedule = request.requestType === 'schedule_change';
+  const isTurn = request.requestType === 'turn';
   const minutes = Number(request.requestedMinutes) || 0;
   const time = String(request.createdAt || '').slice(0, 5);
 
-  const body = isSchedule
-    ? tn(minutes, 'component.request.schedule_body_one', 'component.request.schedule_body', {
+  let body;
+  if (isTurn) {
+    const vars = { user: request.username, holder: request.holder };
+    body = request.escalationReason === 'refused'
+      ? t('component.request.turn_refused', vars)
+      : t('component.request.turn_no_answer', vars);
+  } else if (isSchedule) {
+    body = tn(minutes, 'component.request.schedule_body_one', 'component.request.schedule_body', {
       user: request.username, date: request.targetDate ? dateLabel(request.targetDate) : '', minutes,
       start: request.requestedStart || '', end: request.requestedEnd || ''
-    })
-    : tn(minutes, 'component.request.body_one', 'component.request.body', { user: request.username, minutes });
+    });
+  } else {
+    body = tn(minutes, 'component.request.body_one', 'component.request.body', { user: request.username, minutes });
+  }
 
-  const showGive15 = !isSchedule && minutes > 15;
+  const showGive15 = !isSchedule && !isTurn && minutes > 15;
 
   let expanded = false;
   const reason = request.reason
@@ -55,8 +66,12 @@ export function createRequestCard({ request, busy = false, onApprove, onDecline 
   }
 
   return el('article', { class: 'request-card' },
-    el('h3', { class: 'request-card-title' }, t('component.request.title', { time })),
+    el('h3', { class: 'request-card-title' }, isTurn
+      ? t('component.request.turn_title', { time })
+      : t('component.request.title', { time })),
     el('p', { class: 'request-card-body' }, body),
+    isTurn && minutes > 0 ? el('p', { class: 'request-card-reason' },
+      tn(minutes, 'component.request.turn_approve_one', 'component.request.turn_approve', { holder: request.holder })) : null,
     reason,
     reason ? toggle : null,
     el('div', { class: 'request-card-actions' },

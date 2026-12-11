@@ -49,6 +49,10 @@ function isValidMaxRequests(raw) {
   return /^\d+$/.test(raw) && Number(raw) <= 100;
 }
 
+function isValidWrapUp(raw) {
+  return /^\d+$/.test(raw) && Number(raw) >= 1 && Number(raw) <= 60;
+}
+
 // Release notes as plain lines. Headings and the changelog link are dropped; nothing is parsed as HTML.
 function noteLines(text) {
   return String(text ?? '').split(/\r?\n/)
@@ -166,7 +170,7 @@ function serverSection() {
 
   const telegramWarning = el('div', { class: 'banner banner-warning', hidden: true }, t('admin.settings.telegram_warning'));
 
-  // ─ Warnings and requests: one Save for the three fields.
+  // ─ Warnings and requests: one Save for the four fields.
   const intervals = el('input', {
     id: 'set-intervals', class: 'field', type: 'text', autocomplete: 'off',
     'aria-describedby': 'set-intervals-hint set-intervals-error', value: first?.alertIntervals ?? ''
@@ -177,6 +181,11 @@ function serverSection() {
     'aria-describedby': 'set-max-hint set-max-error', value: first ? String(first.maxDailyRequests) : ''
   });
   const maxError = el('p', { class: 'field-error', id: 'set-max-error', hidden: true }, t('admin.set.max_requests_invalid'));
+  const wrapUp = el('input', {
+    id: 'set-wrapup', class: 'field', type: 'number', min: 1, max: 60, inputmode: 'numeric', autocomplete: 'off',
+    'aria-describedby': 'set-wrapup-hint set-wrapup-error', value: String(first?.turnWrapUpMinutes ?? 10)
+  });
+  const wrapUpError = el('p', { class: 'field-error', id: 'set-wrapup-error', hidden: true }, t('admin.set.turn_wrapup_invalid'));
   const presets = el('textarea', {
     id: 'set-presets', class: 'field', rows: 4, value: first?.promptResponsePresets ?? ''
   });
@@ -187,6 +196,7 @@ function serverSection() {
     const stored = String(s.promptResponsePresets ?? '').replace(/\r\n/g, '\n');
     return intervals.value !== String(s.alertIntervals ?? '')
       || maxRequests.value !== String(s.maxDailyRequests)
+      || wrapUp.value !== String(s.turnWrapUpMinutes ?? 10)
       || presets.value.replace(/\r\n/g, '\n') !== stored;
   }
 
@@ -197,13 +207,21 @@ function serverSection() {
     const maxOk = isValidMaxRequests(max);
     intervalsError.hidden = normalized !== null;
     maxError.hidden = maxOk;
+    const wrap = wrapUp.value.trim();
+    const wrapOk = isValidWrapUp(wrap);
+    wrapUpError.hidden = wrapOk;
+    wrapUp.setAttribute('aria-invalid', String(!wrapOk));
     intervals.setAttribute('aria-invalid', String(normalized === null));
     maxRequests.setAttribute('aria-invalid', String(!maxOk));
     if (normalized === null) intervals.focus();
     else if (!maxOk) maxRequests.focus();
-    if (normalized === null || !maxOk) return;
+    else if (!wrapOk) wrapUp.focus();
+    if (normalized === null || !maxOk || !wrapOk) return;
 
-    const body = { alertIntervals: normalized, maxDailyRequests: Number(max), promptResponsePresets: presets.value };
+    const body = {
+      alertIntervals: normalized, maxDailyRequests: Number(max), turnWrapUpMinutes: Number(wrap),
+      promptResponsePresets: presets.value
+    };
     await runAction({
       key: BUSY_LIMITS,
       failMessage: t('admin.settings.save_failed'),
@@ -214,6 +232,7 @@ function serverSection() {
         // Show what was stored: the intervals come back distinct and descending.
         intervals.value = normalized;
         maxRequests.value = String(body.maxDailyRequests);
+        wrapUp.value = String(body.turnWrapUpMinutes);
         return true;
       }
     });
@@ -313,6 +332,11 @@ function serverSection() {
         maxRequests,
         el('p', { class: 'hint', id: 'set-max-hint' }, t('admin.set.max_requests_hint')),
         maxError),
+      el('div', { class: 'settings-group' },
+        el('label', { class: 'field-label', for: 'set-wrapup' }, t('admin.set.turn_wrapup')),
+        wrapUp,
+        el('p', { class: 'hint', id: 'set-wrapup-hint' }, t('admin.set.turn_wrapup_hint')),
+        wrapUpError),
       el('div', { class: 'settings-group' },
         el('label', { class: 'field-label', for: 'set-presets' }, t('admin.set.presets')),
         presets),
