@@ -17,6 +17,7 @@ import (
 	"github.com/darktama/parentalcontrol/server/internal/app"
 	"github.com/darktama/parentalcontrol/server/internal/config"
 	"github.com/darktama/parentalcontrol/server/internal/store"
+	"github.com/darktama/parentalcontrol/server/internal/tunnel"
 )
 
 const origin = "https://pc.test"
@@ -457,5 +458,31 @@ func TestDevicesListRPC(t *testing.T) {
 		if !strings.Contains(string(b), want) {
 			t.Fatalf("missing %s in %s", want, b)
 		}
+	}
+}
+
+func TestComposeIdentity(t *testing.T) {
+	e := newEnv(t)
+	c := e.link(sid, "10.0.0.1")
+	req := httptest.NewRequest("GET", "/request", nil)
+	if id := e.s.Compose(req); id.Role != "anon" {
+		t.Fatalf("no cookie: %+v", id)
+	}
+	req.AddCookie(c)
+	if id := e.s.Compose(req); id.Role != "child" || id.ChildSid != sid || id.DeviceID == "" {
+		t.Fatalf("device: %+v", id)
+	}
+	AdminSession = func(*http.Request) bool { return true }
+	t.Cleanup(func() { AdminSession = nil })
+	if id := e.s.Compose(req); id.Role != "admin" {
+		t.Fatalf("admin first: %+v", id)
+	}
+}
+
+func TestRegisterWiresTunnelHooks(t *testing.T) {
+	e := newEnv(t)
+	Register(http.NewServeMux(), e.s.d)
+	if tunnel.Identify == nil || Default == nil {
+		t.Fatal("hooks not set")
 	}
 }

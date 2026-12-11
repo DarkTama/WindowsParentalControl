@@ -20,6 +20,7 @@ import (
 	"github.com/darktama/parentalcontrol/server/internal/app"
 	"github.com/darktama/parentalcontrol/server/internal/ratelimit"
 	"github.com/darktama/parentalcontrol/server/internal/store"
+	"github.com/darktama/parentalcontrol/server/internal/tunnel"
 )
 
 // CookieName is the child's device cookie.
@@ -348,6 +349,27 @@ func Register(mux *http.ServeMux, d app.Deps) {
 	s := New(d)
 	Default = s
 	s.Mount(mux)
+	for op, h := range s.Handlers() {
+		tunnel.RegisterOp(op, tunnel.OpHandler(h))
+	}
+	tunnel.Identify = s.Compose
+}
+
+// AdminSession reports whether the request carries a valid admin session.
+// Task 4's auth package sets it; nil means nobody is admin.
+var AdminSession func(r *http.Request) bool
+
+// Compose is the tunnel's Identify: an admin session wins, then a linked
+// child device, else anon. The tunnel passes no ResponseWriter, so a rejected
+// cookie is not cleared here; the next page load through Identify(w, r) does.
+func (s *Service) Compose(r *http.Request) app.Identity {
+	if AdminSession != nil && AdminSession(r) {
+		return app.Identity{Role: "admin"}
+	}
+	if sid, id, ok := s.Identify(nil, r); ok {
+		return app.Identity{Role: "child", ChildSid: sid, DeviceID: id}
+	}
+	return app.Identity{Role: "anon"}
 }
 
 // Mount registers the routes on mux.
