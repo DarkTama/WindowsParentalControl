@@ -1,27 +1,23 @@
 package tunnel
 
 import (
-	"context"
-	"encoding/json"
+	"github.com/darktama/parentalcontrol/server/internal/app"
 	"errors"
 	"net/http"
-
-	"github.com/darktama/parentalcontrol/server/internal/app"
 )
 
-// ErrOffline is returned while no PC is connected.
-var ErrOffline = errors.New("pc offline")
+// Errors returned by TunnelAPI methods.
+var (
+	ErrOffline  = errors.New("pc offline")
+	ErrTimeout  = errors.New("pc timeout")
+	ErrTooLarge = errors.New("body too large")
+	ErrBadRes   = errors.New("bad response from pc")
+)
 
-// Register mounts the tunnel endpoint and PC pairing routes and returns the
-// TunnelAPI the other packages use. Task 3 fills it in; until then the PC is
-// always offline.
-func Register(mux *http.ServeMux, d app.Deps) app.TunnelAPI { return offline{} }
-
-type offline struct{}
-
-func (offline) Online() bool { return false }
-func (offline) Forward(context.Context, app.Req) (app.Res, error) {
-	return app.Res{}, ErrOffline
+// Register mounts the tunnel endpoint, the PC pairing routes and the proxy
+// fallback ("/") on mux, and returns the TunnelAPI the other packages use.
+func Register(mux *http.ServeMux, d app.Deps) app.TunnelAPI {
+	s := newServer(d)
+	s.mount(mux)
+	return s
 }
-func (offline) Call(context.Context, string, any) (json.RawMessage, error) { return nil, ErrOffline }
-func (offline) Notify(context.Context, string, any) error                  { return ErrOffline }
