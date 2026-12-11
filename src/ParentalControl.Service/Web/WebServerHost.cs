@@ -20,7 +20,6 @@ public sealed class WebServerHost : BackgroundService
     private readonly SessionTracker _sessionTracker;
     private readonly TelegramBotService _telegramBotService;
     private readonly Serilog.ILogger _logger;
-    private readonly HashSet<string> _validAdminTokens = new();
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string ProcessName, string WindowTitle, DateTime LastSeen)> _liveActivities = new(StringComparer.OrdinalIgnoreCase);
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, CaptureCommandState> _captureStates = new(StringComparer.OrdinalIgnoreCase);
     public static event Action<ScreenCaptureRecord>? OnCaptureReceived;
@@ -634,51 +633,57 @@ public sealed class WebServerHost : BackgroundService
         // Web Admin Login API
         app.MapPost("/api/admin/login", async (HttpContext ctx) =>
         {
+            var ip = ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+            if (!LoginThrottle.TryAcquire(ip))
+            {
+                ctx.Response.Headers.RetryAfter = ((int)LoginThrottle.Window.TotalSeconds).ToString();
+                // A form post lands on this page, so send it back to the login page with the message.
+                return Results.Content("<!doctype html><meta charset=\"utf-8\"><meta http-equiv=\"refresh\" content=\"0;url=/admin?error=2\">",
+                    "text/html; charset=utf-8", statusCode: StatusCodes.Status429TooManyRequests);
+            }
+
             string? code = null;
+            var remember = false;
             if (ctx.Request.HasFormContentType)
             {
                 var form = await ctx.Request.ReadFormAsync();
                 code = form["code"].ToString();
+                remember = form["remember"].ToString() == "1";
             }
             else
             {
                 using var reader = new StreamReader(ctx.Request.Body);
                 var doc = JsonDocument.Parse(await reader.ReadToEndAsync());
                 code = doc.RootElement.GetProperty("code").GetString();
+                if (doc.RootElement.TryGetProperty("remember", out var r))
+                    remember = r.ValueKind == JsonValueKind.True || (r.ValueKind == JsonValueKind.String && r.GetString() == "1");
             }
 
             var secret = SettingsRepository.Get(SettingsRepository.KeyTotpSecret);
 
             if (string.IsNullOrWhiteSpace(secret) || TotpService.VerifyCode(secret, code ?? ""))
             {
-                var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-                lock (_validAdminTokens)
-                {
-                    _validAdminTokens.Add(token);
-                }
+                LoginThrottle.Reset(ip);
+                var token = AdminSessions.Create(remember, "lan");
 
                 ctx.Response.Cookies.Append("pc_admin_session", token, new CookieOptions
                 {
                     HttpOnly = true,
                     SameSite = SameSiteMode.Strict,
-                    Expires = DateTimeOffset.UtcNow.AddHours(12)
+                    Expires = new DateTimeOffset(AdminSessions.ExpiresAt(token)!.Value)
                 });
 
                 return Results.Redirect("/admin");
             }
 
+            LoginThrottle.RecordFailure(ip);
             return Results.Redirect("/admin?error=1");
         });
 
         app.MapGet("/api/admin/logout", (HttpContext ctx) =>
         {
             if (ctx.Request.Cookies.TryGetValue("pc_admin_session", out var token))
-            {
-                lock (_validAdminTokens)
-                {
-                    _validAdminTokens.Remove(token);
-                }
-            }
+                AdminSessions.Delete(token);
             ctx.Response.Cookies.Delete("pc_admin_session");
             return Results.Redirect("/admin");
         });
@@ -1592,17 +1597,8 @@ public sealed class WebServerHost : BackgroundService
         return IsAdminAuthenticated(ctx);
     }
 
-    private bool IsAdminAuthenticated(HttpContext ctx)
-    {
-        if (ctx.Request.Cookies.TryGetValue("pc_admin_session", out var token) && !string.IsNullOrEmpty(token))
-        {
-            lock (_validAdminTokens)
-            {
-                return _validAdminTokens.Contains(token);
-            }
-        }
-        return false;
-    }
+    private bool IsAdminAuthenticated(HttpContext ctx) =>
+        ctx.Request.Cookies.TryGetValue("pc_admin_session", out var token) && AdminSessions.IsValid(token);
 
     private async Task<ScreenCaptureRecord?> TriggerCaptureAndWaitAsync(string username, string trigger, int timeoutSeconds = 15)
     {

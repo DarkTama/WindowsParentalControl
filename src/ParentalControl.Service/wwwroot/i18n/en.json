@@ -450,5 +450,7 @@
   "admin.event.turn_passed": "{user}'s turn ended",
   "admin.set.turn_wrapup": "Wrap-up minutes at a turn change",
   "admin.set.turn_wrapup_hint": "Time the child playing gets before their screen locks. 1–60.",
-  "admin.set.turn_wrapup_invalid": "Use a number from 1 to 60."
+  "admin.set.turn_wrapup_invalid": "Use a number from 1 to 60.",
+  "login.remember": "Remember this device (30 days)",
+  "login.error.throttled": "Too many wrong tries. Try again in 5 minutes."
 }
