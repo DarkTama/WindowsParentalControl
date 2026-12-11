@@ -1,0 +1,38 @@
+[Unit]
+Description=ParentalControl VPS front door (pcserver)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pcserver
+Group=pcserver
+WorkingDirectory=/var/lib/pcserver
+EnvironmentFile=/etc/pcserver/pcserver.env
+ExecStart=/opt/pcserver/pcserver serve
+Restart=on-failure
+RestartSec=5
+
+# Hardening (spec section 7). The process needs no shell, no other files and no
+# other ports: it reads its settings, writes only its data folder, and binds 80/443.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/pcserver
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+LockPersonality=true
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+
+# Memory cap: the process should idle near 30 MB, so 300 MB is a generous ceiling for a 1 GB VPS.
+MemoryMax=300M
+LimitNOFILE=4096
+
+[Install]
+WantedBy=multi-user.target

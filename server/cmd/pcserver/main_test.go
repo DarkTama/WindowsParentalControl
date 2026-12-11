@@ -9,7 +9,7 @@ import (
 )
 
 func TestUnimplementedSubcommandsExit2(t *testing.T) {
-	for _, c := range []string{"backup", "pc", "bogus"} {
+	for _, c := range []string{"pc", "bogus"} {
 		if code := run([]string{c}, func(string) string { return "" }, os.Stdout, os.Stderr); code != 2 {
 			t.Fatalf("%s exit %d", c, code)
 		}
