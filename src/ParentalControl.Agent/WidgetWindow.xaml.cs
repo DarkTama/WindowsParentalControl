@@ -133,6 +133,25 @@ public partial class WidgetWindow : Window
         });
     }
 
+    public void UpdateBoard(TurnBoardDto? board)
+    {
+        Dispatcher.Invoke(() =>
+        {
+            var before = ExpandedPanel.ActualHeight;
+            TurnBoardText.Visibility = board?.now == null ? Visibility.Collapsed : Visibility.Visible;
+            if (board?.now != null)
+                TurnBoardText.Text = board.next == null
+                    ? L.T("agent.turn.board_none", board.now)
+                    : L.T("agent.turn.board", board.now, board.next);
+
+            // Docked at a bottom corner in full screen, the widget grows upwards.
+            var bottom = _settings.CornerDock is CornerPreset.BottomLeft or CornerPreset.BottomRight;
+            if (!_isFullscreenActive || _isCollapsed || !bottom) return;
+            UpdateLayout();
+            Top -= ExpandedPanel.ActualHeight - before;
+        });
+    }
+
     public void ShowDeclineToast(string reason, DateTime time)
     {
         Dispatcher.Invoke(() =>
@@ -307,7 +326,8 @@ public partial class WidgetWindow : Window
         const int margin = 16;
         ClearToastShift();
         var w = _isCollapsed ? PillWidth : FullWidth;
-        var h = _isCollapsed ? 36 : 192;
+        UpdateLayout(); // the expanded height follows its content
+        var h = _isCollapsed ? 36 : ExpandedPanel.ActualHeight;
 
         switch (corner)
         {

@@ -119,6 +119,16 @@
     <s:String x:Key="agent.prompt.back">Kembali</s:String>
     <s:String x:Key="agent.prompt.send">Kirim alasan</s:String>
     <s:String x:Key="agent.prompt.no_reason">Ditolak tanpa alasan khusus</s:String>
+    <s:String x:Key="agent.turn.title">{0} minta giliran</s:String>
+    <s:String x:Key="agent.turn.yes5">Oke, 5 menit lagi</s:String>
+    <s:String x:Key="agent.turn.yes15">Oke, 15 menit lagi</s:String>
+    <s:String x:Key="agent.turn.later">Nanti dulu</s:String>
+    <s:String x:Key="agent.turn.answer_in">Jawab dalam {0}</s:String>
+    <s:String x:Key="agent.turn.forced_title">Giliran {0}</s:String>
+    <s:String x:Key="agent.turn.forced_body">Selesaikan dulu. Layar dikunci dalam {0}.</s:String>
+    <s:String x:Key="agent.turn.ok">Mengerti</s:String>
+    <s:String x:Key="agent.turn.board">Sekarang: {0} · Berikutnya: {1}</s:String>
+    <s:String x:Key="agent.turn.board_none">Sekarang: {0}</s:String>
     <s:String x:Key="agent.settings.title">Pengaturan widget</s:String>
     <s:String x:Key="agent.settings.heading">Saat layar penuh (game / video)</s:String>
     <s:String x:Key="agent.settings.corner">Posisi sudut</s:String>

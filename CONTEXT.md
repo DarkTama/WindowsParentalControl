@@ -128,3 +128,14 @@ The designated priority tier of an administrative message (Normal or Urgent), de
 ### Offline Notification Queue
 A persistent local storage repository retaining system alerts and session lifecycle notifications during periods of host network unavailability, preserving original event occurrence timestamps until network connectivity is restored.
 
+### Turn Request
+A Restricted User's request, made from a phone, to take over the shared PC from the child using it. It ends in a hand-over, a parent's refusal, a cancel, or closes by itself at midnight.
+
+### Holder
+The Restricted User using the PC at the console when a Turn Request is made, and who must give it up if the request goes through.
+
+### Turn Hold
+The period after a hand-over during which the Holder's unlock and sign-in are refused. It ends when the other child has been away from the PC for 10 minutes or has no time left, when a parent releases it, or when the day changes.
+
+### Wrap-up Time
+The minutes the Holder gets before the screen locks when they have no right to refuse, or when a parent approves a Turn Request. Default 10, adjustable from 1 to 60.

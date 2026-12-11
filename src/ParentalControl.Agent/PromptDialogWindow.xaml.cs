@@ -89,7 +89,7 @@ public partial class PromptDialogWindow : Window
 
     private void Window_Loaded(object sender, RoutedEventArgs e)
     {
-        PositionOnTargetMonitor();
+        CenterOnScreen(this, _targetDisplay);
 
         if (_urgency == "URGENT")
         {
@@ -104,14 +104,15 @@ public partial class PromptDialogWindow : Window
         Focus();
     }
 
-    private void PositionOnTargetMonitor()
+    /// <summary>Centres a dialog on one monitor; a negative index means the one under the mouse.</summary>
+    internal static void CenterOnScreen(Window window, int targetDisplay)
     {
         try
         {
             var screens = WinFormsScreen.AllScreens;
             WinFormsScreen targetScreen;
 
-            if (_targetDisplay < 0)
+            if (targetDisplay < 0)
             {
                 // Auto: monitor under current cursor / foreground
                 var cursorPoint = System.Windows.Forms.Cursor.Position;
@@ -119,25 +120,25 @@ public partial class PromptDialogWindow : Window
             }
             else
             {
-                var clampedIdx = Math.Clamp(_targetDisplay, 0, screens.Length - 1);
+                var clampedIdx = Math.Clamp(targetDisplay, 0, screens.Length - 1);
                 targetScreen = screens[clampedIdx];
             }
 
-            var source = PresentationSource.FromVisual(this);
+            var source = PresentationSource.FromVisual(window);
             double dpiX = source?.CompositionTarget?.TransformToDevice.M11 ?? 1.0;
             double dpiY = source?.CompositionTarget?.TransformToDevice.M22 ?? 1.0;
 
             var wa = targetScreen.WorkingArea;
-            var targetWidth = ActualWidth > 0 ? ActualWidth : Width;
-            var targetHeight = ActualHeight > 0 ? ActualHeight : 260;
+            var targetWidth = window.ActualWidth > 0 ? window.ActualWidth : window.Width;
+            var targetHeight = window.ActualHeight > 0 ? window.ActualHeight : 260;
 
-            Left = (wa.Left / dpiX) + Math.Max(0, ((wa.Width / dpiX) - targetWidth) / 2);
-            Top = (wa.Top / dpiY) + Math.Max(0, ((wa.Height / dpiY) - targetHeight) / 2);
+            window.Left = (wa.Left / dpiX) + Math.Max(0, ((wa.Width / dpiX) - targetWidth) / 2);
+            window.Top = (wa.Top / dpiY) + Math.Max(0, ((wa.Height / dpiY) - targetHeight) / 2);
         }
         catch
         {
             // Default center if screen math fails
-            WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            window.WindowStartupLocation = WindowStartupLocation.CenterScreen;
         }
     }
 

@@ -11,6 +11,7 @@ import { EVENT_KEYS } from '/assets/js/admin/tabs/home.js';
 
 const POLL_MS = 10000;
 const TOP_APPS = 8;
+const APPS_LIMIT = 15;
 const EVENT_PAGE = 100;
 
 function localDate(d) {
@@ -98,6 +99,48 @@ function appsCard(apps, showUser) {
     })));
 }
 
+// Frequently used apps of one child. `data` is null when no single child is picked; the card then only says so.
+// Rows with no minutes in the chosen period are left out; the period chips re-sort without a request.
+function frequentAppsCard({ data, period, expanded, onPeriod, onExpand }) {
+  const title = el('h3', { class: 'act-card-title' }, t('admin.apps.title'));
+  const note = el('p', { class: 'hint act-apps-note' }, t('admin.apps.note'));
+  if (!data) {
+    return el('section', { class: 'card' }, title, el('p', { class: 'muted' }, t('admin.apps.pick_child')));
+  }
+  const minutesOf = a => (period === 7 ? a.minutes7 : a.minutes30);
+  const rows = data.filter(a => minutesOf(a) > 0).sort((x, y) => minutesOf(y) - minutesOf(x));
+  const shown = expanded ? rows : rows.slice(0, APPS_LIMIT);
+  const chips = [[7, 'admin.apps.chip7'], [30, 'admin.apps.chip30']].map(([days, key]) => {
+    const btn = el('button', {
+      type: 'button', class: 'chip', 'data-needs-pc': true,
+      onClick: () => { if (period !== days) onPeriod(days); }
+    }, t(key));
+    btn.setAttribute('aria-pressed', String(period === days));
+    return btn;
+  });
+  const appRow = a => el('li', { class: 'act-app' },
+    el('div', { class: 'act-app-head' },
+      el('span', { class: 'act-app-name' }, a.processName),
+      el('span', { class: 'act-app-min' }, formatDuration(minutesOf(a)))),
+    a.windowTitle ? el('span', { class: 'act-app-meta' }, a.windowTitle) : null,
+    el('span', { class: 'act-app-foot' },
+      t('admin.apps.totals', { week: formatDuration(a.minutes7), month: formatDuration(a.minutes30) }),
+      ' · ',
+      t('admin.apps.last_used', { date: dateLabel(a.lastUsed) })));
+  return el('section', { class: 'card' },
+    title,
+    el('div', { class: 'act-row act-apps-period' }, chips),
+    rows.length
+      ? el('ol', { class: 'act-apps' }, shown.map(appRow))
+      : el('p', { class: 'muted' }, t('admin.apps.none')),
+    rows.length > APPS_LIMIT && !expanded
+      ? el('div', { class: 'act-events-foot' },
+        el('button', { type: 'button', class: 'btn btn-small', 'data-needs-pc': true, onClick: onExpand },
+          t('admin.apps.show_all', { n: rows.length })))
+      : null,
+    note);
+}
+
 function eventRow(event) {
   const user = event.username ?? (event.isSystem ? t('admin.event.system_user') : t('admin.act.other_account'));
   const key = EVENT_KEYS[event.kind];
@@ -135,10 +178,18 @@ export function mount(root) {
 
   const filters = el('div', { class: 'stack act-filters' });
   const results = el('div', { class: 'stack' }, skeleton(1));
+  const appsSlot = el('div', {});
   const eventsSlot = el('div', {});
   let eventLimit = EVENT_PAGE;
   let eventsShown = '';
-  root.replaceChildren(el('h2', { class: 'view-title' }, t('admin.nav.activity')), filters, results, eventsSlot);
+  // Children from the last dashboard answer, and the frequently used apps card state.
+  let kids = [];
+  let appsKey = null;
+  let appsData = null;
+  let appsJson = '';
+  let appsPeriod = 30;
+  let appsExpanded = false;
+  root.replaceChildren(el('h2', { class: 'view-title' }, t('admin.nav.activity')), filters, results, appsSlot, eventsSlot);
 
   const currentKey = () => new URLSearchParams({ user: state.user, date: state.date, range: state.range }).toString();
   const todayKey = () => localDate(new Date());
@@ -159,6 +210,65 @@ export function mount(root) {
     eventsSlot.replaceChildren();
     load();
     loadEvents();
+    loadApps();
+  }
+
+  // The child whose apps the card shows: the chosen one, or the only child. Null with several children and "all".
+  function appsChild() {
+    if (state.user !== 'all') return kids.find(c => c.username === state.user) ?? null;
+    return kids.length === 1 ? kids[0] : null;
+  }
+
+  function renderApps() {
+    const hadFocus = appsSlot.contains(document.activeElement);
+    appsSlot.replaceChildren(frequentAppsCard({
+      data: appsData,
+      period: appsPeriod,
+      expanded: appsExpanded,
+      onPeriod: days => { appsPeriod = days; renderApps(); },
+      onExpand: () => { appsExpanded = true; renderApps(); }
+    }));
+    applyOnline(appsSlot);
+    if (hadFocus) appsSlot.querySelector('.chip[aria-pressed="true"]')?.focus({ preventScroll: true });
+  }
+
+  // Its own request for the chosen child. The 10 s poll calls it too, but the card is redrawn only when the answer changed.
+  async function loadApps() {
+    if (!kids.length) return;
+    const child = appsChild();
+    if (!child) {
+      appsKey = null;
+      appsData = null;
+      appsJson = '';
+      appsSlot.replaceChildren(frequentAppsCard({ data: null }));
+      return;
+    }
+    const want = child.userId;
+    const switched = want !== appsKey;
+    if (switched) {
+      appsKey = want;
+      appsData = null;
+      appsJson = '';
+      appsExpanded = false;
+      appsSlot.replaceChildren(skeleton(1));
+    }
+    try {
+      const data = await api(`/api/admin/apps?userId=${want}`);
+      if (!alive || appsKey !== want) return; // The chosen child changed while this request was out.
+      const apps = data.apps ?? [];
+      const json = JSON.stringify(apps);
+      if (!switched && json === appsJson) return;
+      appsJson = json;
+      appsData = apps;
+      renderApps();
+    } catch (e) {
+      if (alive && appsKey === want && !appsData) {
+        appsSlot.replaceChildren(el('section', { class: 'card' },
+          el('h3', { class: 'act-card-title' }, t('admin.apps.title')),
+          el('p', { class: 'muted' }, t('admin.apps.fail')),
+          el('button', { type: 'button', class: 'btn btn-small', 'data-needs-pc': true, onClick: () => loadApps() }, t('common.retry'))));
+      }
+    }
   }
 
   const eventsQuery = () => new URLSearchParams({ user: state.user, date: state.date, limit: eventLimit }).toString();
@@ -252,10 +362,13 @@ export function mount(root) {
       const data = await api(`/api/admin/dashboard?${want}`);
       if (!alive || want !== currentKey()) return; // A later filter owns the view now.
       const children = data.children ?? [];
+      kids = children.map(c => ({ userId: c.userId, username: c.username }));
       if (!children.length) {
         filters.replaceChildren();
         names = '';
         results.replaceChildren(noChildren());
+        appsSlot.replaceChildren();
+        appsKey = null;
         eventsSlot.replaceChildren();
         eventsShown = '';
         return;
@@ -266,6 +379,7 @@ export function mount(root) {
         names = sig;
         buildFilters(children);
         if (first) loadEvents();
+        loadApps();
       }
       const json = JSON.stringify([data.totalMinutes, data.hourlyTimeline, data.appUsage]);
       if (!quiet || json !== shown) {
@@ -283,11 +397,13 @@ export function mount(root) {
   const seeded = store.data?.children ?? [];
   if (seeded.length) {
     names = seeded.map(c => c.username).join('\n');
+    kids = seeded.map(c => ({ userId: c.userId, username: c.username }));
     buildFilters(seeded);
   }
 
   // Refresh only while the selected day includes today.
   const timer = setInterval(() => {
+    loadApps();
     if (state.date !== todayKey()) return;
     load({ quiet: true });
     if (names) loadEvents();
@@ -295,6 +411,7 @@ export function mount(root) {
 
   load();
   if (names) loadEvents();
+  loadApps();
 
   return {
     unmount() {

@@ -2,7 +2,7 @@ using ParentalControl.Core.Data;
 
 namespace ParentalControl.Core.Models;
 
-public sealed record BonusGrantResult(int TotalBonusMinutes, TimeOnly? ScheduleEndExtendedTo)
+public sealed record BonusGrantResult(int TotalBonusMinutes, TimeOnly? ScheduleEndExtendedTo, int TakenMinutes = 0)
 {
     /// <summary>" (boleh sampai HH:mm)" when the window end moved, else empty. For confirmation messages.</summary>
     public string UntilText => ScheduleEndExtendedTo is { } e
@@ -75,14 +75,30 @@ public static class BonusGrant
         var effective = ScheduleRepository.GetEffectiveLimit(userId, date.DayOfWeek, date);
         var baseLimit = ScheduleRepository.GetEffectiveLimit(userId, date.DayOfWeek, date, applyExtension: false);
 
-        var result = effective == null || baseLimit == null
+        BonusGrantResult result;
+        if (effective == null || baseLimit == null)
+        {
             // No limit, so no allowance to take from: never store a debt.
-            ? new BonusGrantResult(Math.Max(0, Math.Max(0, bonus) + delta), usage?.ScheduleEndExtended)
-            : Compute(effective, baseLimit.ScheduleEnd, used, bonus, delta, TimeOnly.FromDateTime(now));
+            var newBonus = Math.Max(0, Math.Max(0, bonus) + delta);
+            var takenNoLimit = delta < 0 ? Math.Max(0, bonus) - newBonus : 0;
+            result = new BonusGrantResult(newBonus, usage?.ScheduleEndExtended, takenNoLimit);
+        }
+        else
+        {
+            var computed = Compute(effective, baseLimit.ScheduleEnd, used, bonus, delta, TimeOnly.FromDateTime(now));
+            // Taken = today's allowance before minus after, so a take that finds nothing left reports 0.
+            var taken = delta < 0
+                ? Allowance(effective.DailyMinutes, bonus) - Allowance(effective.DailyMinutes, computed.TotalBonusMinutes)
+                : 0;
+            result = computed with { TakenMinutes = Math.Max(0, taken) };
+        }
 
         UsageRepository.SetBonusAndExtension(userId, date, result.TotalBonusMinutes, result.ScheduleEndExtendedTo);
         return result;
     }
+
+    private static int Allowance(int dailyMinutes, int bonusMinutes) =>
+        ChildStatus.Total(dailyMinutes, new UsageRecord { BonusMinutes = bonusMinutes });
 
     private static double Minutes(TimeOnly t) => t.ToTimeSpan().TotalMinutes;
     private static TimeOnly FromMinutes(double m) => TimeOnly.FromTimeSpan(TimeSpan.FromMinutes(m));

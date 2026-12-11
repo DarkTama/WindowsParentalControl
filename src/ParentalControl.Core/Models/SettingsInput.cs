@@ -106,6 +106,16 @@ public static class SettingsInput
             writes.Add((SettingsRepository.KeyMaxDailyRequests, value.ToString(CultureInfo.InvariantCulture)));
         }
 
+        if (root.TryGetProperty("turnWrapUpMinutes", out var wrapUp))
+        {
+            if (wrapUp.ValueKind != JsonValueKind.Number || !wrapUp.TryGetInt32(out var value) || value is < 1 or > 60)
+            {
+                error = "turnWrapUpMinutes must be a whole number from 1 to 60.";
+                return false;
+            }
+            writes.Add((SettingsRepository.KeyTurnWrapUpMinutes, value.ToString(CultureInfo.InvariantCulture)));
+        }
+
         if (root.TryGetProperty("languagePreset", out var lang))
         {
             language = lang.ValueKind == JsonValueKind.String ? lang.GetString() : null;

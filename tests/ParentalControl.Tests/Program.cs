@@ -7,6 +7,7 @@ using ParentalControl.Core.Security;
 using ParentalControl.Core;
 using ParentalControl.Core.Services;
 using ParentalControl.Tests.Phase2c;
+using ParentalControl.Tests.Phase3;
 
 Console.WriteLine("=== Running ParentalControl Self-Checks ===");
 
@@ -160,8 +161,8 @@ Debug.Assert(repairedApp != null && repairedApp.Minutes == 60, "Legacy inflated 
 Console.WriteLine("✅ 20-Second Telemetry Accumulation & Legacy Inflation Repair Passed.");
 
 // 10. Test Session Enumeration & Curfew Countdown Clamping Logic
-var loggedOnSessions = SessionManager.GetLoggedOnSessions();
-Debug.Assert(loggedOnSessions != null, "GetLoggedOnSessions should return a non-null list");
+var loggedOnSessions = SessionManager.GetSignedInSessions();
+Debug.Assert(loggedOnSessions != null, "GetSignedInSessions should return a non-null list");
 var runningCheck = SessionManager.IsProcessRunningInSession("NonExistentProcessName123", 0);
 Debug.Assert(!runningCheck, "Nonexistent process should not be reported as running");
 
@@ -764,7 +765,8 @@ Console.WriteLine("✅ Dashboard Read Model Passed.");
 
 // Web API routes: every /api reference in wwwroot is mapped by the host
 var hostSrc = File.ReadAllText(Path.Combine(TestPaths.RepoRoot(), "src/ParentalControl.Service/Web/WebServerHost.cs"));
-var apiRoutes = Regex.Matches(hostSrc, @"Map(?:Get|Post|Put|Delete)\(""(/api/[^""]*)""").Select(m => m.Groups[1].Value).ToHashSet();
+var webSrc = string.Join("\n", Directory.EnumerateFiles(Path.Combine(TestPaths.RepoRoot(), "src/ParentalControl.Service/Web"), "*.cs").Select(File.ReadAllText));
+var apiRoutes = Regex.Matches(webSrc, @"Map(?:Get|Post|Put|Delete)\(""(/api/[^""]*)""").Select(m => m.Groups[1].Value).ToHashSet();
 var apiRefs = Directory.EnumerateFiles(Path.Combine(TestPaths.RepoRoot(), "src/ParentalControl.Service/wwwroot"), "*.*", SearchOption.AllDirectories)
     .Where(p => p.EndsWith(".js") || p.EndsWith(".html"))
     .SelectMany(p => Regex.Matches(File.ReadAllText(p), @"/api/[A-Za-z0-9_/-]+").Select(m => (File: p, Route: m.Value))).ToList();
@@ -831,6 +833,14 @@ UiChecks.Run();
 MessageChecks.Run();
 SetupChecks.Run();
 GuardChecks.Run();
+LockStateChecks.Run();
+LeftoverChecks.Run();
+TurnChecks.Run();
+AppRankChecks.Run();
+ExceptionChecks.Run();
+TurnApiChecks.Run();
+PortalChecks.Run();
+GuardChecks3.Run();
 
 // Cleanup test user
 UserRepository.DeleteBySid(testSid);

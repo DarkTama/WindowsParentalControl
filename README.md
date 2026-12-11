@@ -35,6 +35,7 @@ An enhanced screen time, application telemetry, and schedule curfew management s
   - **Live App Pulse**: Real-time foreground app indicator displaying active window titles and process names.
   - **Filters & Date Presets**: Quick filters for all restricted users, today, yesterday, last 7 days, and last 30 days.
   - **Ranked Process Table & Stacked Share Bar**: Visual distribution of app usage time (e.g., `RobloxPlayerBeta.exe`, `chrome.exe`).
+  - **Frequently Used Apps**: per child, every app of the last 30 days with its 7-day total, 30-day total and last used date, to help decide what to uninstall. It counts the foreground window only (sampled every 20 s): a game left open and idle counts, a program running in the background does not.
 - **Remote Session Management**: 1-click bonus grants, emergency force logoffs, or remote session locking with custom warning messages and 15-second countdowns.
 
 ### 5. Floating Desktop Countdown Widget & Tray Agent
@@ -47,7 +48,7 @@ An enhanced screen time, application telemetry, and schedule curfew management s
   - Configurable monitor targeting and interactive visual corner preview in Settings, persisted per-user in `%LOCALAPPDATA%\ParentalControl\widget.json` without requiring administrator elevation.
 - **Session Tray Agent (`ParentalControl.Agent.exe`)**:
   - Native WPF message loop running in standard user sessions without dispatcher lag.
-  - Samples `GetForegroundWindow()` every 60s and posts telemetry to the service API.
+  - Samples `GetForegroundWindow()` every 20s and posts telemetry to the service API.
   - Automatic admin bypass (exits immediately if run under an elevated Administrator account).
 
 ### 6. Anti-Bypass, Session Tracking & Auto-Heal Architecture
@@ -72,11 +73,13 @@ An enhanced screen time, application telemetry, and schedule curfew management s
 - **Touch-Responsive Mobile UI**: Web Admin and User Portal feature touch-friendly horizontal table scrolling and responsive card layouts tailored for phones and tablets.
 - **Built-in GitHub Releases Updater**: The Web Admin checks `DarkTama/WindowsParentalControl` for new releases, displays changelogs, downloads `ParentalControlSetup.exe`, and performs automated silent upgrades with service restart.
 
-### 9. Single-Day Schedule Exceptions & Advance Change Requests
+### 9. Schedule Exceptions & Advance Change Requests
 - **Self-Contained Single-Day Overrides**: Grant temporary quota or curfew exceptions for holidays, sick days, or exam weeks without modifying baseline 7-day schedules.
 - **Independent Schema**: Stored in `schedule_exceptions` with fully copied boundary fields to prevent baseline schedule drift.
 - **Advance Requests by Children**: Children can submit advance schedule change requests directly from the `/request` portal.
-- **Full Management**: Add, review, and delete exceptions on the Web Admin.
+- **Dated Week Calendar**: The Web Admin schedule tab shows what applies on each date, starting today. Tap a date to change or remove its exception.
+- **Presets**: "Today until…" (also raises today's allowance so the child can really use the PC until then), "Day off tomorrow" (the child's Saturday schedule) and a school holiday range of up to 92 days, listed and removed as one row.
+- **Overlap Highlight**: The weekly schedule editor shows where a child's window overlaps another child's.
 
 ### 10. Interactive Session Prompts & Multi-Monitor Desktop Delivery
 - **Bi-Directional Interactive Communication**: Administrators can dispatch messages into active desktop sessions from both Web Admin and Telegram bot (`/ask [user] [message]`).
@@ -86,8 +89,13 @@ An enhanced screen time, application telemetry, and schedule curfew management s
 - **Turnaround Timing & Parent Adjudication**: Telegram card reports response with turnaround duration (e.g. *"Dijawab dalam 14 detik"*), plus inline adjudication buttons: `[+15m]`, `[+30m]`, `[🔒 Kunci PC]`.
 - **Durable Offline Telegram Notification Queue**: Captures immutable timestamps on cold boot or host network disconnection, draining queued alerts when network restores and displaying deferred dispatch tags (`• Waktu: 08:00:12 (Terkirim tertunda: 08:45:00)`), eliminating timestamp drift.
 
-## Architecture
+### 11. Turns Between Siblings
+- **Asking**: A child opens `http://<PC address>:5050/request` on a phone on the home network, picks their name ("Saya:", remembered on that phone) and asks on the **Minta giliran** tab. No internet is needed, and turns do not count against the daily request limit.
+- **Answer on the PC**: The child using the PC gets a popup with "5 more minutes", "15 more minutes" or "Not now", with 5 minutes to answer. When it is the asking child's time slot (their window started later, or the other child has no time left), there is no choice: only a wrap-up countdown (default 10 minutes, adjustable on the web).
+- **Parent Decides**: "Not now" or no answer goes to the parent, on the Web Admin home page and Telegram. The first decision wins. After a "no", that child cannot ask again for 15 minutes.
+- **Hand-over**: The screen locks (programs stay open) and the first child is held out until the other one has been away from the PC for 10 minutes, runs out of time, or the parent lets them back in. Turns do not block Windows' own "Switch user" for a child inside their own window.
 
+## Architecture
 ```
                                +-----------------------------+
                                |     Admin Mobile / Laptop   |
@@ -187,6 +195,7 @@ Every check prints a `✅` line and the run ends with `ALL ASSERTIONS PASSED`. A
 
 Besides the repository and rule checks, the suite scans the sources:
 - Web: colour contrast, banned CSS, asset links, API routes, and ID/EN dictionary parity.
+- Turns, portal and schedule rules: turn state changes, whose page `/request` shows, error code translations. The pure schedule rules run with `node tests/web/schedule-model.test.mjs`.
 - WPF: the colour tokens match `tokens.css`, every string key exists in both languages and is used, no hard-coded colours or literal user text, and muted text never sits on the raised surface.
 - Installer: the firewall rule is private-profile only and is removed on uninstall.
 
@@ -239,6 +248,7 @@ dotnet run --project src/ParentalControl.Agent
 #### Step E: Test Browser Endpoints
 - **User Request Portal**: Open [http://localhost:5050/request](http://localhost:5050/request)
   - Displays remaining time (clamped to curfew), curfew schedule, and request form.
+  - It never redirects to the admin pages. When it cannot tell which child is asking (for example from a phone with two children), it asks and remembers the answer on that phone.
   - Submitting sends a notification to your Telegram and records a pending request.
 - **ActivityWatch Web Admin Dashboard**: Open [http://localhost:5050/admin](http://localhost:5050/admin)
   - Prompts for the TOTP code if the sign-in code is on.

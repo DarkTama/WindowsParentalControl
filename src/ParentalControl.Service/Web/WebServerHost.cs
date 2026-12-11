@@ -127,8 +127,8 @@ public sealed class WebServerHost : BackgroundService
             var promptId = SessionPromptRepository.Create(user.Sid, user.Username, message, urgency, targetDisplay, customOptions);
             EventRepository.LogEvent(user.Sid, EventType.PROMPT_SENT, $"Pesan interaktif dikirim ke {user.Username}: \"{message}\" (Prioritas: {urgency})");
 
-            var activeSession = _sessionTracker.ActiveSessions.Values.FirstOrDefault(s => s.UserSid == user.Sid && !s.IsLocked);
-            if (activeSession != null)
+            var activeSession = SessionManager.GetConnectedSessions().FirstOrDefault(s => s.Sid == user.Sid);
+            if (activeSession.Sid != null)
             {
                 _sessionTracker.EnsureAgentRunning(activeSession.SessionId);
             }
@@ -165,9 +165,10 @@ public sealed class WebServerHost : BackgroundService
 
         TelegramBotService.OnGetActiveSessionsRequested = () =>
         {
-            var list = _sessionTracker.ActiveSessions.Values
-                .Where(s => !s.IsLocked)
-                .Select(s => (s.SessionId, s.Username, s.UserSid))
+            // A Win+L locked child can still be sent a message, so this is not the tracker's unlocked list.
+            var list = SessionManager.GetConnectedSessions()
+                .Where(s => s.Sid != null)
+                .Select(s => (s.SessionId, s.Username, s.Sid!))
                 .ToList();
             return Task.FromResult(list);
         };
@@ -175,15 +176,21 @@ public sealed class WebServerHost : BackgroundService
         app.MapGet("/", () => Results.Redirect("/request"));
 
         // User Grace Request Portal
-        app.MapGet("/request", (HttpContext ctx) =>
-            RequestState.ResolveRequestUser(ctx, _sessionTracker).Redirect ?? WebAssets.Html("request/index.html"));
+        app.MapGet("/request", () => WebAssets.Html("request/index.html"));
 
         app.MapGet("/api/request/state", async (HttpContext ctx) =>
         {
-            var (user, redirect, isAdminTesting) = RequestState.ResolveRequestUser(ctx, _sessionTracker);
+            var (user, isAdminTesting) = RequestState.ResolveRequestUser(ctx, _sessionTracker);
             ctx.Response.Headers.CacheControl = "no-store";
-            if (redirect != null) return Results.Json(new { redirect = "/admin" });
-            return Results.Json(await RequestState.BuildAsync(user!, isAdminTesting, _sessionTracker));
+            if (user != null) return Results.Json(await RequestState.BuildAsync(user, isAdminTesting, _sessionTracker));
+
+            // Nobody to show: the page asks which child is holding it.
+            return Results.Json(new
+            {
+                username = (string?)null,
+                availableUsers = UserRepository.GetAll().Where(u => u.IsRestricted).Select(u => u.Username),
+                languagePreset = SettingsRepository.Get(SettingsRepository.KeyLanguagePreset, "id")
+            });
         });
 
         // User Grace Request Submission API
@@ -203,14 +210,14 @@ public sealed class WebServerHost : BackgroundService
                 {
                     if (minutes <= 0 || minutes > 480 || string.IsNullOrWhiteSpace(reason))
                     {
-                        return Results.BadRequest(new { error = "Jumlah menit tidak valid (1–480 menit) atau alasan harus diisi." });
+                        return ApiError.Result(ErrorCodes.RequestMinutesSchedule, "Jumlah menit tidak valid (1–480 menit) atau alasan harus diisi.");
                     }
                 }
                 else
                 {
                     if (minutes <= 0 || minutes > 120 || string.IsNullOrWhiteSpace(reason))
                     {
-                        return Results.BadRequest(new { error = "Jumlah menit tidak valid (1–120 menit) atau alasan harus diisi." });
+                        return ApiError.Result(ErrorCodes.RequestMinutesExtension, "Jumlah menit tidak valid (1–120 menit) atau alasan harus diisi.");
                     }
                 }
 
@@ -238,25 +245,25 @@ public sealed class WebServerHost : BackgroundService
 
                 if (user == null)
                 {
-                    return Results.BadRequest(new { error = "Pengguna terbatas tidak ditemukan." });
+                    return ApiError.Result(ErrorCodes.RequestNoChild, "Pengguna terbatas tidak ditemukan.");
                 }
 
                 // Check daily request limits and pending requests
                 var maxRequests = SettingsRepository.GetMaxDailyRequests();
                 if (maxRequests <= 0)
                 {
-                    return Results.BadRequest(new { error = "Permintaan tambahan waktu dinonaktifkan oleh administrator." });
+                    return ApiError.Result(ErrorCodes.RequestDisabled, "Permintaan tambahan waktu dinonaktifkan oleh administrator.");
                 }
 
                 if (GraceRequestRepository.HasPendingRequest(user.Id, today))
                 {
-                    return Results.BadRequest(new { error = "Anda masih memiliki permintaan yang sedang menunggu keputusan administrator." });
+                    return ApiError.Result(ErrorCodes.RequestPending, "Anda masih memiliki permintaan yang sedang menunggu keputusan administrator.");
                 }
 
                 var countToday = GraceRequestRepository.GetTodayRequestCount(user.Id, today);
                 if (countToday >= maxRequests)
                 {
-                    return Results.BadRequest(new { error = $"Anda telah mencapai batas maksimal ({maxRequests}) permintaan untuk hari ini." });
+                    return ApiError.Result(ErrorCodes.RequestLimitReached, $"Anda telah mencapai batas maksimal ({maxRequests}) permintaan untuk hari ini.", args: new { max = maxRequests });
                 }
 
                 // Check internet
@@ -271,7 +278,7 @@ public sealed class WebServerHost : BackgroundService
                     var targetDateStr = doc.RootElement.GetProperty("targetDate").GetString();
                     if (!DateOnly.TryParse(targetDateStr, out var targetDate))
                     {
-                        return Results.BadRequest(new { error = "Tanggal sasaran tidak valid." });
+                        return ApiError.Result(ErrorCodes.RequestBadDate, "Tanggal sasaran tidak valid.");
                     }
 
                     var startStr = doc.RootElement.TryGetProperty("requestedStart", out var sProp) ? sProp.GetString() : null;
@@ -295,7 +302,7 @@ public sealed class WebServerHost : BackgroundService
             catch (Exception ex)
             {
                 _logger.Error(ex, "Failed to process grace request submission");
-                return Results.BadRequest(new { error = "Permintaan tidak valid." });
+                return ApiError.Result(ErrorCodes.RequestInvalid, "Permintaan tidak valid.");
             }
         });
 
@@ -383,6 +390,13 @@ public sealed class WebServerHost : BackgroundService
             var remainingSeconds = Math.Min(dailySec, curfewSec);
             var isCurfewClamped = curfewSec < dailySec;
 
+            var turn = TurnEndpoints.ForHolder(user.Id, DateTime.Now);
+            // The countdown on the widget never runs past the moment the turn passes.
+            if (turn is { Status: "COUNTDOWN" }) remainingSeconds = Math.Min(remainingSeconds, turn.LockSeconds);
+            var turnBoard = UserRepository.GetAll().Count(u => u.IsRestricted) < 2
+                ? null
+                : TurnEndpoints.Board(_sessionTracker.GetConsoleUser()?.Id, DateTime.Now);
+
             var latestReq = GraceRequestRepository.GetLatestRequest(user.Id);
             int? lastDeclinedId = null;
             string? lastDeclinedReason = null;
@@ -425,7 +439,9 @@ public sealed class WebServerHost : BackgroundService
                 captureRequested,
                 watchIntervalSeconds = watchInterval,
                 language = SettingsRepository.Get(SettingsRepository.KeyLanguagePreset, "id"),
-                activePrompt = activePromptObj
+                activePrompt = activePromptObj,
+                turn,
+                turnBoard
             });
         });
 
@@ -813,6 +829,8 @@ public sealed class WebServerHost : BackgroundService
 
             return Results.Ok(new
             {
+                turn = TurnEndpoints.Board(_sessionTracker.GetConsoleUser()?.Id, DateTime.Now),
+                turns = TurnEndpoints.LiveTurns(DateTime.Now),
                 sessions = sessionList,
                 children,
                 events = recentEvents,
@@ -885,12 +903,13 @@ public sealed class WebServerHost : BackgroundService
             var user = UserRepository.GetAll().FirstOrDefault(u => u.Id == userId);
             if (user != null && minutes < 0)
             {
-                EventRepository.LogEvent(user.Sid, EventType.BONUS_TAKEN, $"Web Admin took {minutes}m");
+                if (result.TakenMinutes > 0)
+                    EventRepository.LogEvent(user.Sid, EventType.BONUS_TAKEN, $"Web Admin took -{result.TakenMinutes}m");
             }
             else if (user != null)
             {
                 EventRepository.LogEvent(user.Sid, EventType.LOGIN, $"Web Admin granted +{minutes}m bonus{result.UntilText}");
-                var active = SessionManager.GetActiveSessions().FirstOrDefault(s => s.Sid == user.Sid);
+                var active = SessionManager.GetConnectedSessions().FirstOrDefault(s => s.Sid == user.Sid);
                 if (active.Sid != null)
                 {
                     var msg = SettingsRepository.GetMessage(SettingsRepository.KeyMsgBonusGranted, new Dictionary<string, string>
@@ -901,7 +920,7 @@ public sealed class WebServerHost : BackgroundService
                 }
             }
 
-            return Results.Ok(new { success = true, scheduleEndExtendedTo = result.ScheduleEndExtendedTo?.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture) });
+            return Results.Ok(new { success = true, scheduleEndExtendedTo = result.ScheduleEndExtendedTo?.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture), takenMinutes = result.TakenMinutes });
         });
 
         // Web Admin Force Logoff API
@@ -1003,8 +1022,8 @@ public sealed class WebServerHost : BackgroundService
                 var promptId = SessionPromptRepository.Create(user.Sid, user.Username, message, urgency, targetDisplay, customOptions);
                 EventRepository.LogEvent(user.Sid, EventType.PROMPT_SENT, $"Pesan interaktif dikirim ke {user.Username}: \"{message}\" (Prioritas: {urgency})");
 
-                var activeSession = _sessionTracker.ActiveSessions.Values.FirstOrDefault(s => s.UserSid == user.Sid && !s.IsLocked);
-                if (activeSession != null)
+                var activeSession = SessionManager.GetConnectedSessions().FirstOrDefault(s => s.Sid == user.Sid);
+                if (activeSession.Sid != null)
                 {
                     _sessionTracker.EnsureAgentRunning(activeSession.SessionId);
 
@@ -1094,7 +1113,7 @@ public sealed class WebServerHost : BackgroundService
                 isWarning = true;
             }
 
-            var active = SessionManager.GetActiveSessions().FirstOrDefault(s => s.Sid == user.Sid);
+            var active = SessionManager.GetConnectedSessions().FirstOrDefault(s => s.Sid == user.Sid);
             if (active.Sid != null)
             {
                 NotificationManager.SendMessage(active.SessionId, title, popup, isWarning, timeoutSeconds);
@@ -1512,6 +1531,7 @@ public sealed class WebServerHost : BackgroundService
                 languagePreset = SettingsRepository.Get(SettingsRepository.KeyLanguagePreset, "id"),
                 alertIntervals = SettingsRepository.Get(SettingsRepository.KeyAlertIntervals, "15,5,1"),
                 maxDailyRequests = SettingsRepository.GetMaxDailyRequests(),
+                turnWrapUpMinutes = SettingsRepository.GetTurnWrapUpMinutes(),
                 messages = SettingsInput.MessageNames.ToDictionary(m => m.Key, m => SettingsRepository.GetMessage(m.Value)),
                 messageDefaults = ChildMessageDefaults()
             });
@@ -1539,6 +1559,10 @@ public sealed class WebServerHost : BackgroundService
                 return Results.BadRequest(new { error = "Invalid payload" });
             }
         });
+
+        app.MapScheduleEndpoints(CheckAuth);
+        app.MapAppUsageEndpoints(CheckAuth);
+        app.MapTurnEndpoints(CheckAuth, _sessionTracker, _telegramBotService, _logger);
 
         _logger.Information("Starting embedded WebServer on http://0.0.0.0:{Port}", port);
         await app.RunAsync(stoppingToken);

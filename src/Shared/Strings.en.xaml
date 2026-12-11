@@ -119,6 +119,16 @@
     <s:String x:Key="agent.prompt.back">Back</s:String>
     <s:String x:Key="agent.prompt.send">Send reason</s:String>
     <s:String x:Key="agent.prompt.no_reason">No reason given</s:String>
+    <s:String x:Key="agent.turn.title">{0} wants a turn</s:String>
+    <s:String x:Key="agent.turn.yes5">OK, 5 more minutes</s:String>
+    <s:String x:Key="agent.turn.yes15">OK, 15 more minutes</s:String>
+    <s:String x:Key="agent.turn.later">Not now</s:String>
+    <s:String x:Key="agent.turn.answer_in">Answer within {0}</s:String>
+    <s:String x:Key="agent.turn.forced_title">{0}'s turn</s:String>
+    <s:String x:Key="agent.turn.forced_body">Wrap up. The screen locks in {0}.</s:String>
+    <s:String x:Key="agent.turn.ok">Got it</s:String>
+    <s:String x:Key="agent.turn.board">Now: {0} · Next: {1}</s:String>
+    <s:String x:Key="agent.turn.board_none">Now: {0}</s:String>
     <s:String x:Key="agent.settings.title">Widget settings</s:String>
     <s:String x:Key="agent.settings.heading">When full screen (game / video)</s:String>
     <s:String x:Key="agent.settings.corner">Corner</s:String>

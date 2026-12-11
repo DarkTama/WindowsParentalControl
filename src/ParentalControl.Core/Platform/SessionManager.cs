@@ -93,9 +93,42 @@ public static class SessionManager
         }
     }
 
-    public static List<(int SessionId, string Username, string? Sid, bool IsLocked)> GetLoggedOnSessions()
+    /// <summary>
+    /// A Win+L lock keeps the session connected, so only the session flags show it (0 locked, 1 unlocked).
+    /// Unknown flags fall back to the connect state.
+    /// </summary>
+    public static bool IsSessionLocked(bool disconnected, int? sessionFlags) => disconnected || sessionFlags == 0;
+
+    public static int? GetSessionFlags(int sessionId)
     {
-        var sessions = new List<(int, string, string?, bool)>();
+        if (!NativeMethods.WTSQuerySessionInformationW(
+                NativeMethods.WTS_CURRENT_SERVER_HANDLE,
+                sessionId,
+                NativeMethods.WTS_INFO_CLASS.WTSSessionInfoEx,
+                out var buffer,
+                out var bytes))
+        {
+            return null;
+        }
+
+        try
+        {
+            // WTSINFOEXW: Level at 0, then (8-byte aligned) SessionId at 8, SessionState at 12, SessionFlags at 16.
+            if (bytes < 20 || Marshal.ReadInt32(buffer, 0) != 1) return null;
+            return Marshal.ReadInt32(buffer, 16);
+        }
+        finally
+        {
+            NativeMethods.WTSFreeMemory(buffer);
+        }
+    }
+
+    /// <summary>
+    /// Every signed-in session, including Win+L locked and disconnected ones (the service's own lock disconnects).
+    /// </summary>
+    public static List<(int SessionId, string Username, string? Sid, bool IsLocked, bool Disconnected)> GetSignedInSessions()
+    {
+        var sessions = new List<(int, string, string?, bool, bool)>();
 
         if (!NativeMethods.WTSEnumerateSessionsW(
                 NativeMethods.WTS_CURRENT_SERVER_HANDLE,
@@ -126,8 +159,9 @@ public static class SessionManager
                     continue;
 
                 var sid = GetSessionUserSid(current.SessionID);
-                bool isLocked = current.State == NativeMethods.WTS_CONNECTSTATE_CLASS.WTSDisconnected;
-                sessions.Add((current.SessionID, username, sid, isLocked));
+                var disconnected = current.State == NativeMethods.WTS_CONNECTSTATE_CLASS.WTSDisconnected;
+                var isLocked = IsSessionLocked(disconnected, GetSessionFlags(current.SessionID));
+                sessions.Add((current.SessionID, username, sid, isLocked, disconnected));
             }
         }
         finally
@@ -138,13 +172,24 @@ public static class SessionManager
         return sessions;
     }
 
-    public static List<(int SessionId, string Username, string? Sid)> GetActiveSessions()
-    {
-        return GetLoggedOnSessions()
-            .Where(s => !s.IsLocked)
-            .Select(s => (s.SessionId, s.Username, s.Sid))
-            .ToList();
-    }
+    /// <summary>
+    /// Sessions that are not disconnected, Win+L locked or not. For popups and messages that report a result:
+    /// they are sent even while the child's screen is locked.
+    /// </summary>
+    public static List<(int SessionId, string Username, string? Sid)> GetConnectedSessions() => Connected(GetSignedInSessions());
+
+    /// <summary>
+    /// Sessions in use right now: not disconnected and not Win+L locked. For "who is using the PC".
+    /// </summary>
+    public static List<(int SessionId, string Username, string? Sid)> GetUnlockedSessions() => Unlocked(GetSignedInSessions());
+
+    public static List<(int SessionId, string Username, string? Sid)> Connected(
+        IEnumerable<(int SessionId, string Username, string? Sid, bool IsLocked, bool Disconnected)> sessions) =>
+        sessions.Where(s => !s.Disconnected).Select(s => (s.SessionId, s.Username, s.Sid)).ToList();
+
+    public static List<(int SessionId, string Username, string? Sid)> Unlocked(
+        IEnumerable<(int SessionId, string Username, string? Sid, bool IsLocked, bool Disconnected)> sessions) =>
+        sessions.Where(s => !s.IsLocked).Select(s => (s.SessionId, s.Username, s.Sid)).ToList();
 
     public static bool IsProcessRunningInSession(string processName, int sessionId)
     {

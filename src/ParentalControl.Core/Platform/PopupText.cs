@@ -14,7 +14,8 @@ public enum PopupTitle
     ExtraTimeApproved,
     ScheduleApproved,
     WeeklyScheduleApproved,
-    RequestDeclined
+    RequestDeclined,
+    TurnEnding
 }
 
 /// <summary>
@@ -40,6 +41,7 @@ public static class PopupText
         PopupTitle.ExtraTimeApproved => Pick(lang, "Tambahan Waktu Disetujui!", "Extra Time Approved!"),
         PopupTitle.ScheduleApproved => Pick(lang, "Jadwal Disetujui!", "Schedule Approved!"),
         PopupTitle.WeeklyScheduleApproved => Pick(lang, "Jadwal Permanen Disetujui!", "Weekly Schedule Updated!"),
+        PopupTitle.TurnEnding => Pick(lang, "Giliran Segera Berganti", "Turn Ending Soon"),
         _ => Pick(lang, "Permintaan Ditolak", "Request Declined")
     };
 
@@ -93,6 +95,16 @@ public static class PopupText
         4 => Pick(lang, "Waktu bermain dibatasi karena melanggar aturan.", "Play time is limited because a rule was broken."),
         _ => Pick(lang, "Permintaan ditolak oleh orang tua.", "Your parent declined the request.")
     };
+
+    /// <summary>Shown to the holder one minute before the screen locks for the other child.</summary>
+    public static string TurnWarning(string lang, string requester) => Pick(lang,
+        $"Sebentar lagi giliran {requester}. Layar dikunci dalam 1 menit. Simpan permainan atau pekerjaan Anda sekarang.",
+        $"{requester}'s turn is next. The screen locks in 1 minute. Save your game or work now.");
+
+    /// <summary>Shown to a held child who tries to unlock or sign in.</summary>
+    public static string TurnHeld(string lang, string requester) => Pick(lang,
+        $"Sekarang giliran {requester}. Anda bisa memakai PC lagi setelah giliran {requester} selesai.",
+        $"It is {requester}'s turn now. You can use the PC again when {requester}'s turn ends.");
 
     /// <summary><paramref name="reason"/> is shown as typed.</summary>
     public static string RequestDeclined(string lang, string? reason) => reason == null

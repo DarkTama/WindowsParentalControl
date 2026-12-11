@@ -350,6 +350,8 @@ h1 {
 
 .tab-btn {
   flex: 1;
+  min-width: 0;
+  min-height: 44px;
   background-color: transparent;
   border: 1px solid transparent;
   border-radius: 0.5rem;
@@ -365,6 +367,94 @@ h1 {
   background-color: var(--accent-soft);
   border-color: var(--accent);
 }
+
+/* Turn tab (js/request-turn.js) */
+.turn-open .header-badges,
+.turn-open .timer-panel,
+.turn-open #declineBanner,
+.turn-open #schedulePanel,
+.turn-open #adminBanner,
+.turn-open #offlineAlert,
+.turn-open #limitAlert,
+.turn-open #feedback,
+.turn-open #mePicker { display: none !important; }
+
+/* Until the phone says whose it is, only the name choice shows. */
+.needs-child > :not(.header-row, #mePicker, #feedback),
+.needs-child .header-badges { display: none !important; }
+
+#mePicker { margin-bottom: 1rem; }
+
+#turnPanel { display: flex; flex-direction: column; gap: 0.85rem; }
+#turnPanel > .field-label { margin-bottom: -0.35rem; }
+#turnPanel > .banner { margin-bottom: 0; }
+
+.me-chips { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+
+.me-chip {
+  min-height: 44px;
+  max-width: 100%;
+  padding: 0.5rem 1rem;
+  overflow-wrap: anywhere;
+  background-color: var(--bg);
+  color: var(--fg-strong);
+  border: 2px solid var(--line);
+  border-radius: 1.5rem;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.me-chip[aria-pressed="true"] {
+  border-color: var(--accent);
+  background-color: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.turn-board,
+.turn-request {
+  border: 1px solid var(--line);
+  border-radius: 0.85rem;
+  padding: 0.85rem 1rem;
+  overflow-wrap: anywhere;
+}
+
+.turn-board { background-color: var(--bg); }
+.turn-holder { color: var(--fg-strong); font-weight: 700; }
+.turn-next { color: var(--fg-muted); font-size: 0.85rem; margin-top: 0.2rem; }
+
+.turn-request { text-align: center; border-color: var(--info); }
+.turn-request[data-status=HANDOVER] { border-color: var(--success); background-color: var(--success-bg); }
+.turn-request[data-status=HANDOVER] .turn-title { color: var(--success); }
+.turn-request[data-status=DECLINED] { border-color: var(--danger); background-color: var(--danger-bg); }
+.turn-request[data-status=DECLINED] :is(.turn-title, .turn-detail) { color: var(--danger); }
+.turn-title { color: var(--fg-strong); font-size: 1.05rem; font-weight: 700; }
+.turn-detail { color: var(--fg); font-size: 0.875rem; margin-top: 0.35rem; }
+
+.turn-timer {
+  color: var(--fg-strong);
+  font-family: ui-monospace, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 2.25rem;
+  font-weight: 800;
+}
+
+.turn-hint { color: var(--fg); font-size: 0.875rem; text-align: center; }
+
+.turn-cancel {
+  min-height: 44px;
+  background-color: var(--surface);
+  color: var(--danger);
+  border: 1px solid var(--line);
+  border-radius: 0.65rem;
+  font: inherit;
+  font-weight: 700;
+}
+
+.turn-cancel:disabled { opacity: 0.45; cursor: not-allowed; }
 
 /* Form controls */
 .field-label {

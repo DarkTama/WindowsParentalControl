@@ -33,6 +33,19 @@ internal static class WidgetCases
                 new DateTime(2026, 1, 1, 17, 30, 0));
             return widget;
         });
+        // Windows account names stop at 20 characters. A turn countdown also gives the warning look.
+        yield return ("widget-turn", () =>
+        {
+            var widget = Widget(298);
+            widget.UpdateBoard(new TurnBoardDto("NamaAkunAnakPanjang1", "NamaAkunAnakPanjang2", "17:00"));
+            return widget;
+        });
+        yield return ("widget-turn-none", () =>
+        {
+            var widget = Widget(3600);
+            widget.UpdateBoard(new TurnBoardDto("Kakak", null, null));
+            return widget;
+        });
     }
 
     private static WidgetWindow Widget(int seconds, bool locked = false, string username = "Anak", bool clamped = false)

@@ -2,7 +2,8 @@
 
 // api(path, { method?, body?, timeoutMs? }) -> parsed JSON (null for an empty body).
 // body is JSON-encoded and implies POST. 401 returns to the login page and never resolves.
-// Failures throw { status, serverMessage? }; status 0 is a network error or timeout.
+// Failures throw { status, serverMessage?, code?, args? }; status 0 is a network error or timeout.
+// code is the server's error code, shown as the error.<code> text (see errorText in ui.js).
 export async function api(path, { method, body, timeoutMs = 8000 } = {}) {
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), timeoutMs);
@@ -33,7 +34,7 @@ export async function api(path, { method, body, timeoutMs = 8000 } = {}) {
   } catch (e) {
     parsed = false;
   }
-  if (!res.ok) throw { status: res.status, serverMessage: data?.error };
+  if (!res.ok) throw { status: res.status, serverMessage: data?.error, code: data?.code, args: data?.args };
   if (!parsed) throw { status: 0 };
   return data;
 }

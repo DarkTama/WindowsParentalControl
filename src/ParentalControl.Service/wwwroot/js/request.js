@@ -1,6 +1,9 @@
 // Child portal: renders GET /api/request/state and posts requests to /api/request.
+// The turn tab is request-turn.js.
 import { initTheme, setTheme, getTheme } from '/assets/js/theme.js';
 import { initI18n, t, tn, setLang, applyI18n } from '/assets/js/i18n.js';
+import { initTurn, readMe, writeMe } from '/assets/js/request-turn.js';
+import { el } from '/assets/js/components/dom.js';
 
 const THEME_ORDER = ['system', 'light', 'dark'];
 
@@ -15,6 +18,9 @@ let sending = null;      // 'ext' | 'sched' while a submit is in flight
 let submitted = false;   // after a successful submit the forms stay hidden
 let feedback = null;     // { ok, text() } so it follows the language switch
 let activeTab = 'ext';
+let turn = null;         // only with two or more children
+let picking = false;     // the server cannot tell whose phone this is, so the page asks
+let chosen = null;       // the child picked on this phone (pc.me)
 
 function currentLang() {
   return document.documentElement.lang === 'en' ? 'en' : 'id';
@@ -68,7 +74,8 @@ function statusLabel() {
 }
 
 function formsDisabled() {
-  return state.isOffline
+  return (picking && chosen !== state.username) // still loading the name just tapped
+    || state.isOffline
     || state.maxDailyRequests <= 0
     || state.hasPendingRequest
     || state.requestsSubmittedToday >= state.maxDailyRequests;
@@ -239,12 +246,20 @@ function renderForms() {
   const date = $('schedDate');
   date.min = state.today;
   date.max = addDays(state.today, 7);
-  if (!date.value) date.value = addDays(state.today, 1);
+  if (!date.value) date.value = state.today;
 
   $('tabBtnExt').classList.toggle('active', activeTab === 'ext');
   $('tabBtnSched').classList.toggle('active', activeTab === 'sched');
   $('formExt').hidden = submitted || activeTab !== 'ext';
   $('formSched').hidden = submitted || activeTab !== 'sched';
+
+  // The panels above the tabs belong to the account on this page, which on a sibling's phone is
+  // the child at the PC, not the one asking. They step aside on the turn tab.
+  const turnOpen = activeTab === 'turn';
+  $('portal').classList.toggle('turn-open', turnOpen);
+  $('tabBtnTurn').classList.toggle('active', turnOpen);
+  $('turnPanel').hidden = !turnOpen;
+  turn?.setActive(turnOpen);
 }
 
 function renderFeedback() {
@@ -262,9 +277,31 @@ function renderControls() {
   $('lang-toggle').textContent = `${t('request.lang.label')}: ${t(`request.lang.${currentLang()}`)}`;
 }
 
+function renderPicker() {
+  $('mePicker').hidden = !picking;
+  if (!picking) return;
+  const names = state.availableUsers;
+  // Rebuilt only when the list changes, so focus stays on the tapped name.
+  if ($('meChips').children.length !== names.length) {
+    $('meChips').replaceChildren(...names.map(name => el('button', {
+      type: 'button', class: 'me-chip', onClick: () => chooseChild(name)
+    }, name)));
+  }
+  for (const chip of $('meChips').children) chip.setAttribute('aria-pressed', String(chip.textContent === chosen));
+  $('meLabel').hidden = names.length === 0;
+  $('meHint').hidden = !!(state.username || chosen);
+  $('meHint').textContent = names.length === 0 ? t('error.request.no_child') : t('request.turn.choose');
+}
+
 function render() {
   renderControls();
   if (!state) return;
+  renderPicker();
+  $('portal').classList.toggle('needs-child', !state.username);
+  if (!state.username) {
+    renderFeedback();
+    return;
+  }
   $('username').textContent = state.username;
   $('curfew').textContent = state.curfew;
   renderSessionBadge();
@@ -276,25 +313,57 @@ function render() {
   renderLimitAlert();
   renderFeedback();
   renderForms();
+  turn?.render();
 }
 
-// Returns the new state, or null when the server sends the browser elsewhere.
-async function fetchState() {
-  const res = await fetch(`/api/request/state${location.search}`, { cache: 'no-store' });
+async function getState(query) {
+  const res = await fetch(`/api/request/state${query}`, { cache: 'no-store' });
   if (!res.ok) throw new Error(String(res.status));
-  const data = await res.json();
-  if (data.redirect) {
-    location.replace(data.redirect);
-    return null;
-  }
-  return data;
+  return res.json();
+}
+
+const forChild = name => getState(`?user=${encodeURIComponent(name)}`);
+
+// username is null when the page still has to ask who is holding the phone.
+async function fetchState() {
+  if (chosen) return forChild(chosen);
+  const data = await getState(location.search);
+  if (data.username) return data;
+  picking = true;
+  const stored = readMe();
+  if (!data.availableUsers.includes(stored)) return data;
+  chosen = stored;
+  return forChild(chosen);
 }
 
 function useState(next) {
-  const first = !state;
+  const changed = next.username !== state?.username;
   state = next;
-  if (first) selectedDay = Math.max(0, state.days.findIndex(d => d.isToday));
+  if (!state.username) return;
+  if (changed) selectedDay = Math.max(0, state.days.findIndex(d => d.isToday));
   startCountdown();
+  if (!turn && state.availableUsers.length > 1) startTurns(state.availableUsers);
+}
+
+async function chooseChild(name) {
+  if (!picking || sending || name === chosen) return;
+  const previous = chosen;
+  chosen = name;
+  writeMe(name);
+  submitted = false;
+  feedback = null;
+  turn?.choose(name);
+  render();
+  try {
+    const next = await fetchState();
+    if (chosen !== name) return; // a later tap won
+    useState(next);
+  } catch (e) {
+    if (chosen !== name) return;
+    chosen = previous;
+    feedback = { ok: false, text: () => t('request.feedback.connect') };
+  }
+  render();
 }
 
 async function submit(kind, body, successText, failKey) {
@@ -313,17 +382,22 @@ async function submit(kind, body, successText, failKey) {
       submitted = true;
       feedback = { ok: true, text: successText };
     } else {
-      // The API answers in Indonesian only, so other languages get the general message.
-      feedback = { ok: false, text: () => (currentLang() === 'id' && data.error) || t(failKey) };
+      // Coded errors are shown in the viewer's language; anything without a translation gets the general message.
+      const codeKey = data.code ? `error.${data.code}` : null;
+      feedback = {
+        ok: false,
+        text: () => {
+          const text = codeKey ? t(codeKey, data.args) : codeKey;
+          return text && text !== codeKey ? text : t(failKey);
+        }
+      };
     }
   } catch (e) {
     feedback = { ok: false, text: () => t('request.feedback.connect') };
   }
 
   try {
-    const next = await fetchState();
-    if (!next) return;
-    useState(next);
+    useState(await fetchState());
   } catch (e) {
     // Keep what is on screen; the feedback above already says what happened.
   }
@@ -361,7 +435,7 @@ $('formSched').addEventListener('submit', e => {
     'request.feedback.sched_failed');
 });
 
-for (const [id, tab] of [['tabBtnExt', 'ext'], ['tabBtnSched', 'sched']]) {
+for (const [id, tab] of [['tabBtnExt', 'ext'], ['tabBtnSched', 'sched'], ['tabBtnTurn', 'turn']]) {
   $(id).addEventListener('click', () => {
     activeTab = tab;
     renderForms();
@@ -382,7 +456,6 @@ async function load() {
   $('loadError').hidden = true;
   try {
     const next = await fetchState();
-    if (!next) return;
     await initI18n(next.languagePreset);
     useState(next);
     $('portal').hidden = false;
@@ -392,6 +465,20 @@ async function load() {
     $('loadError').hidden = false;
   }
   render();
+}
+
+function startTurns(children) {
+  $('tabBtnTurn').hidden = false;
+  turn = initTurn($('turnPanel'), {
+    children,
+    initialUser: chosen ?? new URLSearchParams(location.search).get('user'),
+    onChoose: chooseChild,
+    // A reloaded phone goes straight back to the request it is waiting on.
+    onFirstLive: () => {
+      activeTab = 'turn';
+      renderForms();
+    }
+  });
 }
 
 $('retryBtn').addEventListener('click', load);

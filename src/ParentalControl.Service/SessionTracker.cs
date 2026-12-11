@@ -3,6 +3,7 @@ using ParentalControl.Core.Data;
 using ParentalControl.Core.Models;
 using ParentalControl.Core.Platform;
 using ParentalControl.Core.Services;
+using ParentalControl.Core.Turns;
 namespace ParentalControl.Service;
 
 public sealed record ActiveSession(int SessionId, string UserSid, string Username, DateTime LastTick, bool IsLocked = false);
@@ -36,11 +37,14 @@ public sealed class SessionTracker
         return null;
     }
 
+    /// <summary>Who is using the PC: the console account when its screen is not locked.</summary>
+    public User? GetConsoleUser() =>
+        GetConsoleSession() is { IsLocked: false } session ? UserRepository.GetBySid(session.UserSid) : null;
 
     public void Initialize()
     {
-        var sessions = SessionManager.GetLoggedOnSessions();
-        foreach (var (sessionId, username, sid, isLocked) in sessions)
+        var sessions = SessionManager.GetSignedInSessions();
+        foreach (var (sessionId, username, sid, isLocked, _) in sessions)
         {
             if (sid is null) continue;
 
@@ -65,10 +69,10 @@ public sealed class SessionTracker
     {
         try
         {
-            var loggedOn = SessionManager.GetLoggedOnSessions();
+            var loggedOn = SessionManager.GetSignedInSessions();
             var loggedOnIds = new HashSet<int>();
 
-            foreach (var (sessionId, username, sid, isLocked) in loggedOn)
+            foreach (var (sessionId, username, sid, isLocked, _) in loggedOn)
             {
                 if (sid is null) continue;
                 loggedOnIds.Add(sessionId);
@@ -175,6 +179,17 @@ public sealed class SessionTracker
                 _activeSessions.TryRemove(sessionId, out _);
                 return;
             }
+        }
+
+        if (TurnService.HeldBy(user.Id, eventTime) is { } waitingFor)
+        {
+            _logger.Information("Login denied (turn hold): {Username}", username);
+            EventRepository.LogEvent(sid, EventType.LOGIN_DENIED, TurnHoldReason);
+            Thread.Sleep(300);
+            NotificationManager.SendMessage(sessionId, "Parental Control", TurnHeldMessage(waitingFor), isWarning: true, timeoutSeconds: 5, wait: true);
+            SessionManager.ForceLogoff(sessionId);
+            _activeSessions.TryRemove(sessionId, out _);
+            return;
         }
 
         _activeSessions.TryAdd(sessionId, new ActiveSession(sessionId, sid, username, eventTime));
@@ -304,6 +319,8 @@ public sealed class SessionTracker
             var nowTime = TimeOnly.FromDateTime(DateTime.Now);
             var dayOfWeek = DateTime.Now.DayOfWeek;
             var limit = ScheduleRepository.GetEffectiveLimit(user.Id, dayOfWeek, today);
+            string? reason = null;
+            var message = "";
 
             if (limit is not null)
             {
@@ -314,29 +331,38 @@ public sealed class SessionTracker
 
                 if (isCurfewExpired || isLimitExpired)
                 {
-                    var reason = isCurfewExpired ? "Outside allowed schedule on unlock" : "Daily limit reached on unlock";
-                    var message = isCurfewExpired
+                    reason = isCurfewExpired ? "Outside allowed schedule on unlock" : "Daily limit reached on unlock";
+                    message = isCurfewExpired
                         ? SettingsRepository.GetMessage(SettingsRepository.KeyMsgLoginDeniedCurfew)
                         : SettingsRepository.GetMessage(SettingsRepository.KeyMsgLoginDeniedLimit);
-
-                    _logger.Information("Unlock rejected ({Reason}): {Username} on session {SessionId}", reason, session.Username, sessionId);
-                    EventRepository.LogEvent(session.UserSid, EventType.LOGIN_DENIED, reason);
-
-                    _activeSessions[sessionId] = session with { IsLocked = true, LastTick = DateTime.Now };
-
-                    var now = DateTime.Now;
-                    var shouldNotify = !_lastUnlockRejectNotification.TryGetValue(sessionId, out var lastTime) || (now - lastTime) > TimeSpan.FromSeconds(10);
-
-                    if (shouldNotify)
-                    {
-                        _lastUnlockRejectNotification[sessionId] = now;
-                        Thread.Sleep(300);
-                        NotificationManager.SendMessage(sessionId, "Parental Control", message, isWarning: true, timeoutSeconds: 5, wait: true);
-                    }
-
-                    SessionManager.LockSession(sessionId);
-                    return;
                 }
+            }
+
+            if (reason is null && TurnService.HeldBy(user.Id, DateTime.Now) is { } waitingFor)
+            {
+                reason = TurnHoldReason;
+                message = TurnHeldMessage(waitingFor);
+            }
+
+            if (reason is not null)
+            {
+                _logger.Information("Unlock rejected ({Reason}): {Username} on session {SessionId}", reason, session.Username, sessionId);
+                EventRepository.LogEvent(session.UserSid, EventType.LOGIN_DENIED, reason);
+
+                _activeSessions[sessionId] = session with { IsLocked = true, LastTick = DateTime.Now };
+
+                var now = DateTime.Now;
+                var shouldNotify = !_lastUnlockRejectNotification.TryGetValue(sessionId, out var lastTime) || (now - lastTime) > TimeSpan.FromSeconds(10);
+
+                if (shouldNotify)
+                {
+                    _lastUnlockRejectNotification[sessionId] = now;
+                    Thread.Sleep(300);
+                    NotificationManager.SendMessage(sessionId, "Parental Control", message, isWarning: true, timeoutSeconds: 5, wait: true);
+                }
+
+                SessionManager.LockSession(sessionId);
+                return;
             }
 
             EnsureAgentRunning(sessionId);
@@ -346,6 +372,11 @@ public sealed class SessionTracker
         EventRepository.LogEvent(session.UserSid, EventType.SESSION_UNLOCKED, "Session unlocked");
         _logger.Information("Session {SessionId} ({Username}) unlocked", sessionId, session.Username);
     }
+
+    private const string TurnHoldReason = "Waiting for the other child's turn";
+
+    private static string TurnHeldMessage(int requesterId) =>
+        PopupText.TurnHeld(PopupText.Language(), UserRepository.GetById(requesterId)?.Username ?? "");
 
     public void EnsureAgentRunning(int sessionId)
     {

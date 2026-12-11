@@ -16,6 +16,18 @@ public sealed record ActivePromptDto(
     int timeoutSeconds,
     List<string>? options);
 
+/// <summary>The holder's open turn request: ASKING, or COUNTDOWN to the lock.</summary>
+public sealed record TurnDto(
+    int id,
+    string status,
+    string requester,
+    bool forced,
+    int answerSeconds,
+    int lockSeconds);
+
+/// <summary>Whose turn it is and who is next. Sent when there are two or more children.</summary>
+public sealed record TurnBoardDto(string? now, string? next, string? nextAt);
+
 public sealed record AgentStatusResponse(
     string? username,
     bool isRestricted,
@@ -29,7 +41,9 @@ public sealed record AgentStatusResponse(
     string? lastDeclinedReason = null,
     DateTime? lastDeclinedTime = null,
     ActivePromptDto? activePrompt = null,
-    string? language = null);
+    string? language = null,
+    TurnDto? turn = null,
+    TurnBoardDto? turnBoard = null);
 
 /// <summary>Where the service listens. Same port rule as the web host.</summary>
 internal static class ServiceUrl
@@ -63,6 +77,8 @@ public sealed class AgentController : IDisposable
     private int? _lastShownDeclinedId;
     private int? _lastHandledPromptId;
     private PromptDialogWindow? _activePromptDialog;
+    private (int Id, string Status)? _shownTurn;
+    private TurnDialogWindow? _turnDialog;
 
     public AgentController(System.Windows.Application app)
     {
@@ -193,6 +209,8 @@ public sealed class AgentController : IDisposable
                 });
             }
 
+            ApplyTurn(status.turn);
+
             if (!status.isRestricted)
             {
                 if (_widgetWindow.Visibility == System.Windows.Visibility.Visible)
@@ -215,6 +233,7 @@ public sealed class AgentController : IDisposable
                 status.isLocked,
                 status.username ?? Environment.UserName,
                 status.isCurfewClamped);
+            _widgetWindow.UpdateBoard(status.turnBoard);
 
             if (status.lastDeclinedId != null && status.lastDeclinedId != _lastShownDeclinedId)
             {
@@ -271,6 +290,39 @@ public sealed class AgentController : IDisposable
         {
             // If service temporarily down or restarting, do not crash or block
         }
+    }
+
+    /// <summary>One popup per request and state. A countdown the holder agreed to needs none.</summary>
+    private void ApplyTurn(TurnDto? turn)
+    {
+        (int, string)? key = turn == null ? null : (turn.id, turn.status);
+        if (key == _shownTurn) return;
+
+        _app.Dispatcher.Invoke(() =>
+        {
+            _turnDialog?.Close();
+            _turnDialog = null;
+            _shownTurn = key;
+            if (turn == null || !(turn.status == "ASKING" || turn is { status: "COUNTDOWN", forced: true })) return;
+
+            _turnDialog = new TurnDialogWindow(turn, answer => _ = SendTurnAnswerAsync(turn.id, answer));
+            _turnDialog.Show();
+        });
+    }
+
+    private async Task SendTurnAnswerAsync(int requestId, string answer)
+    {
+        try
+        {
+            var response = await _httpClient.PostAsJsonAsync(ServiceUrl.Api("turn/respond"),
+                new { username = Environment.UserName, requestId, answer });
+            // 409: the request moved on, so there is nothing left to answer.
+            if (response.IsSuccessStatusCode || response.StatusCode == System.Net.HttpStatusCode.Conflict) return;
+        }
+        catch { }
+
+        // The answer did not arrive: the next poll asks again.
+        if (_shownTurn?.Id == requestId) _shownTurn = null;
     }
 
     private async Task CaptureAndUploadAsync(string trigger)
