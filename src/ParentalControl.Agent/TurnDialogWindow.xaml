@@ -1,0 +1,38 @@
+<Window x:Class="ParentalControl.Agent.TurnDialogWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        WindowStartupLocation="Manual"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ResizeMode="NoResize"
+        Topmost="True"
+        Width="460"
+        SizeToContent="Height"
+        Loaded="Window_Loaded">
+
+    <!-- No default or cancel button: a key already held down in a game must not answer or close this. -->
+    <Grid x:Name="ThemeRoot" Margin="10">
+        <Border Style="{StaticResource Card}" Effect="{DynamicResource --shadow-elevated}">
+            <StackPanel>
+                <TextBlock x:Name="TitleText" Style="{DynamicResource Text.Title}" Margin="0,0,0,8" />
+                <TextBlock x:Name="CountdownText" Style="{DynamicResource Text.Body}" FontSize="16" LineHeight="24"
+                           Typography.NumeralAlignment="Tabular" Margin="0,0,0,18" />
+
+                <!-- The holder's slot: three choices -->
+                <StackPanel x:Name="AskingPanel">
+                    <Button x:Name="Yes5Button" Style="{StaticResource Btn.Primary}" Tag="5"
+                            Content="{DynamicResource agent.turn.yes5}" Click="Answer_Click" />
+                    <Button x:Name="Yes15Button" Style="{StaticResource Btn.Secondary}" Tag="15" MinHeight="44" Margin="0,8,0,0"
+                            Content="{DynamicResource agent.turn.yes15}" Click="Answer_Click" />
+                    <Button x:Name="LaterButton" Style="{StaticResource Btn.Secondary}" Tag="later" MinHeight="44" Margin="0,8,0,0"
+                            Content="{DynamicResource agent.turn.later}" Click="Answer_Click" />
+                </StackPanel>
+
+                <!-- The requester's slot: nothing to choose -->
+                <Button x:Name="OkButton" Style="{StaticResource Btn.Primary}" Visibility="Collapsed"
+                        Content="{DynamicResource agent.turn.ok}" Click="Ok_Click" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>

@@ -32,6 +32,11 @@ internal static class DialogCases
             return prompt;
         });
 
+        // Worst case: a 30 character requester name with no place to break.
+        const string requester = "NamaAnakYangSangatPanjangSekal";
+        yield return ("turn-asking", () => new TurnDialogWindow(new TurnDto(1, "ASKING", requester, false, 299, 0), _ => { }));
+        yield return ("turn-forced", () => new TurnDialogWindow(new TurnDto(2, "COUNTDOWN", requester, true, 0, 600), _ => { }));
+
         yield return ("widget-settings", () => new FullscreenSettingsWindow(new WidgetSettings()));
     }
 }
