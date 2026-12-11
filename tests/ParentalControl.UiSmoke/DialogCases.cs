@@ -37,6 +37,20 @@ internal static class DialogCases
         yield return ("turn-asking", () => new TurnDialogWindow(new TurnDto(1, "ASKING", requester, false, 299, 0), _ => { }));
         yield return ("turn-forced", () => new TurnDialogWindow(new TurnDto(2, "COUNTDOWN", requester, true, 0, 600), _ => { }));
 
+        // Link window: a made-up URL on a placeholder domain; the state is set by hand, as the service would drive it.
+        const string linkUrl = "https://pc.example.com/link#ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+        LinkWindow Link(Action<LinkWindow> state)
+        {
+            var window = new LinkWindow(new LinkApi(() => Task.FromResult(new LinkStart(null, default, "agent.link.err_generic")), () => Task.FromResult<LinkStatus?>(null)));
+            state(window);
+            return window;
+        }
+        yield return ("link-waiting", () => Link(w => w.ShowCode(linkUrl, DateTime.Now.AddSeconds(95))));
+        yield return ("link-linked", () => Link(w => w.ShowLinked("Android Chrome")));
+        yield return ("link-expired", () => Link(w => w.ShowExpired()));
+        yield return ("link-offline", () => Link(w => w.ShowError("agent.link.err_offline")));
+        yield return ("link-not-paired", () => Link(w => w.ShowError("agent.link.err_not_paired")));
+
         yield return ("widget-settings", () => new FullscreenSettingsWindow(new WidgetSettings()));
     }
 }

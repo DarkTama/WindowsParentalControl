@@ -355,7 +355,8 @@ public sealed class WebServerHost : BackgroundService
                 language = SettingsRepository.Get(SettingsRepository.KeyLanguagePreset, "id"),
                 activePrompt = activePromptObj,
                 turn,
-                turnBoard
+                turnBoard,
+                vpsConnected = LinkEndpoints.Rpc() is { Connected: true }
             });
         });
 
