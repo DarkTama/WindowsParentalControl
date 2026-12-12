@@ -110,6 +110,13 @@ test('only precached same-origin GETs come from cache', () => {
   assert.equal(decide(req('GET', `${SHELL}?v=1`), { origin: ORIGIN, precache }), 'network');
   assert.equal(decide(req('POST', SHELL), { origin: ORIGIN, precache }), 'network');
   assert.equal(decide(req('GET', '/v/assets/chat/js/other.js'), { origin: ORIGIN, precache }), 'network');
+  // The family layer is precached the same way.
+  const FAM = '/v/assets/fam/js/main.js';
+  const both = [SHELL, FAM];
+  assert.equal(decide(req('GET', FAM), { origin: ORIGIN, precache: both }), 'cache');
+  assert.equal(decide(req('GET', FAM), { origin: ORIGIN, precache }), 'network');
+  assert.equal(decide(req('GET', `${FAM}?v=1`), { origin: ORIGIN, precache: both }), 'network');
+  assert.equal(decide(req('GET', '/v/assets/fam/js/other.js'), { origin: ORIGIN, precache: both }), 'network');
   assert.equal(
     decide(req('GET', 'https://other.test' + SHELL), { origin: ORIGIN, precache }),
     'network',

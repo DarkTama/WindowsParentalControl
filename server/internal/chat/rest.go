@@ -20,6 +20,9 @@ type memberView struct {
 	Name     string `json:"name"`
 	Role     string `json:"role"`
 	Mode     string `json:"mode"`
+	// LastRead is the newest message id this member has read; the UI draws the
+	// "Dibaca" ticks from it, also after a reload.
+	LastRead int64 `json:"lastRead"`
 }
 
 type convView struct {
@@ -83,12 +86,12 @@ func (c *Core) loadMe(ctx context.Context, p Principal) (string, []convView, int
 			_ = c.env.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM chat_msg WHERE conv_id=? AND id>? AND id>? AND deleted_at IS NULL AND COALESCE(sender_id,0)<>?`,
 				cv.ID, x.since, x.read, p.PersonID).Scan(&cv.Unread)
 		}
-		mr, err := c.env.DB.QueryContext(ctx, `SELECT p.id, p.display_name, p.role, m.mode FROM chat_member m JOIN chat_person p ON p.id=m.person_id
+		mr, err := c.env.DB.QueryContext(ctx, `SELECT p.id, p.display_name, p.role, m.mode, m.last_read_id FROM chat_member m JOIN chat_person p ON p.id=m.person_id
 			WHERE m.conv_id=? ORDER BY p.id`, cv.ID)
 		if err == nil {
 			for mr.Next() {
 				var mv memberView
-				if mr.Scan(&mv.PersonID, &mv.Name, &mv.Role, &mv.Mode) == nil {
+				if mr.Scan(&mv.PersonID, &mv.Name, &mv.Role, &mv.Mode, &mv.LastRead) == nil {
 					cv.Members = append(cv.Members, mv)
 				}
 			}
