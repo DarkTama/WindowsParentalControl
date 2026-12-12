@@ -14,7 +14,7 @@ async function familyTabFor(role) {
   const specs = [];
   const reg = {
     registerKindRenderer() {}, registerFrameHook() {}, registerRoute() {}, registerSender() {},
-    registerHeaderAction() {}, registerSettingsSection() {}, registerTab: (s) => specs.push(s),
+    registerHeaderAction() {}, registerSettingsSection() {}, registerNameBadge() {}, registerTab: (s) => specs.push(s),
   };
   await init({ registry: reg, me: () => ({ role }), meta: () => ({}) });
   return specs[0];

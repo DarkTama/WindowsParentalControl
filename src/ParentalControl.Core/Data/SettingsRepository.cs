@@ -14,6 +14,7 @@ public static class SettingsRepository
     public const string KeyAlertIntervals = "alert_intervals"; // e.g. "15,5,1"
     public const string KeyMaxDailyRequests = "max_daily_requests"; // default: 1
     public const string KeyLanguagePreset = "language_preset"; // "id" or "en"
+    public const string KeyAdminDisplayName = "admin_display_name"; // what the child sees instead of "parent"; empty until set
     public const string KeyPromptResponsePresets = "prompt_response_presets";
     public const string DefaultPromptResponsePresets = "Sebentar lagi selesai game\nSedang tugas sekolah\nOke, segera logout\nTanggung, minta waktu 5 menit lagi";
 
@@ -54,6 +55,23 @@ public static class SettingsRepository
 
         var result = cmd.ExecuteScalar();
         return result?.ToString() ?? defaultValue;
+    }
+
+    /// <summary>The admin's display name, or <paramref name="fallback"/> while none is stored.</summary>
+    public static string GetAdminName(string fallback = "admin")
+    {
+        var name = Get(KeyAdminDisplayName).Trim();
+        return name.Length == 0 ? fallback : name;
+    }
+
+    /// <summary>Stores the name the first time only (the Admin app does this on start); false when one is already there or the name is empty.</summary>
+    public static bool SeedAdminName(string? detected)
+    {
+        var name = (detected ?? "").Trim();
+        if (name.Length == 0 || Get(KeyAdminDisplayName).Trim().Length > 0) return false;
+        if (!Models.SettingsInput.TryCleanAdminName(name, out var clean)) return false;
+        Set(KeyAdminDisplayName, clean);
+        return true;
     }
 
     public static int GetMaxDailyRequests()

@@ -163,3 +163,46 @@ func TestAdminChatSettingsDoNotDeadlockTheStore(t *testing.T) {
 		t.Fatal("GET /api/chat/admin/settings hung: the store's only connection is held")
 	}
 }
+
+func TestAdminNameIsStoredRenamesThePersonAndIsValidated(t *testing.T) {
+	fr, adm, _, _ := readyFam(t)
+	ctx := context.Background()
+	personName := func() string {
+		var n string
+		if err := fr.db.QueryRow(`SELECT display_name FROM chat_person WHERE role=? AND ref IS NULL`, RoleAdmin).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if AdminName(fr.db) != "Admin" {
+		t.Fatalf("default %q", AdminName(fr.db))
+	}
+	call := func(js string) error {
+		_, err := fr.svc.handleSettingsOp(ctx, "pc", json.RawMessage(js))
+		return err
+	}
+	if err := call(`{"adminName":"  Eka Pratama "}`); err != nil {
+		t.Fatal(err)
+	}
+	if AdminName(fr.db) != "Eka Pratama" || personName() != "Eka Pratama" {
+		t.Fatalf("stored %q, person %q", AdminName(fr.db), personName())
+	}
+	for _, bad := range []string{`{"adminName":""}`, `{"adminName":"   "}`, `{"adminName":"` + strings.Repeat("x", 41) + `"}`, `{"adminName":"a\u0007b"}`} {
+		if err := call(bad); err == nil {
+			t.Errorf("accepted %s", bad)
+		}
+	}
+	if AdminName(fr.db) != "Eka Pratama" {
+		t.Fatal("a refused name changed the stored one")
+	}
+	// A call that carries no name leaves it alone.
+	if err := call(`{"chatEnabled":true}`); err != nil || AdminName(fr.db) != "Eka Pratama" {
+		t.Fatalf("name lost: %v", err)
+	}
+	// The admin page reads it back, and the ready meta carries it for the chat pages.
+	var v settingsView
+	json.Unmarshal(fr.do(adm, "GET", "/api/fam/settings", "").Body.Bytes(), &v)
+	if v.AdminName != "Eka Pratama" {
+		t.Fatalf("get: %+v", v)
+	}
+}

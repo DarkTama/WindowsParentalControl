@@ -240,7 +240,7 @@ public sealed class TelegramBotService
             {
                 await AnswerCallbackQueryAsync(botToken, callbackId, "Akses administrator diverifikasi.");
                 await EditMessageTextAsync(botToken, configuredChatId, messageId,
-                    $"✅ *Login Administrator Diverifikasi oleh Orang Tua*\n"
+                    $"✅ *Login Administrator Kamu Diverifikasi*\n"
                     + $"Waktu verifikasi: `{DateTime.Now:HH:mm:ss}`\n"
                     + $"Sesi pada workstation `{Environment.MachineName}` telah dikonfirmasi aman.");
             }
@@ -307,7 +307,7 @@ public sealed class TelegramBotService
                     await AnswerCallbackQueryAsync(botToken, callbackId, "Workstation dikunci!");
                     var origText = messageNode?["text"]?.ToString() ?? "";
                     await EditMessageTextAsync(botToken, configuredChatId, messageId,
-                        origText + $"\n\n🔒 *Sesi komputer berhasil dikunci oleh orang tua.*");
+                        origText + $"\n\n🔒 *Sesi komputer berhasil kamu kunci.*");
                 }
                 else
                 {

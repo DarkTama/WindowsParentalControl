@@ -141,6 +141,7 @@ export function createStore({ outbox = null } = {}) {
     applyMe(body) {
       batched(() => {
         me = { personId: body.personId, role: body.role, name: body.name, method: body.method };
+        if (body.meta && typeof body.meta === 'object') meta = { ...meta, ...body.meta };
         applyConvList(body.convs);
         emit();
       });
@@ -178,6 +179,17 @@ export function createStore({ outbox = null } = {}) {
         if (me && frame.by === me.personId) {
           if (frame.upTo > c.myRead) c.myRead = frame.upTo;
           if (c.myRead >= c.lastMsgId) c.unread = 0;
+        }
+        emit();
+      });
+    },
+
+    // A person's display name changed (the admin renamed themselves).
+    applyPerson(frame) {
+      batched(() => {
+        if (me && me.personId === frame.personId) me = { ...me, name: frame.name };
+        for (const c of convs.values()) {
+          for (const m of c.members) if (m.personId === frame.personId) m.name = frame.name;
         }
         emit();
       });

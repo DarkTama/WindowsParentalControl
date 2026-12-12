@@ -3,7 +3,7 @@
 // A view module exports mount(root, params) -> { unmount?(), canLeave?(): Promise<boolean> } | void.
 // root is a fresh element per mount, so late async renders from an old view land off screen.
 import { initTheme, setTheme, getTheme } from '/assets/js/theme.js';
-import { initI18n, t, setLang, getLang } from '/assets/js/i18n.js';
+import { initI18n, t, setLang, getLang, setAdminName } from '/assets/js/i18n.js';
 import { el, icon } from '/assets/js/components/dom.js';
 import { openSheet } from '/assets/js/components/sheet.js';
 import { store } from '/assets/js/admin/store.js';
@@ -202,6 +202,7 @@ async function boot() {
   wireHeader();
   $('view').replaceChildren(skeleton());
   await store.loadSettings(); // The server preset is the default language of a new device.
+  setAdminName(store.settings?.adminName);
   await initI18n(store.settings?.languagePreset);
   renderShell();
   setInterval(renderClock, 15000);

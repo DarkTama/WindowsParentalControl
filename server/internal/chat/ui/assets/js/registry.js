@@ -11,6 +11,8 @@
 //   registerTab(spec)               a bottom tab: { id, label, icon, mount(root, k), default, routes,
 //                                   show(), hide(), visible() }; label and icon may be functions
 //   registerSettingsSection(fn)     fn(ctx) -> Node | null, added to the settings sheet
+//   registerNameBadge(fn)           fn(person) -> string | null, a short label shown next to a
+//                                   person's name (person = { personId, role, name })
 const renderers = new Map();
 const frameHooks = new Map();
 const routes = new Map();
@@ -57,6 +59,24 @@ export function registerHeaderAction(fn) {
 }
 export function headerActionList() {
   return headerActions.slice();
+}
+
+const nameBadges = [];
+export function registerNameBadge(fn) {
+  nameBadges.push(fn);
+}
+// The first label a registered badge function gives for this person, or null.
+export function nameBadge(person) {
+  if (!person) return null;
+  for (const fn of nameBadges) {
+    try {
+      const label = fn(person);
+      if (label) return String(label);
+    } catch {
+      /* a badge function must not break the chat */
+    }
+  }
+  return null;
 }
 
 const settingsSections = [];

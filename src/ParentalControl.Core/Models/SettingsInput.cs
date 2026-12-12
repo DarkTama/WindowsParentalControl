@@ -77,6 +77,16 @@ public static class SettingsInput
             writes.Add((key, flag.GetBoolean() ? "true" : "false"));
         }
 
+        if (root.TryGetProperty("adminName", out var adminEl))
+        {
+            if (adminEl.ValueKind != JsonValueKind.String || !TryCleanAdminName(adminEl.GetString(), out var adminName))
+            {
+                error = "adminName must be 1-40 characters without control characters.";
+                return false;
+            }
+            writes.Add((SettingsRepository.KeyAdminDisplayName, adminName));
+        }
+
         if (root.TryGetProperty("promptResponsePresets", out var presets))
         {
             if (presets.ValueKind is not (JsonValueKind.String or JsonValueKind.Null))
@@ -220,6 +230,13 @@ public static class SettingsInput
         foreach (var (key, value) in messageWrites) SettingsRepository.Set(key, value);
 
         return true;
+    }
+
+    /// <summary>The admin's display name: trimmed, 1 to 40 characters, no control characters.</summary>
+    public static bool TryCleanAdminName(string? raw, out string clean)
+    {
+        clean = (raw ?? "").Trim();
+        return clean.Length is >= 1 and <= 40 && !clean.Any(char.IsControl);
     }
 
     public static int GetVpsAlertMinutes() =>

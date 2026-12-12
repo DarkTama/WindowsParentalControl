@@ -48,7 +48,7 @@
   "fam.ask.send": "Kirim",
   "fam.ask.sent": "Permintaan terkirim.",
   "fam.ask.turn": "Minta giliran",
-  "fam.ask.turnHint": "Permintaan giliran dikirim ke orang tua. Hanya bisa saat PC menyala.",
+  "fam.ask.turnHint": "Permintaan giliran dikirim ke {admin}. Hanya bisa saat PC menyala.",
   "fam.card.alreadyResolved": "Permintaan ini sudah diputuskan.",
   "fam.card.approve": "Setujui",
   "fam.card.asked": "Diminta {minutes} menit",
@@ -157,7 +157,7 @@
   "fam.set.pin": "PIN anak",
   "fam.set.quiet": "Jam tenang per anak",
   "fam.set.quietFrom": "Mulai untuk {name}",
-  "fam.set.quietHint": "Notifikasi anak diam pada jam ini. Kartu dan pesan penting dari orang tua tetap berbunyi.",
+  "fam.set.quietHint": "Notifikasi anak diam pada jam ini. Kartu dan pesan penting dari {admin} tetap berbunyi.",
   "fam.set.quietNow": "sekarang tenang",
   "fam.set.quietTo": "Selesai untuk {name}",
   "fam.set.retention": "Simpan riwayat",
@@ -192,5 +192,8 @@
   "fam.time.title": "Waktu & jadwal",
   "fam.time.unknown": "Belum ada data dari PC.",
   "fam.time.week": "Minggu ini",
-  "fam.time.window": "Jam pakai hari ini: {start}–{end}"
+  "fam.time.window": "Jam pakai hari ini: {start}–{end}",
+  "fam.adminBadge": "Admin",
+  "fam.err.adminName": "Nama harus 1 sampai 40 karakter.",
+  "fam.set.adminNameHint": "Nama ini juga dipakai di PC dan di semua pesan untuk anak. Mengubahnya butuh PC yang menyala."
 }

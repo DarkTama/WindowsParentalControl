@@ -59,7 +59,7 @@ func Register(mux *http.ServeMux, d app.Deps, core *chat.Core) {
 	svc.setHub(hub)
 	onChatOff = func() { go hub.Close() } // open sockets go now; the refusal keeps them out
 	hub.SetReadyMeta(func(chat.Principal) map[string]any {
-		return map[string]any{"pcOnline": svc.pcOnline()}
+		return map[string]any{"pcOnline": svc.pcOnline(), "adminName": AdminName(d.DB)}
 	})
 	chainGone(func(string) { svc.BroadcastSnapshot(context.Background(), false) })
 	svc.mount(mux)

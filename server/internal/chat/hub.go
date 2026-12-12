@@ -66,6 +66,17 @@ func (c *Core) Hub() *Hub {
 	return h
 }
 
+// ReadyMeta is what the ready frame would carry for p besides the core's own keys.
+func (h *Hub) ReadyMeta(p Principal) map[string]any {
+	h.mu.RLock()
+	fn := h.readyMeta
+	h.mu.RUnlock()
+	if fn == nil {
+		return nil
+	}
+	return fn(p)
+}
+
 // SetReadyMeta registers an optional callback whose returned keys are merged
 // into each client's initial ready frame.
 func (h *Hub) SetReadyMeta(fn func(Principal) map[string]any) {
@@ -124,6 +135,25 @@ func (h *Hub) Broadcast(convID int64, frame any) {
 		return
 	}
 	targets := h.clientsForPeople(people)
+	for _, cl := range targets {
+		cl.pushBytes(data)
+	}
+}
+
+// BroadcastAll delivers frame to every connected socket.
+func (h *Hub) BroadcastAll(frame any) {
+	data, err := marshalFrame(frame)
+	if err != nil {
+		return
+	}
+	h.mu.RLock()
+	targets := make([]*client, 0, len(h.byPerson))
+	for _, set := range h.byPerson {
+		for cl := range set {
+			targets = append(targets, cl)
+		}
+	}
+	h.mu.RUnlock()
 	for _, cl := range targets {
 		cl.pushBytes(data)
 	}

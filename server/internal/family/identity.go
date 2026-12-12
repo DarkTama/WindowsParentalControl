@@ -23,9 +23,6 @@ const (
 	KindPC    = "pc"
 )
 
-// adminName is the display name of the admin person until the owner chooses another.
-const adminName = "Orang tua"
-
 // identity answers chat.Env.Authenticate: an admin session is the admin
 // person; a live device cookie (phone or PC session) is that device's child.
 // A pending, revoked, idle or expired device is nobody.
@@ -110,7 +107,7 @@ func (i *identity) adminPerson(ctx context.Context) (int64, error) {
 	if err == nil {
 		return id, nil
 	}
-	p, err := i.core.EnsurePerson(ctx, RoleAdmin, "", adminName)
+	p, err := i.core.EnsurePerson(ctx, RoleAdmin, "", AdminName(i.d.DB))
 	if err != nil {
 		return 0, err
 	}

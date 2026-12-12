@@ -109,13 +109,20 @@ export function makeAskSender(api) {
 
 // famSettingsPayload checks the admin's chat switch and day-off template before they go to the
 // PC (through the VPS). The PC and the VPS check again.
-export function famSettingsPayload({ chatEnabled, minutes, start, end } = {}) {
+export function famSettingsPayload({ chatEnabled, minutes, start, end, adminName } = {}) {
+  let name;
+  if (adminName !== undefined) {
+    name = String(adminName).trim();
+    if (name.length < 1 || [...name].length > 40 || [...name].some((c) => c.charCodeAt(0) < 32 || (c.charCodeAt(0) > 126 && c.charCodeAt(0) < 160))) return { ok: false, key: 'fam.err.adminName' };
+  }
   const m = Number(minutes);
   if (!Number.isInteger(m) || m < 1 || m > MAX_ASK_MINUTES) return { ok: false, key: 'fam.err.minutesRange' };
   if (!isTime(start) || !isTime(end) || timeToMinutes(start) >= timeToMinutes(end)) {
     return { ok: false, key: 'fam.err.timeWindow' };
   }
-  return { ok: true, body: { chatEnabled: Boolean(chatEnabled), dayoffTemplate: { minutes: m, start, end } } };
+  const body = { chatEnabled: Boolean(chatEnabled), dayoffTemplate: { minutes: m, start, end } };
+  if (name !== undefined) body.adminName = name;
+  return { ok: true, body };
 }
 
 // Keys the family UI needs for the codes above; the i18n parity test checks them.

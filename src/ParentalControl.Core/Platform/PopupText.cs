@@ -28,6 +28,13 @@ public static class PopupText
 
     public static string Language() => SettingsRepository.Get(SettingsRepository.KeyLanguagePreset, "id");
 
+    /// <summary>The admin's own name, as the child should read it; "admin" while none is set or the settings cannot be read.</summary>
+    public static string AdminName()
+    {
+        try { return SettingsRepository.GetAdminName(); }
+        catch { return "admin"; }
+    }
+
     private static string Pick(string lang, string id, string en) => lang == "en" ? en : id;
 
     public static string Title(PopupTitle title, string lang) => "Parental Control — " + title switch
@@ -73,15 +80,15 @@ public static class PopupText
 
     public static string ExtraTimeApproved(string lang, int minutes, string untilText) => Pick(lang,
         $"Kabar baik! Administrator telah menyetujui tambahan waktu layar sebesar +{minutes} menit untuk hari ini{untilText}.",
-        $"Good news! Your parent approved +{minutes} minutes of extra time for today{Until(untilText, lang)}.");
+        $"Good news! {AdminName()} approved +{minutes} minutes of extra time for today{Until(untilText, lang)}.");
 
     public static string ScheduleApproved(string lang, DateOnly date, int minutes, TimeOnly start, TimeOnly end) => Pick(lang,
-        $"Jadwal khusus untuk tanggal {date.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)} ({minutes}m, {start:HH:mm}–{end:HH:mm}) telah disetujui orang tua.",
-        $"Your parent approved a special schedule for {date.ToString("d MMM yyyy", CultureInfo.InvariantCulture)} ({minutes}m, {start:HH:mm}–{end:HH:mm}).");
+        $"Jadwal khusus untuk tanggal {date.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)} ({minutes}m, {start:HH:mm}–{end:HH:mm}) telah disetujui {AdminName()}.",
+        $"{AdminName()} approved a special schedule for {date.ToString("d MMM yyyy", CultureInfo.InvariantCulture)} ({minutes}m, {start:HH:mm}–{end:HH:mm}).");
 
     public static string WeeklyScheduleApproved(string lang, DayOfWeek day, int minutes, TimeOnly start, TimeOnly end) => Pick(lang,
-        $"Jadwal mingguan hari {IndonesianDays[(int)day]} ({minutes}m, {start:HH:mm}–{end:HH:mm}) telah diperbarui permanen oleh orang tua.",
-        $"Your parent updated the weekly schedule for {day} ({minutes}m, {start:HH:mm}–{end:HH:mm}).");
+        $"Jadwal mingguan hari {IndonesianDays[(int)day]} ({minutes}m, {start:HH:mm}–{end:HH:mm}) telah diperbarui permanen oleh {AdminName()}.",
+        $"{AdminName()} updated the weekly schedule for {day} ({minutes}m, {start:HH:mm}–{end:HH:mm}).");
 
     /// <summary>
     /// The preset decline reasons: 1 homework, 2 bedtime, 3 meal, 4 broken rule, anything else no reason.
@@ -93,7 +100,7 @@ public static class PopupText
         2 => Pick(lang, "Sudah waktunya tidur/istirahat.", "It is time to sleep and rest."),
         3 => Pick(lang, "Waktunya makan bersama keluarga.", "It is time for a family meal."),
         4 => Pick(lang, "Waktu bermain dibatasi karena melanggar aturan.", "Play time is limited because a rule was broken."),
-        _ => Pick(lang, "Permintaan ditolak oleh orang tua.", "Your parent declined the request.")
+        _ => Pick(lang, $"Permintaan ditolak oleh {AdminName()}.", $"{AdminName()} declined the request.")
     };
 
     /// <summary>Shown to the holder one minute before the screen locks for the other child.</summary>
@@ -108,6 +115,6 @@ public static class PopupText
 
     /// <summary><paramref name="reason"/> is shown as typed.</summary>
     public static string RequestDeclined(string lang, string? reason) => reason == null
-        ? Pick(lang, "Permintaan tambahan waktu layar Anda ditolak oleh administrator.", "Your parent declined your request for extra time.")
+        ? Pick(lang, "Permintaan tambahan waktu layar Anda ditolak oleh administrator.", $"{AdminName()} declined your request for extra time.")
         : Pick(lang, $"Permintaan Anda ditolak: \"{reason}\"", $"Your request was declined: \"{reason}\"");
 }

@@ -2,7 +2,7 @@ import { el, clear, iconButton } from '../dom.js';
 import { t } from '../i18n.js';
 import { BRAND } from '../brand.js';
 import { headerActionList } from '../registry.js';
-import { convTitle } from './thread.js';
+import { convTitle, titleBadge, nameNodes } from './thread.js';
 
 function preview(conv, store) {
   const th = store.thread(conv.id);
@@ -46,7 +46,7 @@ export function createList(ctx) {
       const a = el(
         'a',
         { class: 'conv' + (c.id === activeId ? ' active' : ''), href: '#/c/' + c.id, 'aria-current': c.id === activeId ? 'true' : undefined },
-        el('span', { class: 'conv-main' }, el('span', { class: 'conv-name', text: convTitle(c, me) }), el('span', { class: 'conv-prev muted', text: preview(c, store) })),
+        el('span', { class: 'conv-main' }, el('span', { class: 'conv-name' }, ...nameNodes(convTitle(c, me), titleBadge(c, me))), el('span', { class: 'conv-prev muted', text: preview(c, store) })),
         unread > 0 ? el('span', { class: 'badge', 'aria-label': t('chat.unread', { n: unread }), text: unread > 99 ? '99+' : String(unread) }) : null,
       );
       body.append(el('li', null, a));

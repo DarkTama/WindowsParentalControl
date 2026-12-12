@@ -48,7 +48,7 @@
   "fam.ask.send": "Send",
   "fam.ask.sent": "Request sent.",
   "fam.ask.turn": "Ask for a turn",
-  "fam.ask.turnHint": "Your turn request goes to your parent. It only works while the PC is on.",
+  "fam.ask.turnHint": "Your turn request goes to {admin}. It only works while the PC is on.",
   "fam.card.alreadyResolved": "This request was already decided.",
   "fam.card.approve": "Approve",
   "fam.card.asked": "Asked for {minutes} min",
@@ -157,7 +157,7 @@
   "fam.set.pin": "Child PINs",
   "fam.set.quiet": "Quiet hours per child",
   "fam.set.quietFrom": "Start for {name}",
-  "fam.set.quietHint": "A child's notifications stay silent in these hours. Cards and urgent messages from a parent still sound.",
+  "fam.set.quietHint": "A child's notifications stay silent in these hours. Cards and urgent messages from {admin} still sound.",
   "fam.set.quietNow": "quiet now",
   "fam.set.quietTo": "End for {name}",
   "fam.set.retention": "Keep history",
@@ -192,5 +192,8 @@
   "fam.time.title": "Time & schedule",
   "fam.time.unknown": "No data from the PC yet.",
   "fam.time.week": "This week",
-  "fam.time.window": "Hours today: {start}–{end}"
+  "fam.time.window": "Hours today: {start}–{end}",
+  "fam.adminBadge": "Admin",
+  "fam.err.adminName": "The name must be 1 to 40 characters.",
+  "fam.set.adminNameHint": "This name is also used on the PC and in every message to the child. Changing it needs the PC to be on."
 }

@@ -9,11 +9,11 @@
 // Sentences are Telegram's, verbatim (PopupText.DeclineReason in Core). Depends on dom, sheet and i18n only.
 import { el } from '/assets/js/components/dom.js';
 import { openSheet } from '/assets/js/components/sheet.js';
-import { t } from '/assets/js/i18n.js';
+import { t, fillAdmin } from '/assets/js/i18n.js';
 
 const REASONS = {
-  id: { homework: 'Selesaikan tugas sekolah terlebih dahulu.', bedtime: 'Sudah waktunya tidur/istirahat.', meal: 'Waktunya makan bersama keluarga.', rules: 'Waktu bermain dibatasi karena melanggar aturan.', none: 'Permintaan ditolak oleh orang tua.' },
-  en: { homework: 'Finish your schoolwork first.', bedtime: 'It is time to sleep and rest.', meal: 'It is time for a family meal.', rules: 'Play time is limited because a rule was broken.', none: 'Your parent declined the request.' }
+  id: { homework: 'Selesaikan tugas sekolah terlebih dahulu.', bedtime: 'Sudah waktunya tidur/istirahat.', meal: 'Waktunya makan bersama keluarga.', rules: 'Waktu bermain dibatasi karena melanggar aturan.', none: 'Permintaan ditolak oleh {admin}.' },
+  en: { homework: 'Finish your schoolwork first.', bedtime: 'It is time to sleep and rest.', meal: 'It is time for a family meal.', rules: 'Play time is limited because a rule was broken.', none: '{admin} declined the request.' }
 };
 
 const CHOICES = [
@@ -68,7 +68,7 @@ export function openDeclineSheet({ username, quote, childLang, onSubmit }) {
     if (submitted) return;
     submitted = true;
     const typed = custom.value.trim();
-    const reason = typed || REASONS[lang][selected];
+    const reason = typed || fillAdmin(REASONS[lang][selected]);
     sheet.close();
     onSubmit(reason);
   }

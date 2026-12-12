@@ -785,7 +785,9 @@ foreach (var declineLang in new[] { "id", "en" })
     var webRow = Regex.Match(declineJs, @"\n  " + declineLang + @": \{(.*)\}").Groups[1].Value;
     for (var preset = 0; preset < declineKeys.Length; preset++)
     {
-        var sentence = ParentalControl.Core.Platform.PopupText.DeclineReason(declineLang, preset);
+        // The web sheet keeps {admin} where Telegram already has the admin's name.
+        var sentence = ParentalControl.Core.Platform.PopupText.DeclineReason(declineLang, preset)
+            .Replace(ParentalControl.Core.Platform.PopupText.AdminName(), "{admin}");
         Debug.Assert(webRow.Contains($"{declineKeys[preset]}: '{sentence}'"), $"Web and Telegram decline reason differ ({declineLang}): {sentence}");
     }
 }
@@ -854,6 +856,7 @@ ParentalControl.Tests.Phase5.EndToEndChecks.Run();
 GuardChecks4.Run();
 AllowanceChecks.Run();
 ChatBridgeChecks.Run();
+ParentalControl.Tests.Phase5.AdminNameChecks.Run();
 EnforcementChecks.Run();
 VpsMonitorChecks.Run();
 PortalIdentityChecks.Run();

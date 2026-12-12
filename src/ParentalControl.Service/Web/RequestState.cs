@@ -45,7 +45,9 @@ public sealed record RequestStateDto(
     // Through the VPS with a linked phone: one child, no picker. pcOffline is always false here: when the PC is off the VPS answers itself.
     bool ViaVps = false,
     bool PcOffline = false,
-    string? ChatUrl = null
+    string? ChatUrl = null,
+    // What the child sees in place of "parent": the admin's own name.
+    string AdminName = "admin"
 );
 
 public static class RequestState
@@ -211,6 +213,7 @@ public static class RequestState
             defaultSummary,
             today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
             viaVps,
-            ChatUrl: chatUrl);
+            ChatUrl: chatUrl,
+            AdminName: SettingsRepository.GetAdminName());
     }
 }

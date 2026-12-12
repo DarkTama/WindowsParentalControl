@@ -34,7 +34,7 @@ func (p *persons) ensureAdmin(ctx context.Context) int64 {
 		if has == 0 {
 			return 0
 		}
-		a, err := p.core.EnsurePerson(ctx, RoleAdmin, "", adminName)
+		a, err := p.core.EnsurePerson(ctx, RoleAdmin, "", AdminName(p.db))
 		if err != nil {
 			p.log("chat: create admin person", err)
 			return 0
