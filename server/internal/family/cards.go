@@ -30,6 +30,8 @@ func init() {
 			return nil
 		},
 		PushText: cardPushText,
+		// A request, or its decision, opens the Waktu / Keluarga tab, not the thread.
+		PushURL: func(chat.Message) string { return "/?tab=fam" },
 	})
 	chat.RegisterKind("system", chat.Kind{
 		Validate: func(body string, _ json.RawMessage) error {
@@ -384,7 +386,7 @@ func (f *familyService) pushAdminCard(ctx context.Context, convID, msgID int64, 
 		Title:  "Pemberitahuan",
 		Body:   cardPushText(chat.Message{ID: msgID, ConvID: convID, Kind: "card", Payload: msgJSON}),
 		Tag:    fmt.Sprintf("conv-%d", convID),
-		URL:    fmt.Sprintf("/?conv=%d", convID),
+		URL:    "/?tab=fam", // a request waiting for the admin opens the Keluarga tab, not the thread
 		ConvID: convID,
 		MsgID:  msgID,
 		Urgent: true,

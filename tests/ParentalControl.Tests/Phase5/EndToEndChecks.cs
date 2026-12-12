@@ -138,20 +138,20 @@ internal static class EndToEndChecks
             Phase4.EndToEndChecks.WaitFor(() => ChildLinkState.IsLinked(KakakSid) && ChildLinkState.IsLinked(AdikSid), "the PC learns both links", 30,
                 () => $"kakak={ChildLinkState.IsLinked(KakakSid)} adik={ChildLinkState.IsLinked(AdikSid)} events=" + string.Join(",", EventRepository.GetEvents(DateTime.Now.AddMinutes(-10), DateTime.Now.AddMinutes(1)).Where(e => e.EventType == EventType.DEVICE_LINKED).Select(e => e.Details)));
 
-            // ---- chat is on unless the admin switches it off (the default itself: family/settings_test.go) ----
+            // ---- one app at "/": the same whether chat is on or off (the default itself: family/settings_test.go) ----
             SettingsRepository.Set("chat_enabled", "true");
             await worker.CallAsync("fam.settings.set", new { chatEnabled = true }, CancellationToken.None);
-            Check(Loc(await kakakPhone.GetAsync("/")) == "/chat", "Chat on: a linked child lands on /chat");
+            Check(Loc(await kakakPhone.GetAsync("/")) == "/chat", "Chat on: a linked child lands on the app");
             SettingsRepository.Set("chat_enabled", "false");
             await worker.CallAsync("fam.settings.set", new { chatEnabled = false }, CancellationToken.None);
-            var rootOff = await kakakPhone.GetAsync("/");
-            Check(rootOff.Headers.Location?.OriginalString != "/chat", "With chat off, a linked child is not sent to /chat: " + rootOff.Headers.Location);
+            Check(Loc(await kakakPhone.GetAsync("/")) == "/chat", "Chat off: a linked child still lands on the app (it hides its Chat tab)");
+            Check(Loc(await kakakPhone.GetAsync("/request")) == "/chat#/fam", "Chat off: /request is the app's Waktu tab");
             Check((await kakakPhone.GetAsync("/api/chat/msgs?conv=1")).StatusCode == HttpStatusCode.Forbidden, "With chat off, the chat API is refused");
             SettingsRepository.Set("chat_enabled", "true");
             await worker.CallAsync("fam.settings.set", new { chatEnabled = true }, CancellationToken.None);
-            Check(Loc(await kakakPhone.GetAsync("/")) == "/chat", "Chat on: a linked child lands on /chat");
+            Check(Loc(await kakakPhone.GetAsync("/")) == "/chat", "Chat on: a linked child lands on the app");
             Check(Loc(await anon.GetAsync("/")) == "/v/unlinked.html", "Chat on: a visitor with no identity lands on the unlinked page");
-            Check(Loc(await kakakPhone.GetAsync("/request")) == "/chat", "Chat on: the old /request page redirects to /chat");
+            Check(Loc(await kakakPhone.GetAsync("/request")) == "/chat#/fam", "Chat on: /request is the app's Waktu tab");
             Check(Loc(await kakakPhone.GetAsync("/v/unlinked.html")) == "/", "A linked child on the unlinked page is sent to /");
             Check((await anon.GetAsync("/v/login.html")).StatusCode == HttpStatusCode.OK, "A visitor who is not signed in still sees the login page");
 

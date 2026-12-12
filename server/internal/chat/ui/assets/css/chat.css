@@ -65,6 +65,35 @@ button, input, textarea { font-family: inherit; }
   .thread-back { display: none; }
 }
 
+/* ---- tabs: a fixed bottom bar, two tabs; the shell above it keeps the rest of the screen ---- */
+.app { display: flex; flex-direction: column; height: 100dvh; background-color: var(--bg); }
+.app .shell { flex: 1; min-height: 0; height: auto; }
+.pane-tab { display: none; min-width: 0; min-height: 0; flex-direction: column; }
+.shell[data-tab]:not([data-tab="chat"]) { grid-template-columns: 1fr; }
+.shell[data-tab]:not([data-tab="chat"]) .pane-list, .shell[data-tab]:not([data-tab="chat"]) .pane-thread { display: none; }
+.shell[data-tab]:not([data-tab="chat"]) .pane-tab { display: flex; }
+.tab-head .tab-title { margin: 0; color: var(--fg-strong); font-size: 20px; }
+.tab-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 8px 16px 24px; box-sizing: border-box; }
+.tab-host { max-width: 640px; margin: 0 auto; }
+.tabbar {
+  display: flex; flex: none; border-top: 1px solid var(--line); background-color: var(--surface);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.tab {
+  position: relative; flex: 1 1 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  min-height: 56px; padding: 6px 8px; box-sizing: border-box; border: 0; border-radius: 0; background-color: transparent;
+  color: var(--fg-muted); font-size: 12px; font-weight: 600; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+.tab.active { color: var(--accent-text); }
+.tab.active::before { content: ""; position: absolute; top: 0; left: 25%; right: 25%; height: 3px; border-radius: 0 0 3px 3px; background-color: var(--accent); }
+.tab:focus-visible { outline: 2px solid var(--accent-text); outline-offset: -4px; }
+.tab-icon { position: relative; display: inline-flex; }
+.tab-badge { position: absolute; top: -6px; left: 60%; min-width: 18px; padding: 1px 5px; font-size: 11px; }
+.tab-label { line-height: 1.2; }
+@media (max-width: 839px) {
+  .app[data-view="thread"] .tabbar { display: none; }
+}
+
 /* ---- list ---- */
 .list { display: flex; flex-direction: column; min-height: 0; flex: 1; background-color: var(--bg); }
 .list-head {

@@ -9,12 +9,13 @@ import { createApi, imageUrl } from './api.js';
 import { createSocket } from './socket.js';
 import { createStore, syncAfter } from './store.js';
 import { createOutbox, idbStorage } from './outbox.js';
-import { el, clear } from './dom.js';
+import { el, clear, icon, iconButton } from './dom.js';
 import { t, addStrings, loadStrings, pickLang, errorText } from './i18n.js';
 import { CHAT } from './config.js';
 import { BRAND } from './brand.js';
 import { captureInstallPrompt, isStandalone, isIOSDevice } from './install.js';
-import { fireFrameHooks, routeHandler, senderFor } from './registry.js';
+import { fireFrameHooks, routeHandler, senderFor, tabList } from './registry.js';
+import { CHAT_TAB, visibleTabs, tabForHash, pushTarget, badgeText, createChatGate } from './tabs.js';
 import { createList } from './views/list.js';
 import { createThread } from './views/thread.js';
 import { openSettings } from './views/settings.js';
@@ -53,11 +54,29 @@ let socket = null;
 let locked = false;
 let sessionDismissed = false;
 let redirected = false;
+// Whether the admin has the chat switched on. Off: no Chat tab, no socket, no chat sends.
+const gate = createChatGate({
+  start: () => startSocket(),
+  stop: () => {
+    if (socket) socket.close();
+    socket = null;
+    list.setNet('');
+  },
+  onChange: () => {
+    renderTabBar();
+    route();
+    if (gate.enabled()) {
+      gate.ensureStarted();
+      flush();
+    }
+  },
+});
 
 const api = createApi({
   hooks: {
     onRevoked: () => lockDown('revoked'),
     onPinRequired: () => lockDown('pin'),
+    onChatDisabled: () => gate.set(false),
     onUnauthorized: () => {
       const me = store.me();
       if (redirected) return;
@@ -91,6 +110,8 @@ const ctx = {
   store,
   api,
   tz: CHAT.tz,
+  // Where "back to where I was" goes: the open tab's hash.
+  homeHash: () => (activeTab === CHAT_TAB ? '#/chat' : '#/' + activeTab),
   navigate: (hash) => {
     if (location.hash === hash) route();
     else location.hash = hash;
@@ -154,21 +175,109 @@ try {
 const list = createList(ctx);
 const thread = createThread(ctx);
 const bannerSlot = el('div', { class: 'banner-slot' });
-const shell = el('div', { class: 'shell', 'data-view': 'list' }, el('div', { class: 'pane-list' }, bannerSlot, list.root), el('main', { class: 'pane-thread' }, thread.root, el('div', { class: 'thread-placeholder muted', text: t('chat.pick') })));
-document.getElementById('app').replaceWith(shell);
-shell.id = 'app';
+const tabTitle = el('h1', { class: 'tab-title' });
+const tabActions = el('div', { class: 'list-actions' });
+const tabBody = el('div', { class: 'tab-body' });
+const paneTab = el('section', { class: 'pane-tab' }, el('header', { class: 'list-head tab-head' }, tabTitle, tabActions), tabBody);
+const shell = el('div', { class: 'shell', 'data-view': 'list', 'data-tab': CHAT_TAB }, el('div', { class: 'pane-list' }, bannerSlot, list.root), el('main', { class: 'pane-thread' }, thread.root, el('div', { class: 'thread-placeholder muted', text: t('chat.pick') })), paneTab);
+const tabbar = el('nav', { class: 'tabbar', role: 'tablist', 'aria-label': t('chat.tabs'), hidden: true });
+const appRoot = el('div', { class: 'app' }, shell, tabbar);
+document.getElementById('app').replaceWith(appRoot);
+appRoot.id = 'app';
+appRoot.dataset.view = 'list';
+new MutationObserver(() => { appRoot.dataset.view = shell.dataset.view; }).observe(shell, { attributes: true, attributeFilter: ['data-view'] });
+
+// ---- tabs: the family layer contributes them through registry.registerTab ----
+
+let activeTab = CHAT_TAB;
+const tabHosts = new Map();
+
+function currentTabs() {
+  return visibleTabs(tabList(), gate.enabled());
+}
+
+function tabHash(id) {
+  return id === CHAT_TAB ? '#/chat' : '#/' + id;
+}
+
+function renderTabBar() {
+  const tabs = currentTabs();
+  tabbar.hidden = tabs.length === 0;
+  appRoot.dataset.tabs = tabs.length ? 'on' : 'off';
+  clear(tabbar);
+  const buttons = [];
+  for (const x of tabs) {
+    const selected = x.id === activeTab;
+    const n = x.id === CHAT_TAB ? store.totalUnread() : 0;
+    const label = x.id === CHAT_TAB ? t('chat.tab.chat') : x.label;
+    const b = el(
+      'button',
+      { type: 'button', class: 'tab' + (selected ? ' active' : ''), role: 'tab', id: 'tab-' + x.id, 'aria-selected': selected ? 'true' : 'false', tabindex: selected ? '0' : '-1', onclick: () => ctx.navigate(tabHash(x.id)) },
+      el('span', { class: 'tab-icon' }, icon(x.id === CHAT_TAB ? 'chat' : x.icon || 'home', 22), n > 0 ? el('span', { class: 'badge tab-badge', 'aria-label': t('chat.unread', { n }), text: badgeText(n) }) : null),
+      el('span', { class: 'tab-label', text: label }),
+    );
+    buttons.push(b);
+    tabbar.append(b);
+  }
+  tabbar.onkeydown = (e) => {
+    const i = buttons.indexOf(document.activeElement);
+    if (i < 0) return;
+    let j = i;
+    if (e.key === 'ArrowRight') j = (i + 1) % buttons.length;
+    else if (e.key === 'ArrowLeft') j = (i - 1 + buttons.length) % buttons.length;
+    else if (e.key === 'Home') j = 0;
+    else if (e.key === 'End') j = buttons.length - 1;
+    else return;
+    e.preventDefault();
+    buttons[j].focus();
+  };
+}
+
+function showExtTab(tab) {
+  let host = tabHosts.get(tab.id);
+  if (!host) {
+    host = el('div', { class: 'tab-host', role: 'tabpanel', 'aria-labelledby': 'tab-' + tab.id });
+    tabHosts.set(tab.id, host);
+    tabBody.append(host);
+    try {
+      tab.spec.mount(host, ctx.kindCtx);
+    } catch {
+      /* a broken tab must not take the chat down */
+    }
+  }
+  for (const [id, h] of tabHosts) h.hidden = id !== tab.id;
+  tabTitle.textContent = tab.label;
+  clear(tabActions);
+  const inst = ctx.installNode ? ctx.installNode() : null;
+  if (inst) tabActions.append(inst);
+  tabActions.append(iconButton('gear', t('chat.settings'), () => ctx.navigate('#/settings')));
+  try {
+    if (tab.spec.show) tab.spec.show();
+  } catch {
+    /* ignore */
+  }
+}
 
 function renderInstall() {
   clear(bannerSlot);
   const b = installUi.banner();
   if (b) bannerSlot.append(b);
   list.renderActions();
+  if (activeTab !== CHAT_TAB) {
+    clear(tabActions);
+    const inst = ctx.installNode ? ctx.installNode() : null;
+    if (inst) tabActions.append(inst);
+    tabActions.append(iconButton('gear', t('chat.settings'), () => ctx.navigate('#/settings')));
+  }
 }
 
 // ---- sending: socket when open, else REST; both are idempotent on clientId ----
 
 async function deliver(item) {
-  if (item.kind === 'text' || item.kind === 'image') return deliverMessage(item);
+  if (item.kind === 'text' || item.kind === 'image') {
+    if (!gate.enabled()) throw { network: true, code: 'chat_disabled' }; // held until the admin switches chat on
+    return deliverMessage(item);
+  }
   const sender = senderFor(item.kind);
   if (!sender) throw { code: 'unsupported' };
   return wrapSend(() => sender(item, ctx.kindCtx));
@@ -179,6 +288,10 @@ async function wrapSend(fn) {
   try {
     return await fn();
   } catch (e) {
+    if (gate.refused(e)) {
+      gate.set(false);
+      throw { network: true, code: 'chat_disabled' };
+    }
     if (e && (e.network || e.status === 429 || e.status >= 500 || e.status === 408)) throw { network: true, code: e.code };
     throw { code: (e && e.code) || 'failed' };
   }
@@ -224,6 +337,7 @@ async function flush() {
 // ---- socket and sync ----
 
 async function syncAll() {
+  if (!gate.enabled()) return;
   for (const c of store.convList()) {
     try {
       if (c.loaded || c.id === thread.current()) await syncAfter(api, store, c.id);
@@ -249,7 +363,9 @@ function sendFocus() {
 
 async function refreshMe() {
   try {
-    store.applyMe(await api.me());
+    const me = await api.me();
+    gate.set(me.chatEnabled !== false);
+    store.applyMe(me);
   } catch {
     /* the api hooks already reacted to 401/423 */
   }
@@ -307,24 +423,31 @@ function startSocket() {
 // ---- routing: #/ , #/c/<id>, #/settings, #/<hook>; ?conv=<id> from a push ----
 
 function parseTarget(url) {
-  try {
-    const u = new URL(url, location.origin);
-    const conv = Number(u.searchParams.get('conv'));
-    if (conv > 0) return '#/c/' + conv;
-    if (u.hash && u.hash.startsWith('#/')) return u.hash;
-  } catch { /* fall through */ }
-  return '';
+  return pushTarget(url, location.origin);
 }
 
 function route() {
   const hash = location.hash || '#/';
+  const tabs = currentTabs();
+  activeTab = tabForHash(hash, tabs, activeTab);
+  shell.dataset.tab = activeTab;
+  renderTabBar();
   const m = /^#\/c\/(\d+)$/.exec(hash);
+  if (activeTab !== CHAT_TAB) {
+    thread.close();
+    list.setActive(0);
+    shell.dataset.view = 'list';
+    const tab = tabs.find((x) => x.id === activeTab);
+    if (tab) showExtTab(tab);
+    if (hash === '#/settings') openSettings(ctx);
+    return;
+  }
   if (m) {
     const id = Number(m[1]);
     if (!store.conv(id)) {
       if (!store.me()) return; // ready has not arrived; it calls route() again
       toast(t('chat.unavailable'), { kind: 'error' });
-      location.hash = '#/';
+      location.hash = '#/chat';
       return;
     }
     shell.dataset.view = 'thread';
@@ -365,9 +488,10 @@ navigator.serviceWorker && navigator.serviceWorker.addEventListener('message', (
 // A push opens /?conv=<id> (T17 serves this page for "/"): move it into the hash.
 {
   const target = parseTarget(location.href);
-  if (target && !location.hash.startsWith('#/c/')) {
+  const q = new URLSearchParams(location.search);
+  if (target && !location.hash.startsWith('#/c/') && (q.has('conv') || q.has('tab') || !location.hash)) {
     history.replaceState(null, '', '/chat' + target);
-  } else if (new URLSearchParams(location.search).has('conv')) {
+  } else if (q.has('conv') || q.has('tab')) {
     history.replaceState(null, '', '/chat' + location.hash);
   }
 }
@@ -380,6 +504,7 @@ store.subscribe(() => {
     (n > 0 ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {});
   }
   document.title = n > 0 ? `(${n}) ${BRAND.appName}` : BRAND.appName;
+  renderTabBar();
 });
 
 document.addEventListener('visibilitychange', () => {
@@ -388,6 +513,7 @@ document.addEventListener('visibilitychange', () => {
     if (workerReg) workerReg.update().catch(() => {});
     if (socket) socket.reconnectNow();
     syncAll().then(flush);
+    if (!gate.enabled()) refreshMe(); // learn whether the admin switched chat back on
   }
 });
 window.addEventListener('online', () => {
@@ -423,10 +549,10 @@ async function startWorker() {
 // ---- go ----
 
 renderInstall();
-route();
+if (tabList().length === 0) route(); // with tabs, wait for the role: it names them
 await refreshMe(); // conversations are visible before the socket is up
 route();
 await store.refreshLocals();
-startSocket();
+gate.ensureStarted();
 startWorker();
 flush();

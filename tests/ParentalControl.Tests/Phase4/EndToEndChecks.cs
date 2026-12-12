@@ -167,7 +167,7 @@ internal static class EndToEndChecks
             var offlineState = await GetJsonAsync(phone2, "/api/request/state");
             Check(offlineState.GetProperty("pcOffline").GetBoolean(), "PC off: the portal's offline state");
             var offPage = await phone2.GetAsync("/request");
-            Check(offPage.StatusCode == HttpStatusCode.OK && (await offPage.Content.ReadAsStringAsync()).Contains("pcoff.js", StringComparison.Ordinal), "PC off: the child gets the PC-off page");
+            Check(offPage.StatusCode == HttpStatusCode.Found && offPage.Headers.Location?.OriginalString == "/chat#/fam", "PC off: /request is the app's Waktu tab, which shows the PC-off state itself");
             var ask = await phone2.PostAsJsonAsync("/api/request", new { requestType = "extension", minutes = 10, reason = "E2E homework", username = "E2EAdik" }, Same(phone2, origin));
             Check(ask.StatusCode == HttpStatusCode.Accepted, "PC off: the ask is queued (" + (int)ask.StatusCode + ")");
             var second = await phone2.PostAsJsonAsync("/api/request", new { requestType = "extension", minutes = 5, reason = "again" }, Same(phone2, origin));
