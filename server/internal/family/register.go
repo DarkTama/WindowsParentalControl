@@ -60,6 +60,8 @@ func Register(mux *http.ServeMux, d app.Deps, core *chat.Core) {
 	})
 	chainGone(func(string) { svc.BroadcastSnapshot(context.Background(), false) })
 	svc.mount(mux)
+	registerWeb(mux)
+	tunnel.ChatEnabled = func() bool { return ChatEnabled(d.DB) }
 }
 
 // chainGone adds fn after whatever disconnect hook the tunnel already has.
@@ -82,6 +84,7 @@ func (f *familyService) mount(mux *http.ServeMux) {
 	}
 	tunnel.RegisterOp("fam.snapshot", f.handleSnapshotOp)
 	tunnel.RegisterOp("fam.card.upsert", f.handleCardUpsertOp)
+	tunnel.RegisterOp("fam.settings.set", f.handleSettingsOp)
 	chainAck(f.onAck)
 	env := f.core.Env()
 	env.OnMessage = append(env.OnMessage, f.onMessage)

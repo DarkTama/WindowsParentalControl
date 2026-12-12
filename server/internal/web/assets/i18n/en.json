@@ -84,5 +84,16 @@
   "unlinked.camUnsupported": "This browser cannot scan inside the page. Type the 6-digit code from the PC.",
   "unlinked.notOurs": "This QR is not a Hubungkan HP code from the PC. Try again.",
   "unlinked.parent": "I'm a parent, sign in",
-  "unlinked.note": "If this phone was linked through the camera app a moment ago, the link is saved in a different browser. Scan again from this page."
+  "unlinked.note": "If this phone was linked through the camera app a moment ago, the link is saved in a different browser. Scan again from this page.",
+  "unlinked.iosLead": "On an iPhone, first add the app to the Home Screen:",
+  "unlinked.iosStep1": "Tap the Share button in Safari.",
+  "unlinked.iosStep2": "Choose Add to Home Screen.",
+  "unlinked.iosStep3": "Open the app from the Home Screen.",
+  "unlinked.iosNote": "Linking this phone continues inside the installed app, not in this Safari tab.",
+  "link.install": "Install the app",
+  "pc.title": "Opening chat",
+  "pc.opening": "Opening chat...",
+  "pc.invalid": "This link has expired. Open it again from the PC.",
+  "pc.tooMany": "Too many tries. Try again in a few minutes.",
+  "pc.failed": "Could not open the chat. Try again from the PC."
 }

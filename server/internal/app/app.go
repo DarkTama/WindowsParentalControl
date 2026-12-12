@@ -7,10 +7,15 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"net"
 	"net/http"
+	"os"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/darktama/parentalcontrol/server/internal/config"
+	"github.com/darktama/parentalcontrol/server/internal/ratelimit"
 	"github.com/darktama/parentalcontrol/server/internal/store"
 )
 
@@ -95,20 +100,112 @@ type Deps struct {
 // wrapped with the security headers. The caller registers auth, devices and
 // tunnel on mux first (see cmd/pcserver), because app cannot import them.
 func Handler(d Deps, mux *http.ServeMux) http.Handler {
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		w.Header().Set("Cache-Control", "no-store")
-		w.Write([]byte("ok\n"))
-	})
-	return SecurityHeaders(mux)
+	hz := &healthz{d: d, lim: ratelimit.New(ratelimit.PerMinute(30), 30)}
+	mux.HandleFunc("GET /healthz", hz.serve)
+	return SecurityHeadersFor(d.Cfg.Domain, mux)
 }
 
-// SecurityHeaders sets the headers of spec section 3 on every response.
-func SecurityHeaders(next http.Handler) http.Handler {
+// healthz answers "ok" for the container HEALTHCHECK. With ?deep=1 it also
+// runs SELECT 1 and a small write-and-remove probe in the data directory, and
+// answers 503 "unhealthy" with a bare code (db or disk) when one fails.
+type healthz struct {
+	d   Deps
+	lim *ratelimit.Limiter
+}
+
+func (h *healthz) serve(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	if r.URL.Query().Get("deep") != "1" {
+		w.Write([]byte("ok\n"))
+		return
+	}
+	ip := r.RemoteAddr
+	if host, _, err := net.SplitHostPort(ip); err == nil {
+		ip = host
+	}
+	if ok, wait := h.lim.Allow(ip); !ok {
+		w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
+		w.WriteHeader(http.StatusTooManyRequests)
+		w.Write([]byte("rate_limited\n"))
+		return
+	}
+	if code := h.probe(r.Context()); code != "" {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		w.Write([]byte("unhealthy " + code + "\n"))
+		return
+	}
+	w.Write([]byte("ok\n"))
+}
+
+// probe returns "" when healthy, else "db" or "disk". It never reports more.
+func (h *healthz) probe(ctx context.Context) string {
+	if h.d.DB == nil {
+		return "db"
+	}
+	var one int
+	if err := h.d.DB.QueryRowContext(ctx, `SELECT 1`).Scan(&one); err != nil || one != 1 {
+		return "db"
+	}
+	f, err := os.CreateTemp(h.d.Cfg.DataDir, ".healthz-*")
+	if err != nil {
+		return "disk"
+	}
+	name := f.Name()
+	_, werr := f.Write([]byte("ok"))
+	cerr := f.Close()
+	rerr := os.Remove(name)
+	if werr != nil || cerr != nil || rerr != nil {
+		return "disk"
+	}
+	return ""
+}
+
+// chatPageCSP is added on top of the default for the chat app, the PC-session
+// page and their assets: images from blob: and data:, the same-origin
+// WebSocket, the service worker and the manifest, and no framing.
+func chatPageCSP(domain string) string {
+	connect := "'self'"
+	if domain != "" {
+		connect += " wss://" + domain
+	}
+	return "default-src 'self'; img-src 'self' blob: data:; connect-src " + connect +
+		"; worker-src 'self'; manifest-src 'self'; frame-ancestors 'none'"
+}
+
+// ChatRoute reports whether a path belongs to the chat app: the page, the PC
+// session page, the service worker, the manifest and their assets.
+func ChatRoute(path string) bool {
+	switch path {
+	case "/chat", "/pc", "/sw.js", "/manifest.webmanifest":
+		return true
+	}
+	return strings.HasPrefix(path, "/chat/") || strings.HasPrefix(path, "/v/assets/chat/") || strings.HasPrefix(path, "/v/assets/fam/")
+}
+
+// SecurityHeaders sets the headers of spec section 3 on every response, with
+// the websocket host taken from the request.
+func SecurityHeaders(next http.Handler) http.Handler { return SecurityHeadersFor("", next) }
+
+// SecurityHeadersFor is SecurityHeaders per route: the default policy is
+// default-src 'self' only; chat routes widen it as chatPageCSP says; stored
+// images are served inert (nothing may run or load from them).
+func SecurityHeadersFor(domain string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("Strict-Transport-Security", "max-age=31536000")
-		h.Set("Content-Security-Policy", "default-src 'self'")
+		switch p := r.URL.Path; {
+		case strings.HasPrefix(p, "/api/chat/img/"):
+			h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
+		case ChatRoute(p):
+			host := domain
+			if host == "" {
+				host = r.Host
+			}
+			h.Set("Content-Security-Policy", chatPageCSP(host))
+		default:
+			h.Set("Content-Security-Policy", "default-src 'self'")
+		}
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "no-referrer")
 		h.Set("X-Frame-Options", "DENY")
