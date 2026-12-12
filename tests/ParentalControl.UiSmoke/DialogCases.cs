@@ -45,7 +45,7 @@ internal static class DialogCases
             state(window);
             return window;
         }
-        yield return ("link-waiting", () => Link(w => w.ShowCode(linkUrl, DateTime.Now.AddSeconds(95))));
+        yield return ("link-waiting", () => Link(w => w.ShowCode(linkUrl, DateTime.Now.AddSeconds(95), "123456")));
         yield return ("link-linked", () => Link(w => w.ShowLinked("Android Chrome")));
         yield return ("link-expired", () => Link(w => w.ShowExpired()));
         yield return ("link-offline", () => Link(w => w.ShowError("agent.link.err_offline")));

@@ -4,14 +4,47 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>HP belum terhubung</title>
+<title>Hubungkan HP</title>
 <link rel="stylesheet" href="/v/link.css">
 </head>
 <body>
 <main>
   <div class="card">
     <h1 data-i18n="unlinked.title">HP belum terhubung</h1>
-    <p data-i18n="unlinked.body">Buka Agent di PC lalu pilih Hubungkan HP, kemudian pindai kodenya dengan HP ini.</p>
+    <p id="status" class="muted" role="status" aria-live="polite"></p>
+
+    <section id="choose">
+      <p data-i18n="unlinked.body">Buka Hubungkan HP di PC, lalu pindai kodenya dari halaman ini.</p>
+      <button id="scanBtn" type="button" class="big" data-i18n="unlinked.scan">Pindai QR dari PC</button>
+      <button id="codeBtn" type="button" class="secondary" data-i18n="unlinked.enterCode">Masukkan kode</button>
+    </section>
+
+    <section id="scanner" hidden>
+      <p data-i18n="unlinked.scanning">Arahkan kamera ke kode QR di layar PC.</p>
+      <video id="video" class="viewfinder" playsinline muted></video>
+      <button id="cancelScan" type="button" class="secondary" data-i18n="unlinked.cancel">Batal</button>
+    </section>
+
+    <form id="codeForm" hidden>
+      <label for="code" data-i18n="unlinked.codeLabel">Kode 6 angka dari PC</label>
+      <input id="code" name="code" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="123 456">
+      <button id="codeGo" type="submit" data-i18n="unlinked.codeGo">Lanjut</button>
+    </form>
+
+    <form id="form" hidden>
+      <p id="ask"></p>
+      <label for="deviceName" data-i18n="link.deviceName">Nama HP</label>
+      <input id="deviceName" name="deviceName" maxlength="40" autocomplete="off">
+      <button id="go" type="submit" data-i18n="link.button">Hubungkan</button>
+    </form>
+
+    <section id="done" hidden>
+      <p><a id="nextLink" href="/request" data-i18n="link.open">Buka halaman permintaan</a></p>
+      <p class="muted" data-i18n="link.saveHint">Simpan halaman ini: menu browser → Tambahkan ke layar utama.</p>
+    </section>
+
+    <p id="note" class="muted small" data-i18n="unlinked.note">Kalau HP ini tadi sudah ditautkan lewat aplikasi kamera, tautannya tersimpan di browser lain. Pindai lagi dari halaman ini.</p>
+    <p class="small"><a href="/v/login.html" data-i18n="unlinked.parent">Saya orang tua, masuk</a></p>
   </div>
 </main>
 <script type="module" src="/v/unlinked.js"></script>

@@ -4,7 +4,7 @@ import { initTheme, setTheme, getTheme } from '/assets/js/theme.js';
 import { initI18n, t, tn, setLang, applyI18n } from '/assets/js/i18n.js';
 import { initTurn, readMe, writeMe } from '/assets/js/request-turn.js';
 import { el } from '/assets/js/components/dom.js';
-import { portalMode } from '/assets/js/request-mode.js';
+import { portalMode, elsewhereFor } from '/assets/js/request-mode.js';
 
 const THEME_ORDER = ['system', 'light', 'dark'];
 
@@ -369,7 +369,15 @@ function render() {
 
 async function getState(query) {
   const res = await fetch(`/api/request/state${query}`, { cache: 'no-store' });
-  if (!res.ok) throw new Error(String(res.status));
+  if (!res.ok) {
+    const to = elsewhereFor(res.status, await res.json().catch(() => null));
+    if (to) {
+      // Not a connection problem: this visitor belongs elsewhere. Hold here while the browser navigates.
+      location.replace(to);
+      await new Promise(() => {});
+    }
+    throw new Error(String(res.status));
+  }
   return res.json();
 }
 
@@ -436,6 +444,11 @@ async function submit(kind, body, successText, failKey) {
       body: JSON.stringify({ ...body, username: state?.username })
     });
     const data = await res.json();
+    const to = elsewhereFor(res.status, data);
+    if (to) {
+      location.replace(to);
+      return;
+    }
     if (res.status === 202 && data.queued) {
       // The PC is off: the VPS keeps the ask and hands it over when the PC starts.
       submitted = true;

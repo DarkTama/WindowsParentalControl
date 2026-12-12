@@ -63,7 +63,9 @@ public static class LinkEndpoints
                     if (theirs < expires) expires = theirs;
                 }
                 lock (Gate) Open[user.Sid] = new Attempt(startedAt, expires);
-                return Results.Json(new { url = u.GetString(), expiresAt = expires });
+                // The 6-digit code for the same link: for a phone that cannot scan. Absent from an older VPS.
+                var code = d.TryGetProperty("code", out var c) && c.ValueKind == JsonValueKind.String ? c.GetString() : null;
+                return Results.Json(new { url = u.GetString(), code, expiresAt = expires });
             }
             catch (VpsCallException e) when (e.Code == VpsCallException.Offline) { return Fail(VpsCallException.Offline, StatusCodes.Status503ServiceUnavailable); }
             catch (VpsCallException e)

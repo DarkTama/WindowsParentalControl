@@ -516,9 +516,11 @@ func TestOfflineAndDisconnectFailPending(t *testing.T) {
 	if r, body := e.get("/api/admin/x", nil); r.StatusCode != 503 || !strings.Contains(body, "pc_offline") {
 		t.Fatalf("api offline: %d %s", r.StatusCode, body)
 	}
+	Identify = func(*http.Request) app.Identity { return app.Identity{Role: RoleChild, ChildSid: "S-1", DeviceID: "d"} }
 	if r, body := e.get("/api/turn/x", nil); r.StatusCode != 503 || !strings.Contains(body, "turn.pc_off") {
 		t.Fatalf("turn offline: %d %s", r.StatusCode, body)
 	}
+	Identify = asAdmin
 	if r, _ := e.get("/assets/x.js", nil); r.StatusCode != 503 {
 		t.Fatalf("assets offline: %d", r.StatusCode)
 	}
@@ -638,5 +640,64 @@ func TestAppPingAnsweredWithPong(t *testing.T) {
 	_, b, err := ws.Read(ctx)
 	if err != nil || !strings.Contains(string(b), `"pong"`) {
 		t.Fatalf("pong: %v %s", err, b)
+	}
+}
+
+func TestRootDecidesByVisitor(t *testing.T) {
+	e := newEnv(t, nil)
+	e.pairPC()
+	pc := &fakePC{ws: e.connect()}
+	pc.serve(t, okRes)
+
+	cases := []struct {
+		name string
+		id   app.Identity
+		to   string
+	}{
+		{"anon", app.Identity{Role: RoleAnon}, "/v/unlinked.html"},
+		{"admin", app.Identity{Role: RoleAdmin}, "/admin"},
+		{"linked child", app.Identity{Role: RoleChild, ChildSid: "S-1", DeviceID: "d1"}, "/request"},
+		{"child without sid", app.Identity{Role: RoleChild}, "/v/unlinked.html"},
+	}
+	for _, c := range cases {
+		id := c.id
+		Identify = func(*http.Request) app.Identity { return id }
+		r, _ := e.get("/", nil)
+		if r.StatusCode != 302 || r.Header.Get("Location") != c.to {
+			t.Fatalf("%s: %d %s, want 302 %s", c.name, r.StatusCode, r.Header.Get("Location"), c.to)
+		}
+	}
+	if n := len(pc.seen()); n != 0 {
+		t.Fatalf("/ must not be forwarded, pc saw %d", n)
+	}
+}
+
+func TestAdminNeverReachesChildPortal(t *testing.T) {
+	e := newEnv(t, nil)
+	Identify = asAdmin
+	e.pairPC()
+	pc := &fakePC{ws: e.connect()}
+	pc.serve(t, okRes)
+
+	if r, _ := e.get("/request", nil); r.StatusCode != 302 || r.Header.Get("Location") != "/admin" {
+		t.Fatalf("admin on /request: %d %s", r.StatusCode, r.Header.Get("Location"))
+	}
+	for _, p := range []string{"/api/request/state", "/api/turn/state"} {
+		r, body := e.get(p, nil)
+		if r.StatusCode != 403 || !strings.Contains(body, "admin_not_child") {
+			t.Fatalf("admin on %s: %d %s", p, r.StatusCode, body)
+		}
+	}
+	host := strings.TrimPrefix(e.ts.URL, "http://")
+	r, body := e.do("POST", "/api/request", []byte("{}"), map[string]string{"Origin": "http://" + host})
+	if r.StatusCode != 403 || !strings.Contains(body, "admin_not_child") {
+		t.Fatalf("admin POST /api/request: %d %s", r.StatusCode, body)
+	}
+	// The admin dashboard itself still works.
+	if r, _ := e.get("/api/admin/dashboard", nil); r.StatusCode != 200 {
+		t.Fatalf("admin dashboard: %d", r.StatusCode)
+	}
+	if n := len(pc.seen()); n != 1 {
+		t.Fatalf("pc saw %d, want only the dashboard call", n)
 	}
 }

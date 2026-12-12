@@ -158,7 +158,8 @@
     <s:String x:Key="agent.turn.board_none">Sekarang: {0}</s:String>
     <s:String x:Key="agent.tray.link">Hubungkan HP…</s:String>
     <s:String x:Key="agent.link.title">Hubungkan HP</s:String>
-    <s:String x:Key="agent.link.hint">Buka kamera di HP, lalu arahkan ke kode ini. Kode hanya berlaku sekali.</s:String>
+    <s:String x:Key="agent.link.hint">Di HP, buka alamat PC ini di browser, ketuk "Pindai QR dari PC", lalu arahkan ke kode ini. Kode hanya berlaku sekali.</s:String>
+    <s:String x:Key="agent.link.code_label">atau ketik kode ini di HP</s:String>
     <s:String x:Key="agent.link.loading">Membuat kode…</s:String>
     <s:String x:Key="agent.link.waiting">Menunggu HP…</s:String>
     <s:String x:Key="agent.link.countdown">Berlaku {0} lagi</s:String>

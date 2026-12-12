@@ -18,7 +18,11 @@
       <input id="deviceName" name="deviceName" maxlength="40" autocomplete="off">
       <button id="go" type="submit" data-i18n="link.button">Hubungkan</button>
     </form>
-    <p id="next" hidden><a id="nextLink" href="/request" data-i18n="link.open">Buka halaman permintaan</a></p>
+    <div id="next" hidden>
+      <p><a id="nextLink" href="/request" data-i18n="link.open">Buka halaman permintaan</a></p>
+      <p class="muted" data-i18n="link.saveHint">Simpan halaman ini: menu browser → Tambahkan ke layar utama.</p>
+    </div>
+    <p class="small"><a href="/v/unlinked.html" data-i18n="link.scanHere">Pindai dari halaman ini</a></p>
   </div>
 </main>
 <script type="module" src="/v/link.js"></script>

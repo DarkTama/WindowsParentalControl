@@ -1,20 +1,10 @@
 // Phone link page. The token lives in the URL fragment, which the browser never
 // sends to the server; opening or prefetching the page changes nothing. Only
-// the button posts it.
+// the button posts it. (A phone's camera app opens this page in its own in-app
+// browser, so the unlinked page can also scan the QR from inside the real one.)
 
 import { loadI18n, t } from "/v/assets/js/i18n.js";
-
-async function post(path, body) {
-  const res = await fetch(path, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-    credentials: "same-origin",
-  });
-  let data = null;
-  try { data = await res.json(); } catch { /* empty body */ }
-  return { status: res.status, data };
-}
+import { peek, redeem, REDIRECT_MS } from "/v/assets/js/linkflow.js";
 
 async function main() {
   await loadI18n();
@@ -31,13 +21,13 @@ async function main() {
   };
   if (!token) return fail("link.invalid");
 
-  const peek = await post("/api/vps/link/peek", { token });
-  if (peek.status !== 200) return fail(peek.status === 429 ? "link.tooMany" : "link.invalid");
+  const p = await peek({ token });
+  if (!p.ok) return fail(p.key);
 
-  const childName = peek.data.childName;
+  const childName = p.childName;
   status.hidden = true;
   document.getElementById("ask").textContent = t("link.ask", { name: childName });
-  document.getElementById("deviceName").value = peek.data.deviceName || "";
+  document.getElementById("deviceName").value = p.deviceName;
   form.hidden = false;
 
   form.addEventListener("submit", async (ev) => {
@@ -45,24 +35,22 @@ async function main() {
     const go = document.getElementById("go");
     go.disabled = true;
     go.textContent = t("link.working");
-    const out = await post("/api/vps/link/redeem", {
-      token, deviceName: document.getElementById("deviceName").value,
-    });
-    if (out.status === 200) {
+    const out = await redeem({ token }, document.getElementById("deviceName").value);
+    if (out.ok) {
       form.hidden = true;
       status.hidden = false;
       status.classList.remove("error");
-      status.textContent = out.data.status === "pending"
-        ? t("link.pending") : t("link.done", { name: childName });
-      if (out.data.status !== "pending") document.getElementById("next").hidden = false;
+      status.textContent = out.pending ? t("link.pending") : t("link.done", { name: childName });
+      if (!out.pending) {
+        document.getElementById("next").hidden = false;
+        setTimeout(() => location.replace("/request"), REDIRECT_MS);
+      }
       return;
     }
     go.disabled = false;
     go.textContent = t("link.button");
     form.hidden = true;
-    if (out.status === 409) return fail("link.deviceCap");
-    if (out.status === 429) return fail("link.tooMany");
-    return fail(out.status === 400 ? "link.invalid" : "link.failed");
+    fail(out.key);
   });
 }
 

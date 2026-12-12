@@ -486,3 +486,144 @@ func TestRegisterWiresTunnelHooks(t *testing.T) {
 		t.Fatal("hooks not set")
 	}
 }
+
+// createLink is createToken plus the 6-digit code from the same link.create.
+func (e *env) createLink(child string) (tok, code string) {
+	e.t.Helper()
+	args, _ := json.Marshal(linkCreateArgs{ChildSid: child, ChildName: "Budi"})
+	out, err := e.s.rpcLinkCreate(context.Background(), pcID, args)
+	if err != nil {
+		e.t.Fatalf("link.create: %v", err)
+	}
+	res := out.(LinkCreateResult)
+	_, tok, _ = strings.Cut(res.URL, "#")
+	return tok, res.Code
+}
+
+func (e *env) byCode(path, code, ip string) *httptest.ResponseRecorder {
+	b, _ := json.Marshal(map[string]string{"code": code, "deviceName": "Pixel"})
+	return e.post(path, string(b), ip)
+}
+
+func TestLinkCodeShapeAndPeekRedeem(t *testing.T) {
+	e := newEnv(t)
+	_, code := e.createLink(sid)
+	if len(code) != 6 || strings.Trim(code, "0123456789") != "" {
+		t.Fatalf("code %q", code)
+	}
+	if rec := e.byCode("/api/vps/link/peek", code[:3]+" "+code[3:], "10.1.0.1"); rec.Code != 200 || !strings.Contains(rec.Body.String(), "Budi") {
+		t.Fatalf("peek: %d %s", rec.Code, rec.Body)
+	}
+	// Peek spends nothing.
+	rec := e.byCode("/api/vps/link/redeem", code, "10.1.0.1")
+	if rec.Code != 200 || cookieOf(rec) == nil {
+		t.Fatalf("redeem: %d %s", rec.Code, rec.Body)
+	}
+	if rec := e.byCode("/api/vps/link/redeem", code, "10.1.0.2"); rec.Code != 400 {
+		t.Fatalf("second use: %d", rec.Code)
+	}
+}
+
+func TestLinkCodeExpires(t *testing.T) {
+	e := newEnv(t)
+	_, code := e.createLink(sid)
+	e.advance(2*time.Minute + time.Second)
+	if rec := e.byCode("/api/vps/link/peek", code, "10.2.0.1"); rec.Code != 404 {
+		t.Fatalf("peek expired: %d", rec.Code)
+	}
+	if rec := e.byCode("/api/vps/link/redeem", code, "10.2.0.1"); rec.Code != 400 {
+		t.Fatalf("redeem expired: %d", rec.Code)
+	}
+}
+
+func TestLinkCodeAndTokenConsumeEachOther(t *testing.T) {
+	e := newEnv(t)
+	tok, code := e.createLink(sid)
+	if rec := e.redeem(tok, "10.3.0.1"); rec.Code != 200 {
+		t.Fatalf("token: %d", rec.Code)
+	}
+	if rec := e.byCode("/api/vps/link/redeem", code, "10.3.0.2"); rec.Code != 400 {
+		t.Fatalf("code after token: %d", rec.Code)
+	}
+	tok, code = e.createLink("S-1-5-21-1-2-3-1002")
+	if rec := e.byCode("/api/vps/link/redeem", code, "10.3.0.3"); rec.Code != 200 {
+		t.Fatalf("code: %d", rec.Code)
+	}
+	if rec := e.redeem(tok, "10.3.0.4"); rec.Code != 400 {
+		t.Fatalf("token after code: %d", rec.Code)
+	}
+}
+
+func TestNewLinkReplacesOldCodeToo(t *testing.T) {
+	e := newEnv(t)
+	_, old := e.createLink(sid)
+	_, fresh := e.createLink(sid)
+	if old != fresh {
+		if rec := e.byCode("/api/vps/link/peek", old, "10.4.0.1"); rec.Code != 404 {
+			t.Fatalf("old code still works: %d", rec.Code)
+		}
+	}
+	if rec := e.byCode("/api/vps/link/peek", fresh, "10.4.0.1"); rec.Code != 200 {
+		t.Fatalf("fresh code: %d", rec.Code)
+	}
+}
+
+func TestWrongCodeIsGenericAndLimited(t *testing.T) {
+	e := newEnv(t)
+	_, code := e.createLink(sid)
+	wrong := "000000"
+	if code == wrong {
+		wrong = "000001"
+	}
+	var first string
+	for i := 0; i < 5; i++ {
+		rec := e.byCode("/api/vps/link/peek", wrong, "10.5.0.1")
+		if rec.Code != 404 {
+			t.Fatalf("try %d: %d", i, rec.Code)
+		}
+		if i == 0 {
+			first = rec.Body.String()
+		}
+	}
+	// Malformed input looks the same as a wrong code.
+	if rec := e.byCode("/api/vps/link/peek", "12ab56", "10.5.0.9"); rec.Code != 404 || rec.Body.String() != first {
+		t.Fatalf("malformed: %d %s vs %s", rec.Code, rec.Body, first)
+	}
+	// The sixth lookup from this IP is refused, even with the right code.
+	if rec := e.byCode("/api/vps/link/peek", code, "10.5.0.1"); rec.Code != 429 {
+		t.Fatalf("sixth: %d", rec.Code)
+	}
+	if rec := e.byCode("/api/vps/link/redeem", code, "10.5.0.1"); rec.Code != 429 {
+		t.Fatalf("redeem while blocked: %d", rec.Code)
+	}
+	// Another address is unaffected; the same one is free again after 10 minutes.
+	if rec := e.byCode("/api/vps/link/peek", code, "10.5.0.2"); rec.Code != 200 {
+		t.Fatalf("other ip: %d", rec.Code)
+	}
+	e.advance(codeFailWindow + time.Second)
+	e.createLink(sid)
+	if rec := e.byCode("/api/vps/link/peek", wrong, "10.5.0.1"); rec.Code == 429 {
+		t.Fatal("still blocked after the window")
+	}
+}
+
+func TestLinkCodesUniqueAmongLive(t *testing.T) {
+	e := newEnv(t)
+	e.s.d.Limits.LinkTokensPerHr = 10000
+	seen := map[string]bool{}
+	for i := 0; i < 300; i++ {
+		_, code := e.createLink(fmt.Sprintf("S-1-5-21-1-2-3-%d", 2000+i))
+		if seen[code] {
+			t.Fatalf("duplicate live code %s", code)
+		}
+		seen[code] = true
+	}
+}
+
+func TestNormCode(t *testing.T) {
+	for in, want := range map[string]string{"123456": "123456", "123 456": "123456", " 123-456 ": "123456", "12345": "", "1234567": "", "12a456": "", "": ""} {
+		if got := normCode(in); got != want {
+			t.Errorf("normCode(%q)=%q want %q", in, got, want)
+		}
+	}
+}

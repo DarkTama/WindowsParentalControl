@@ -45,7 +45,7 @@ public sealed class TunnelWorker : BackgroundService, ITunnelRpc
     private readonly SessionTracker _tracker;
     private readonly TelegramBotService _telegram;
     private readonly Serilog.ILogger _logger;
-    private readonly HttpClient _loopback = new() { Timeout = Timeout.InfiniteTimeSpan };
+    private readonly HttpClient _loopback = TunnelReplay.CreateLoopbackClient();
     private readonly SemaphoreSlim _sendLock = new(1, 1);
     private readonly ConcurrentDictionary<string, TaskCompletionSource<Reply>> _calls = new();
     private volatile ClientWebSocket? _socket;

@@ -67,5 +67,19 @@
   "link.tooMany": "Terlalu banyak percobaan. Coba lagi beberapa menit lagi.",
   "link.failed": "Gagal menghubungkan. Coba lagi.",
   "unlinked.title": "HP belum terhubung",
-  "unlinked.body": "Buka Agent di PC lalu pilih Hubungkan HP, kemudian pindai kodenya dengan HP ini."
+  "unlinked.body": "Buka Hubungkan HP di PC, lalu pindai kodenya dari halaman ini.",
+  "link.saveHint": "Simpan halaman ini: menu browser → Tambahkan ke layar utama.",
+  "link.scanHere": "Pindai dari halaman ini",
+  "unlinked.scan": "Pindai QR dari PC",
+  "unlinked.scanning": "Arahkan kamera ke kode QR di layar PC.",
+  "unlinked.cancel": "Batal",
+  "unlinked.enterCode": "Masukkan kode",
+  "unlinked.codeLabel": "Kode 6 angka dari PC",
+  "unlinked.codeGo": "Lanjut",
+  "unlinked.camDenied": "Kamera tidak diizinkan. Ketik kode 6 angka dari PC.",
+  "unlinked.camNone": "HP ini tidak punya kamera yang bisa dipakai. Ketik kode 6 angka dari PC.",
+  "unlinked.camUnsupported": "Browser ini tidak bisa memindai di halaman. Ketik kode 6 angka dari PC.",
+  "unlinked.notOurs": "QR ini bukan kode Hubungkan HP dari PC. Coba lagi.",
+  "unlinked.parent": "Saya orang tua, masuk",
+  "unlinked.note": "Kalau HP ini tadi sudah ditautkan lewat aplikasi kamera, tautannya tersimpan di browser lain. Pindai lagi dari halaman ini."
 }

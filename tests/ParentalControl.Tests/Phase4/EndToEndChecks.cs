@@ -103,6 +103,10 @@ internal static class EndToEndChecks
             // 1. No identity: the unlinked page
             var bare = await anon.GetAsync("/request");
             Check((int)bare.StatusCode is 302 or 200 && (await FollowAsync(anon, bare)).Contains("unlinked", StringComparison.Ordinal), "No identity: the unlinked page");
+            var rootVisit = await anon.GetAsync("/");
+            Check(rootVisit.StatusCode == HttpStatusCode.Found && rootVisit.Headers.Location?.OriginalString == "/v/unlinked.html", "GET / with no cookie ends at /v/unlinked.html, not the child portal");
+            var unlinkedPage = await (await anon.GetAsync("/v/unlinked.html")).Content.ReadAsStringAsync();
+            Check(unlinkedPage.Contains("scanBtn", StringComparison.Ordinal) && unlinkedPage.Contains("codeForm", StringComparison.Ordinal), "The unlinked page can scan and take a code");
             Check(await StatusAsync(anon, "/api/agent/status") == 404, "The agent API is not reachable through the VPS");
 
             // 2. Link a child's phone (the Agent API plays the Agent; the fake SID plays the Windows account)
@@ -145,8 +149,17 @@ internal static class EndToEndChecks
             Check(EventWait(EventType.DEVICE_REVOKED, null), "The PC learned of the revoke");
 
             // 5. A new phone, then the PC goes off
+            // ...linked by the 6-digit code this time (the phone that cannot scan)
             var link2 = await StartLinkAsync();
-            await RedeemAsync(phone2, origin, link2.Url[(link2.Url.IndexOf('#') + 1)..], "Second phone");
+            Check(link2.Code is { Length: 6 } && link2.Code.All(char.IsAsciiDigit), "The Agent API carries the 6-digit code back: " + link2.Code);
+            var wrongCode = link2.Code == "000000" ? "000001" : "000000";
+            Check((await phone2.PostAsJsonAsync("/api/vps/link/peek", new { code = wrongCode }, Same(phone2, origin))).StatusCode == HttpStatusCode.NotFound, "A wrong code is just invalid");
+            var codePeek = await phone2.PostAsJsonAsync("/api/vps/link/peek", new { code = link2.Code }, Same(phone2, origin));
+            Check(codePeek.IsSuccessStatusCode && (await codePeek.Content.ReadAsStringAsync()).Contains("E2EKakak", StringComparison.Ordinal), "The code names the child");
+            var codeRedeem = await phone2.PostAsJsonAsync("/api/vps/link/redeem", new { code = link2.Code, deviceName = "Second phone" }, Same(phone2, origin));
+            Check(codeRedeem.IsSuccessStatusCode, "The phone links by code: " + (int)codeRedeem.StatusCode);
+            var tokenAfterCode = await phone.PostAsJsonAsync("/api/vps/link/redeem", new { token = link2.Url[(link2.Url.IndexOf('#') + 1)..], deviceName = "Late" }, Same(phone, origin));
+            Check(!tokenAfterCode.IsSuccessStatusCode, "Using the code spent the token too");
             Check((await GetJsonAsync(phone2, "/api/request/state")).GetProperty("username").GetString() == "E2EKakak", "The second phone is linked");
             await worker.StopAsync(CancellationToken.None);
             worker = null;
@@ -219,7 +232,7 @@ internal static class EndToEndChecks
         throw new InvalidOperationException("pcserver did not start: " + proc.Output);
     }
 
-    private sealed record LinkAnswer(string Url);
+    private sealed record LinkAnswer(string Url, string? Code);
 
     /// <summary>The Agent's "Hubungkan HP", on the PC's own loopback API.</summary>
     private static async Task<LinkAnswer> StartLinkAsync()
@@ -227,7 +240,8 @@ internal static class EndToEndChecks
         var r = await Phase4Host.Http.PostAsync("/api/agent/link/start", new StringContent("{}", Encoding.UTF8, "application/json"));
         var text = await r.Content.ReadAsStringAsync();
         Check(r.IsSuccessStatusCode, "Agent link.start: " + (int)r.StatusCode + " " + text);
-        return new LinkAnswer(JsonDocument.Parse(text).RootElement.GetProperty("url").GetString()!);
+        var json = JsonDocument.Parse(text).RootElement;
+        return new LinkAnswer(json.GetProperty("url").GetString()!, json.TryGetProperty("code", out var c) && c.ValueKind == JsonValueKind.String ? c.GetString() : null);
     }
 
     private static async Task RedeemAsync(HttpClient phone, string origin, string token, string name)

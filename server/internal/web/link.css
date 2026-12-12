@@ -21,3 +21,10 @@ button { width: 100%; min-height: 44px; font: inherit; font-weight: 600; cursor:
 button[disabled] { opacity: .6; cursor: default; }
 .error { color: var(--danger); }
 [hidden] { display: none !important; }
+.small { font-size: .875rem; }
+button + button { margin-top: .75rem; }
+button.big { min-height: 56px; font-size: 1.125rem; }
+button.secondary { color: var(--text); background: transparent; border: 1px solid var(--border); }
+.code-input { font-size: 1.5rem; letter-spacing: .2em; text-align: center; font-variant-numeric: tabular-nums; }
+.viewfinder { display: block; width: 100%; max-height: 60vh; margin-bottom: 1rem; background: #000; border-radius: 8px; object-fit: cover; }
+a { color: var(--primary); }

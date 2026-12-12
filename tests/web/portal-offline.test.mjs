@@ -16,3 +16,11 @@ assert.equal(portalMode({ pcOffline: 'yes', viaVps: 1 }), 'lan-picker', 'only tr
 assert.equal(portalMode(null), 'unlinked');
 assert.equal(portalMode(undefined), 'unlinked');
 console.log('portal-offline: ALL ASSERTIONS PASSED');
+
+const { elsewhereFor } = await import('data:text/javascript,' + encodeURIComponent(source));
+assert.equal(elsewhereFor(401, { code: 'unlinked' }), '/v/unlinked.html');
+assert.equal(elsewhereFor(403, { code: 'admin_not_child' }), '/admin');
+assert.equal(elsewhereFor(401, { code: 'other' }), null);
+assert.equal(elsewhereFor(500, { code: 'unlinked' }), null, 'status must match too');
+assert.equal(elsewhereFor(401, null), null);
+assert.equal(elsewhereFor(403, 'admin_not_child'), null);
