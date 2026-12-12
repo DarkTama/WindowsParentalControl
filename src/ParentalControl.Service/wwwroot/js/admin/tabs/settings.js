@@ -350,7 +350,7 @@ function serverSection() {
   });
   const chatSwitch = el('button', {
     type: 'button', role: 'switch', class: 'switch', 'aria-labelledby': 'set-chat-enabled-label',
-    'aria-checked': String(Boolean(first?.chatEnabled)), 'data-needs-pc': true,
+    'aria-checked': String(first?.chatEnabled !== false), 'data-needs-pc': true,
     onClick: () => flipToggle({ field: 'chatEnabled' }, chatSwitch)
   });
   const dayoffMinutes = el('input', {
@@ -457,6 +457,12 @@ function serverSection() {
         el('label', { class: 'field-label', for: 'set-presets' }, t('admin.set.presets')),
         presets),
       limitsSave),
+    el('section', { class: 'card stack', 'aria-labelledby': 'set-chat-title' },
+      el('h3', { class: 'section-title', id: 'set-chat-title' }, t('admin.settings.chat.title')),
+      el('div', { class: 'setting-row' },
+        el('span', { class: 'setting-label', id: 'set-chat-enabled-label' }, t('admin.settings.chat.enabled')),
+        chatSwitch),
+      el('p', { class: 'hint' }, t('admin.settings.chat.hint'))),
     el('section', { class: 'card stack', 'aria-labelledby': 'set-link-title' },
       el('h3', { class: 'section-title', id: 'set-link-title' }, t('admin.settings.link.title')),
       linkRows.length ? linkRows.map(r => r.group) : el('p', { class: 'hint' }, t('admin.settings.link.no_children')),
@@ -466,9 +472,6 @@ function serverSection() {
       el('div', { class: 'settings-group' },
         el('label', { class: 'field-label', for: 'set-link-idle' }, t('admin.settings.link.cover_idle_minutes')),
         linkIdle),
-      el('div', { class: 'setting-row' },
-        el('span', { class: 'setting-label', id: 'set-chat-enabled-label' }, t('admin.settings.link.chat_enabled')),
-        chatSwitch),
       el('div', { class: 'settings-group' },
         el('label', { class: 'field-label', for: 'set-dayoff-mins' }, t('admin.settings.link.dayoff_minutes')),
         dayoffMinutes),
@@ -501,7 +504,7 @@ function serverSection() {
       if (!isBusy(`set:${item.field}`)) sw.setAttribute('aria-checked', String(Boolean(s[item.field])));
     }
     if (!isBusy(BUSY_LANG)) childLanguage.set(s.languagePreset);
-    if (!isBusy('set:chatEnabled')) chatSwitch.setAttribute('aria-checked', String(Boolean(s.chatEnabled)));
+    if (!isBusy('set:chatEnabled')) chatSwitch.setAttribute('aria-checked', String(s.chatEnabled !== false));
     for (const r of linkRows) {
       if (!isBusy(`set:linkMode:${r.sid}`) && s.linkModes?.[r.sid]) r.modeChoices.set(s.linkModes[r.sid]);
     }

@@ -39,6 +39,7 @@ func Register(mux *http.ServeMux, d app.Deps, core *chat.Core) {
 	pol := NewFamilyPolicy(d.DB, env.Limits.DeleteWindow)
 	env.Policy = pol
 	env.Authenticate = newIdentity(d, core).authenticate
+	env.Disabled = func() bool { return !ChatEnabled(d.DB) }
 	env.CheckOrigin = func(r *http.Request) bool { return auth.CheckOrigin(d.Cfg, r) }
 
 	p := &persons{db: d.DB, core: core, policy: pol, now: d.Now}
@@ -56,6 +57,7 @@ func Register(mux *http.ServeMux, d app.Deps, core *chat.Core) {
 	svc.linkHTTP = ls.decideLinkCardHTTP
 	hub := core.Hub()
 	svc.setHub(hub)
+	onChatOff = func() { go hub.Close() } // open sockets go now; the refusal keeps them out
 	hub.SetReadyMeta(func(chat.Principal) map[string]any {
 		return map[string]any{"pcOnline": svc.pcOnline()}
 	})

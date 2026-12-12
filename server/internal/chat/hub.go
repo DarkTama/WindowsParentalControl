@@ -316,6 +316,9 @@ func (h *Hub) onCredentialGone(credentialID string) {
 }
 
 func (h *Hub) handleWS(w http.ResponseWriter, r *http.Request) {
+	if h.core.off(w) {
+		return
+	}
 	if r.Header.Get("Origin") == "" {
 		fail(w, http.StatusForbidden, "origin")
 		return
@@ -508,6 +511,11 @@ func (h *Hub) handleFrame(ctx context.Context, cl *client, data []byte) bool {
 		}
 	case frameSend:
 		var req sendReq
+		if h.core.disabled() {
+			json.Unmarshal(data, &req)
+			cl.sendAckErr(req.ClientID, "chat_disabled")
+			return true
+		}
 		if json.Unmarshal(data, &req) != nil {
 			cl.sendAckErr("", "bad_request")
 			return true

@@ -538,7 +538,6 @@
   "admin.settings.link.mode_off": "Mati",
   "admin.settings.link.free_minutes": "Menit awal sebelum layar hubungkan muncul (1–240)",
   "admin.settings.link.cover_idle_minutes": "Menit diam di layar hubungkan sebelum jeda (1–60)",
-  "admin.settings.link.chat_enabled": "Aktifkan Obrolan Keluarga di VPS",
   "admin.settings.link.dayoff_minutes": "Bawaan minta libur: menit (1–1440)",
   "admin.settings.link.dayoff_start": "Bawaan minta libur: mulai",
   "admin.settings.link.dayoff_end": "Bawaan minta libur: selesai",
@@ -550,5 +549,8 @@
   "request.unidentified.title": "Akun belum dikenali",
   "request.unidentified.link_hint": "Buka dari akunmu di PC, lalu pilih Hubungkan HP untuk menghubungkan HP ini.",
   "request.unidentified.pc_hint": "Buka halaman ini langsung dari PC dengan akunmu sendiri.",
-  "request.chat_link": "Buka Obrolan Keluarga"
+  "request.chat_link": "Buka Obrolan Keluarga",
+  "admin.settings.chat.title": "Obrolan keluarga",
+  "admin.settings.chat.enabled": "Obrolan keluarga aktif",
+  "admin.settings.chat.hint": "Menyala sejak awal. Kalau dimatikan, tab Chat hilang dari HP dan pesan tidak bisa dikirim; tab Waktu dan permintaan tetap jalan."
 }

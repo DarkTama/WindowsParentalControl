@@ -138,9 +138,15 @@ internal static class EndToEndChecks
             Phase4.EndToEndChecks.WaitFor(() => ChildLinkState.IsLinked(KakakSid) && ChildLinkState.IsLinked(AdikSid), "the PC learns both links", 30,
                 () => $"kakak={ChildLinkState.IsLinked(KakakSid)} adik={ChildLinkState.IsLinked(AdikSid)} events=" + string.Join(",", EventRepository.GetEvents(DateTime.Now.AddMinutes(-10), DateTime.Now.AddMinutes(1)).Where(e => e.EventType == EventType.DEVICE_LINKED).Select(e => e.Details)));
 
-            // ---- chat_enabled is off by default: P4 routing; the PC switches it on ----
+            // ---- chat is on unless the admin switches it off (the default itself: family/settings_test.go) ----
+            SettingsRepository.Set("chat_enabled", "true");
+            await worker.CallAsync("fam.settings.set", new { chatEnabled = true }, CancellationToken.None);
+            Check(Loc(await kakakPhone.GetAsync("/")) == "/chat", "Chat on: a linked child lands on /chat");
+            SettingsRepository.Set("chat_enabled", "false");
+            await worker.CallAsync("fam.settings.set", new { chatEnabled = false }, CancellationToken.None);
             var rootOff = await kakakPhone.GetAsync("/");
             Check(rootOff.Headers.Location?.OriginalString != "/chat", "With chat off, a linked child is not sent to /chat: " + rootOff.Headers.Location);
+            Check((await kakakPhone.GetAsync("/api/chat/msgs?conv=1")).StatusCode == HttpStatusCode.Forbidden, "With chat off, the chat API is refused");
             SettingsRepository.Set("chat_enabled", "true");
             await worker.CallAsync("fam.settings.set", new { chatEnabled = true }, CancellationToken.None);
             Check(Loc(await kakakPhone.GetAsync("/")) == "/chat", "Chat on: a linked child lands on /chat");

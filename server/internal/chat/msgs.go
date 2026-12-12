@@ -231,6 +231,9 @@ func (c *Core) handleSend(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if c.off(w) {
+		return
+	}
 	var req sendReq
 	if !decode(w, r, &req) {
 		return
@@ -343,6 +346,9 @@ func (c *Core) handleList(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if c.off(w) {
+		return
+	}
 	q := r.URL.Query()
 	conv, _ := strconv.ParseInt(q.Get("conv"), 10, 64)
 	if !c.CanRead(r.Context(), p, conv) {
@@ -412,6 +418,9 @@ func (c *Core) handleList(w http.ResponseWriter, r *http.Request) {
 func (c *Core) handleDelete(w http.ResponseWriter, r *http.Request) {
 	p, ok := c.who(w, r)
 	if !ok {
+		return
+	}
+	if c.off(w) {
 		return
 	}
 	var req struct {

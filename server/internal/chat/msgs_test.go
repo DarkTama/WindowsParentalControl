@@ -536,3 +536,33 @@ func TestDeleteImageMessageRemovesFilesAndRow(t *testing.T) {
 		t.Errorf("serve after delete: %d, want 404", r.StatusCode)
 	}
 }
+
+func TestChatSwitchedOffRefusesMessagesButKeepsMe(t *testing.T) {
+	r := newRig(t)
+	var off atomic.Bool
+	r.core.env.Disabled = off.Load
+	if w := r.send(r.a.ID, r.directA, "client-0001", "hi"); w.Code != 201 && w.Code != 200 {
+		t.Fatalf("send while on → %d", w.Code)
+	}
+	off.Store(true)
+	for _, rt := range []struct{ method, path, body string }{
+		{"POST", "/api/chat/msgs", fmt.Sprintf(`{"conv":%d,"clientId":"client-0002","kind":"text","body":"x"}`, r.directA)},
+		{"GET", fmt.Sprintf("/api/chat/msgs?conv=%d", r.directA), ""},
+		{"POST", "/api/chat/read", fmt.Sprintf(`{"conv":%d,"upTo":1}`, r.directA)},
+		{"POST", "/api/chat/delete", `{"id":1}`},
+		{"GET", "/ws/chat", ""},
+	} {
+		w := r.do(r.a.ID, rt.method, rt.path, rt.body)
+		if w.Code != 403 || !strings.Contains(w.Body.String(), "chat_disabled") {
+			t.Errorf("%s %s while off → %d %s", rt.method, rt.path, w.Code, w.Body.String())
+		}
+	}
+	w := r.do(r.a.ID, "GET", "/api/chat/me", "")
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"chatEnabled":false`) {
+		t.Fatalf("me while off → %d %s", w.Code, w.Body.String())
+	}
+	off.Store(false)
+	if w := r.do(r.a.ID, "GET", "/api/chat/me", ""); !strings.Contains(w.Body.String(), `"chatEnabled":true`) {
+		t.Fatalf("me while on: %s", w.Body.String())
+	}
+}

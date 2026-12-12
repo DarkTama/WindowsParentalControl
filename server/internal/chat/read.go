@@ -18,6 +18,9 @@ func (c *Core) handleRead(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if c.off(w) {
+		return
+	}
 	var req readReq
 	if !decode(w, r, &req) {
 		return

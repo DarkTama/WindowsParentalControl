@@ -49,7 +49,19 @@ func (c *Core) handleMe(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"personId": p.PersonID, "role": p.Role, "name": name, "method": p.Method, "convs": convs,
+		"chatEnabled": !c.disabled(),
 	})
+}
+
+func (c *Core) disabled() bool { return c.env.Disabled != nil && c.env.Disabled() }
+
+// off answers 403 chat_disabled when chat is switched off.
+func (c *Core) off(w http.ResponseWriter) bool {
+	if c.disabled() {
+		fail(w, http.StatusForbidden, "chat_disabled")
+		return true
+	}
+	return false
 }
 
 func (c *Core) loadMe(ctx context.Context, p Principal) (string, []convView, int, string) {

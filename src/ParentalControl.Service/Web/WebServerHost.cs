@@ -1507,7 +1507,7 @@ public sealed class WebServerHost : BackgroundService
                 }),
                 linkFreeMinutes = SettingsRepository.GetLinkFreeMinutes(),
                 linkCoverIdleMinutes = SettingsRepository.GetLinkCoverIdleMinutes(),
-                chatEnabled = SettingsRepository.Get("chat_enabled", "false") == "true",
+                chatEnabled = SettingsRepository.Get("chat_enabled", "true") == "true",
                 // The VPS pages (chat, link, sign-in) default to the admin's language unless a visitor picked one.
                 language = SettingsRepository.Get(SettingsRepository.KeyLanguagePreset, "id") == "en" ? "en" : "id",
                 dayoffTemplate = new { minutes = dayoff.Minutes, start = dayoff.Start, end = dayoff.End },
@@ -1567,7 +1567,7 @@ public sealed class WebServerHost : BackgroundService
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
             await rpc.CallAsync("fam.settings.set", new
             {
-                chatEnabled = SettingsRepository.Get("chat_enabled", "false") == "true",
+                chatEnabled = SettingsRepository.Get("chat_enabled", "true") == "true",
                 // The VPS pages (chat, link, sign-in) default to the admin's language unless a visitor picked one.
                 language = SettingsRepository.Get(SettingsRepository.KeyLanguagePreset, "id") == "en" ? "en" : "id",
                 dayoffTemplate = new { minutes = dayoff.Minutes, start = dayoff.Start, end = dayoff.End }

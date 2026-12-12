@@ -101,4 +101,10 @@ type Env struct {
 	// OnCredentialGone runs when a credential is revoked or logged out, after
 	// the core removed what hung off it (its push subscriptions).
 	OnCredentialGone []func(credentialID string)
+
+	// Disabled says the deployment switched chat off (nil: always on). While it
+	// is true, sockets are refused and the message, read, delete and image
+	// routes answer 403 chat_disabled; /api/chat/me, push and admin settings
+	// keep working, and adapters can still post through the core.
+	Disabled func() bool
 }

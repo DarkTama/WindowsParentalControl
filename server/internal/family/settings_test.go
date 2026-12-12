@@ -14,8 +14,8 @@ import (
 func TestSettingsOpStoresFlagAndTemplate(t *testing.T) {
 	fr := newFamRig(t)
 	ctx := context.Background()
-	if ChatEnabled(fr.db) {
-		t.Fatal("chat must start off")
+	if !ChatEnabled(fr.db) {
+		t.Fatal("chat must start on: an install that never touched the switch has chat")
 	}
 	call := func(js string) error {
 		_, err := fr.svc.handleSettingsOp(ctx, "pc", json.RawMessage(js))

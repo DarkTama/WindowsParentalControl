@@ -36,17 +36,21 @@ func LoadLanguage(db *store.DB) {
 	}
 }
 
-// ChatEnabled reports the admin's chat switch. Off until the PC says otherwise.
+// ChatEnabled reports the admin's chat switch. On unless the PC has switched it
+// off: an install that never touched the setting has chat.
 func ChatEnabled(db *store.DB) bool {
 	if db == nil {
 		return false
 	}
 	var v string
 	if err := db.QueryRow(`SELECT v FROM server_kv WHERE k=?`, kvChatEnabled).Scan(&v); err != nil {
-		return false
+		return true
 	}
-	return v == "1"
+	return v != "0"
 }
+
+// onChatOff runs after the PC switched chat off (Register sets it).
+var onChatOff func()
 
 func (f *familyService) handleSettingsOp(ctx context.Context, _ string, raw json.RawMessage) (any, error) {
 	var a settingsArgs
@@ -94,6 +98,9 @@ func (f *familyService) handleSettingsOp(ctx context.Context, _ string, raw json
 	}
 	if a.Language != nil {
 		app.SetDefaultLang(*a.Language)
+	}
+	if a.ChatEnabled != nil && !*a.ChatEnabled && onChatOff != nil {
+		onChatOff()
 	}
 	return map[string]bool{"ok": true}, nil
 }

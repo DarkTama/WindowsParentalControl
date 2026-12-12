@@ -189,7 +189,7 @@ public static class RequestState
             );
         }).ToList();
 
-        var chatUrl = viaVps && SettingsRepository.Get("chat_enabled", "false") == "true" ? "/chat" : null;
+        var chatUrl = viaVps && SettingsRepository.Get("chat_enabled", "true") == "true" ? "/chat" : null;
         return new RequestStateDto(
             targetUser.Username,
             remaining,
