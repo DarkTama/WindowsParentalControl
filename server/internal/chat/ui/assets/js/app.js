@@ -439,7 +439,7 @@ function route() {
     shell.dataset.view = 'list';
     const tab = tabs.find((x) => x.id === activeTab);
     if (tab) showExtTab(tab);
-    if (hash === '#/settings') openSettings(ctx);
+    if (hash === '#/settings') openRouteSheet(hash, () => openSettings(ctx));
     return;
   }
   if (m) {
@@ -462,18 +462,24 @@ function route() {
   thread.close();
   list.setActive(0);
   shell.dataset.view = 'list';
-  // route() runs again at start-up and on every ready frame. A sheet this hash already
-  // opened stays the only one: stacked copies kept showing a stale state underneath
-  // (the notification button still said "turn on" after it worked).
+  openRouteSheet(hash, () => {
+    if (hash === '#/settings') {
+      openSettings(ctx);
+    } else {
+      const name = hash.slice(2).split('/')[0];
+      const handler = name && routeHandler(name);
+      if (handler) handler({ args: hash.slice(2).split('/').slice(1), ctx: ctx.kindCtx });
+    }
+  });
+}
+
+// route() runs again at start-up and on every ready frame. A sheet this hash already
+// opened stays the only one: stacked copies kept showing a stale state underneath
+// (the notification button still said "turn on" after it worked).
+function openRouteSheet(hash, open) {
   if (hash !== '#/' && [...document.querySelectorAll('.sheet-backdrop')].some((b) => b.dataset.route === hash)) return;
   const before = new Set(document.querySelectorAll('.sheet-backdrop'));
-  if (hash === '#/settings') {
-    openSettings(ctx);
-  } else {
-    const name = hash.slice(2).split('/')[0];
-    const handler = name && routeHandler(name);
-    if (handler) handler({ args: hash.slice(2).split('/').slice(1), ctx: ctx.kindCtx });
-  }
+  open();
   for (const b of document.querySelectorAll('.sheet-backdrop')) if (!before.has(b)) b.dataset.route = hash;
 }
 
