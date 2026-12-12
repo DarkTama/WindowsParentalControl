@@ -763,3 +763,27 @@ func TestSweepPendingExpiresAfterSevenDays(t *testing.T) {
 		t.Fatalf("expiredID=%q gone=%v", expiredID, gone)
 	}
 }
+
+func TestUnlinkedPageSendsLinkedVisitorsHome(t *testing.T) {
+	e := newEnv(t)
+	get := func(c *http.Cookie) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("GET", "/v/unlinked.html", nil)
+		if c != nil {
+			r.AddCookie(c)
+		}
+		w := httptest.NewRecorder()
+		e.mux.ServeHTTP(w, r)
+		return w
+	}
+	if w := get(nil); w.Code != 200 {
+		t.Fatalf("anon: %d", w.Code)
+	}
+	if w := get(e.link(sid, "10.0.0.1")); w.Code != 303 || w.Header().Get("Location") != "/" {
+		t.Fatalf("linked child: %d %q", w.Code, w.Header().Get("Location"))
+	}
+	AdminSession = func(*http.Request) bool { return true }
+	t.Cleanup(func() { AdminSession = nil })
+	if w := get(nil); w.Code != 303 || w.Header().Get("Location") != "/" {
+		t.Fatalf("admin: %d %q", w.Code, w.Header().Get("Location"))
+	}
+}

@@ -129,7 +129,7 @@ func (s *Server) proxy(w http.ResponseWriter, r *http.Request) {
 			if isAPI(path) {
 				jsonErr(w, http.StatusUnauthorized, "unauthorized")
 			} else {
-				redirect(w, r, "/v/login.html")
+				redirect(w, r, "/v/login.html?next="+url.QueryEscape(r.URL.RequestURI()))
 			}
 			return
 		}

@@ -720,7 +720,7 @@ func (s *Service) Compose(r *http.Request) app.Identity {
 // Mount registers the routes on mux.
 func (s *Service) Mount(mux *http.ServeMux) {
 	mux.HandleFunc("GET /link", s.servePage("link.html"))
-	mux.HandleFunc("GET /v/unlinked.html", s.servePage("unlinked.html"))
+	mux.HandleFunc("GET /v/unlinked.html", s.serveUnlinked)
 	for _, f := range []string{"link.js", "unlinked.js", "link.css"} {
 		mux.HandleFunc("GET /v/"+f, s.servePage(f))
 	}
@@ -1128,4 +1128,16 @@ func (s *Service) handleRevoke(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+// serveUnlinked sends a visitor who is already linked (or an admin) back to
+// "/", which routes them to their own page, instead of showing the link
+// scanner again.
+func (s *Service) serveUnlinked(w http.ResponseWriter, r *http.Request) {
+	if id := s.Compose(r); id.Role == "admin" || (id.Role == "child" && id.ChildSid != "") {
+		w.Header().Set("Cache-Control", "no-store")
+		http.Redirect(w, r, "/", http.StatusSeeOther)
+		return
+	}
+	s.servePage("unlinked.html")(w, r)
 }
