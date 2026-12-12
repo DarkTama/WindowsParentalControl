@@ -70,6 +70,7 @@ func (s *Server) mount(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/pc/pair", s.handlePair)
 	mux.HandleFunc("POST /api/pc/enroll", s.handleEnroll)
 	mux.HandleFunc("GET /v/offline.html", s.adminOnly(web.Page("offline.html")))
+	mux.HandleFunc("GET /api/vps/online", s.handleOnline)
 	mux.HandleFunc("GET /api/vps/offline", s.adminOnly(s.handleOffline))
 	mux.Handle("/", http.HandlerFunc(s.proxy))
 }

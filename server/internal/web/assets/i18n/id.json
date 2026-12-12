@@ -1,4 +1,7 @@
 {
+  "prefs.theme": "Tema",
+  "prefs.lang": "Bahasa",
+  "offline.auto": "Menunggu PC menyala. Halaman ini pindah sendiri saat PC sudah hidup.",
   "login.title": "Masuk",
   "login.heading": "Masuk sebagai orang tua",
   "login.lead": "Gunakan passkey di ponsel atau perangkat Anda.",

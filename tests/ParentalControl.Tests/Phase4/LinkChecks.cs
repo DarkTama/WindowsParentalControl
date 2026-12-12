@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
+using ParentalControl.Core;
 using ParentalControl.Core.Data;
 using ParentalControl.Core.Models;
 using ParentalControl.Core.Platform;
@@ -76,6 +77,25 @@ internal static class LinkChecks
             Debug.Assert(ok.Status == 200 && Str(ok.Body, "url").EndsWith("#TOKEN") && Str(ok.Body, "code") == "123456", "A restricted child gets a link and its 6-digit code");
             Debug.Assert(rpc.Calls.Count == 1 && rpc.Calls[0].Op == "link.create" && rpc.Calls[0].Args.Contains("LinkKakak") && rpc.Calls[0].Args.Contains("8201") && !rpc.Calls[0].Args.Contains("8202"),
                 "Body username is ignored: the link is for the caller");
+
+            // The address the Agent shows: the VPS host when paired, the LAN portal address when not.
+            var oldNet = LinkEndpoints.Network;
+            var oldUrl = SettingsRepository.Get(SettingsRepository.KeyVpsUrl, "");
+            try
+            {
+                SettingsRepository.Set(SettingsRepository.KeyVpsUrl, "https://pc.example.com/");
+                Debug.Assert(Str(Send(HttpMethod.Post, "/api/agent/link/start").Body, "address") == "pc.example.com", "Start carries the VPS host without the scheme");
+                Debug.Assert(Str(Send(HttpMethod.Get, "/api/agent/link/status").Body, "address") == "pc.example.com", "Status carries it too");
+                SettingsRepository.Set(SettingsRepository.KeyVpsEnabled, "false");
+                LinkEndpoints.Network = () => [new NetworkCandidate("192.168.1.20", true, false)];
+                Debug.Assert(LinkEndpoints.DisplayAddress() is { } lan && lan.StartsWith("http://192.168.1.20:"), "Not paired: the LAN address of the portal");
+            }
+            finally
+            {
+                LinkEndpoints.Network = oldNet;
+                SettingsRepository.Set(SettingsRepository.KeyVpsUrl, oldUrl);
+                SettingsRepository.Set(SettingsRepository.KeyVpsEnabled, "true");
+            }
 
             callerSid = parent.Sid;
             Debug.Assert(Send(HttpMethod.Post, "/api/agent/link/start").Status == 403, "Administrators do not link phones");

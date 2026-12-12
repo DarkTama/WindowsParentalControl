@@ -354,7 +354,7 @@ func TestOfflineStateAndTurnRefusal(t *testing.T) {
 func TestAdminPageWhenPCOffIsOfflineShell(t *testing.T) {
 	e := newQEnv(t)
 	resp, _ := e.do("GET", "/admin", "admin", "")
-	if resp.StatusCode != 302 || resp.Header.Get("Location") != "/v/offline.html" {
+	if resp.StatusCode != 302 || resp.Header.Get("Location") != "/v/offline.html?next=%2Fadmin" {
 		t.Fatalf("/admin: %d %q", resp.StatusCode, resp.Header.Get("Location"))
 	}
 	resp, b := e.do("GET", "/v/offline.html", "admin", "")

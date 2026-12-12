@@ -1,4 +1,7 @@
 {
+  "prefs.theme": "Theme",
+  "prefs.lang": "Language",
+  "offline.auto": "Waiting for the PC to start. This page moves on by itself when it is on.",
   "login.title": "Sign in",
   "login.heading": "Parent sign-in",
   "login.lead": "Use the passkey on your phone or device.",
