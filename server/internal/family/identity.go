@@ -35,6 +35,7 @@ type identity struct {
 	// Seams, so the tests do not need the whole HTTP stack.
 	adminSession func(r *http.Request) (ok bool, sessionID string)
 	device       func(r *http.Request) (childSid, deviceID string, ok bool)
+	needsPin     func(r *http.Request, personID int64, credentialID string) bool
 }
 
 func newIdentity(d app.Deps, core *chat.Core) *identity {
@@ -46,6 +47,9 @@ func newIdentity(d app.Deps, core *chat.Core) *identity {
 				return "", "", false
 			}
 			return devices.Default.Identify(nil, r)
+		},
+		needsPin: func(r *http.Request, personID int64, credentialID string) bool {
+			return checkPinRequired(d, r, personID, credentialID)
 		},
 	}
 }
@@ -94,7 +98,8 @@ func (i *identity) authenticate(r *http.Request) (chat.Principal, bool) {
 	if kind == KindPC {
 		method = "pc_session"
 	}
-	return chat.Principal{PersonID: pid, Role: RoleChild, Method: method, CredentialID: devID}, true
+	needsPin := i.needsPin != nil && i.needsPin(r, pid, devID)
+	return chat.Principal{PersonID: pid, Role: RoleChild, Method: method, CredentialID: devID, NeedsPin: needsPin}, true
 }
 
 // adminPerson returns the admin's chat person, creating it when the first

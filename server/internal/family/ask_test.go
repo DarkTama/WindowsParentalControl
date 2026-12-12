@@ -35,10 +35,10 @@ func newRealTunnelFamRig(t *testing.T) (*famRig, *tunnel.Server) {
 	r.now.Store(time.Date(2026, 12, 12, 10, 0, 0, 0, time.UTC).Unix())
 	loc := time.FixedZone("WIB", 7*3600)
 	r.d = app.Deps{
-		Cfg:      config.Config{Domain: "pc.test", Origin: testOrigin, TunnelPath: "/tunnel", DeviceIdleDays: 180, Location: loc},
-		DB:       db,
-		Limits:   app.DefaultLimits(),
-		Now:      func() time.Time { return time.Unix(r.now.Load(), 0) },
+		Cfg:    config.Config{Domain: "pc.test", Origin: testOrigin, TunnelPath: "/tunnel", DeviceIdleDays: 180, Location: loc},
+		DB:     db,
+		Limits: app.DefaultLimits(),
+		Now:    func() time.Time { return time.Unix(r.now.Load(), 0) },
 	}
 	prevId, prevOrigin, prevOff, prevHello, prevAck, prevDefault, prevEnrol := tunnel.Identify, tunnel.CheckOrigin, tunnel.OfflineHook, tunnel.OnHello, tunnel.OnAck, devices.Default, auth.OnAdminEnrolled
 	t.Cleanup(func() {

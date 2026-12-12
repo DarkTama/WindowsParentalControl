@@ -53,20 +53,32 @@ func (f *fakePusher) countFor(personID int64) int {
 }
 
 type fakeHub struct {
-	mu     sync.Mutex
-	convs  []struct{ convID int64; frame any }
-	people []struct{ personID int64; frame any }
+	mu    sync.Mutex
+	convs []struct {
+		convID int64
+		frame  any
+	}
+	people []struct {
+		personID int64
+		frame    any
+	}
 }
 
 func (h *fakeHub) Broadcast(convID int64, frame any) {
 	h.mu.Lock()
-	h.convs = append(h.convs, struct{ convID int64; frame any }{convID, frame})
+	h.convs = append(h.convs, struct {
+		convID int64
+		frame  any
+	}{convID, frame})
 	h.mu.Unlock()
 }
 
 func (h *fakeHub) ToPerson(personID int64, frame any) {
 	h.mu.Lock()
-	h.people = append(h.people, struct{ personID int64; frame any }{personID, frame})
+	h.people = append(h.people, struct {
+		personID int64
+		frame    any
+	}{personID, frame})
 	h.mu.Unlock()
 }
 
@@ -189,11 +201,11 @@ func newFamRig(t *testing.T) *famRig {
 	tun := newFakeTunnel()
 	loc := time.FixedZone("WIB", 7*3600)
 	r.d = app.Deps{
-		Cfg:      config.Config{Origin: testOrigin, DeviceIdleDays: 180, Location: loc},
-		DB:       db,
-		Limits:   app.DefaultLimits(),
-		Now:      func() time.Time { return time.Unix(r.now.Load(), 0) },
-		Tunnel:   tun,
+		Cfg:    config.Config{Origin: testOrigin, DeviceIdleDays: 180, Location: loc},
+		DB:     db,
+		Limits: app.DefaultLimits(),
+		Now:    func() time.Time { return time.Unix(r.now.Load(), 0) },
+		Tunnel: tun,
 	}
 	prevHello, prevAck, prevDefault, prevEnrol := tunnel.OnHello, tunnel.OnAck, devices.Default, auth.OnAdminEnrolled
 	t.Cleanup(func() {
@@ -359,8 +371,8 @@ func TestOnPurgeCleansFinalizedCardsAndOldDedupe(t *testing.T) {
 	fr.db.QueryRow(`SELECT msg_id FROM fam_card WHERE id=?`, cFinal.CardID).Scan(&msgFinal)
 	fr.db.QueryRow(`SELECT msg_id FROM fam_card WHERE id=?`, cOpen.CardID).Scan(&msgOpen)
 
-	oldTS := fr.now.Load() - int64((49*time.Hour).Seconds())
-	freshTS := fr.now.Load() - int64((1*time.Hour).Seconds())
+	oldTS := fr.now.Load() - int64((49 * time.Hour).Seconds())
+	freshTS := fr.now.Load() - int64((1 * time.Hour).Seconds())
 	fr.exec(`INSERT INTO fam_ask_dedupe(person_id, client_id, status, response, created_at) VALUES(1,'old',200,'{}',?)`, oldTS)
 	fr.exec(`INSERT INTO fam_ask_dedupe(person_id, client_id, status, response, created_at) VALUES(1,'new',200,'{}',?)`, freshTS)
 

@@ -99,6 +99,11 @@ func serve(getenv func(string) string, stderr *os.File) int {
 		return 2
 	}
 	defer stopRetention()
+	sweepCtx, sweepCancel := context.WithCancel(context.Background())
+	defer sweepCancel()
+	if devices.Default != nil {
+		devices.Default.StartSweeper(sweepCtx)
+	}
 	if cfg.TLSMode == "proxy" {
 		trusted, err := parseTrustedProxies(getenv("PCS_TRUSTED_PROXIES"))
 		if err != nil {

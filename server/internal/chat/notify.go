@@ -336,6 +336,10 @@ func (c *Core) pushCaller(w http.ResponseWriter, r *http.Request, body any) (Pri
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return Principal{}, false
 	}
+	if p.NeedsPin {
+		fail(w, http.StatusLocked, "pin_required")
+		return Principal{}, false
+	}
 	if c.notifier == nil {
 		http.Error(w, "push is not enabled", http.StatusServiceUnavailable)
 		return Principal{}, false

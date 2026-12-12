@@ -50,6 +50,8 @@ type familyService struct {
 
 	cardsMu    sync.Mutex
 	linkDecide func(ctx context.Context, cardID int64, refID, action string) (CardView, int, string, error)
+	// linkHTTP answers decide requests for link cards (Task 12, links.go).
+	linkHTTP func(w http.ResponseWriter, r *http.Request, cardID int64, action, reason string)
 
 	askMu    sync.Mutex
 	askLocks *askInFlight

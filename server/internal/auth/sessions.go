@@ -103,11 +103,15 @@ func RequireAdmin(d app.Deps) func(http.Handler) http.Handler {
 
 // RevokeAllSessions deletes every admin session and returns how many there were.
 func RevokeAllSessions(ctx context.Context, d app.Deps) (int64, error) {
+	hashes := listSessionHashes(ctx, d, `SELECT token_hash FROM admin_sessions`)
 	res, err := d.DB.ExecContext(ctx, `DELETE FROM admin_sessions`)
 	if err != nil {
 		return 0, err
 	}
 	n, _ := res.RowsAffected()
+	for _, h := range hashes {
+		credentialGone(ctx, d, h)
+	}
 	audit(d, "cli", "sessions.revoke_all", "")
 	return n, nil
 }
@@ -115,6 +119,7 @@ func RevokeAllSessions(ctx context.Context, d app.Deps) (int64, error) {
 func (s *Service) logout(w http.ResponseWriter, r *http.Request) {
 	if ok, id := Identify(s.d, r); ok {
 		s.d.DB.Exec(`DELETE FROM admin_sessions WHERE token_hash=?`, id)
+		credentialGone(r.Context(), s.d, id)
 	}
 	clearCookie(w, AdminCookie)
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
@@ -128,6 +133,37 @@ func (s *Service) session(w http.ResponseWriter, r *http.Request) {
 // purgeExpired removes expired sessions and enrolment tokens; called on login.
 func purgeExpired(d app.Deps) {
 	n := nowOf(d).Unix()
+	hashes := listSessionHashes(context.Background(), d, `SELECT token_hash FROM admin_sessions WHERE expires_at<=?`, n)
 	d.DB.Exec(`DELETE FROM admin_sessions WHERE expires_at<=?`, n)
+	for _, h := range hashes {
+		credentialGone(context.Background(), d, h)
+	}
 	d.DB.Exec(`DELETE FROM enroll_tokens WHERE expires_at<=? OR used_at IS NOT NULL AND used_at<?`, n, n-86400)
+}
+
+func listSessionHashes(ctx context.Context, d app.Deps, query string, args ...any) []string {
+	rows, err := d.DB.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var h string
+		if rows.Scan(&h) == nil && h != "" {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
+func credentialGone(ctx context.Context, d app.Deps, credentialID string) {
+	if credentialID == "" {
+		return
+	}
+	if OnCredentialGone != nil {
+		OnCredentialGone(credentialID)
+		return
+	}
+	_, _ = d.DB.ExecContext(ctx, `DELETE FROM chat_push WHERE credential_id=?`, credentialID)
 }

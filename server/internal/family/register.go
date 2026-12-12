@@ -47,8 +47,12 @@ func Register(mux *http.ServeMux, d app.Deps, core *chat.Core) {
 	// just makes sure the policy knows the admin and nothing is missing.
 	p.syncAll(context.Background())
 	registerRetention(d, core)
+	ls := registerLinks(mux, d, core)
+	registerPCSession(mux, d)
+	registerPIN(mux, d, core)
 
 	svc := newFamilyService(d, core, p)
+	svc.linkHTTP = ls.decideLinkCardHTTP
 	svc.mount(mux)
 }
 

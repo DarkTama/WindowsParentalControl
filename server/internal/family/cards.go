@@ -522,6 +522,10 @@ func (f *familyService) handleDecide(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if card.RefKind == "link" {
+		if f.linkHTTP != nil {
+			f.linkHTTP(w, r, card.ID, req.Action, req.Reason)
+			return
+		}
 		if f.linkDecide == nil {
 			writeFamErr(w, http.StatusNotImplemented, "unsupported_card")
 			return

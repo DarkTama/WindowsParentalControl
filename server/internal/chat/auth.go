@@ -68,6 +68,10 @@ func (c *Core) who(w http.ResponseWriter, r *http.Request) (Principal, bool) {
 		fail(w, http.StatusUnauthorized, "unauthorized")
 		return Principal{}, false
 	}
+	if p.NeedsPin {
+		fail(w, http.StatusLocked, "pin_required")
+		return Principal{}, false
+	}
 	var off int
 	if err := c.env.DB.QueryRowContext(r.Context(), `SELECT disabled_at IS NOT NULL FROM chat_person WHERE id=?`, p.PersonID).Scan(&off); err != nil || off != 0 {
 		fail(w, http.StatusUnauthorized, "unauthorized")

@@ -108,12 +108,26 @@ func RemovePasskey(ctx context.Context, d app.Deps, id string) error {
 	if _, err := tx.ExecContext(ctx, `DELETE FROM passkeys WHERE credential_id=?`, raw); err != nil {
 		return err
 	}
+	var sessHashes []string
+	if rows, err := tx.QueryContext(ctx, `SELECT token_hash FROM admin_sessions`); err == nil {
+		for rows.Next() {
+			var h string
+			if rows.Scan(&h) == nil && h != "" {
+				sessHashes = append(sessHashes, h)
+			}
+		}
+		rows.Close()
+	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM admin_sessions`); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
 		return err
 	}
+	for _, h := range sessHashes {
+		credentialGone(ctx, d, h)
+	}
+	credentialGone(ctx, d, id)
 	audit(d, "admin", "passkey.remove", "")
 	return nil
 }

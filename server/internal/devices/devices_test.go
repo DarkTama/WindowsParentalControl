@@ -454,7 +454,7 @@ func TestDevicesListRPC(t *testing.T) {
 		t.Fatal(err)
 	}
 	b, _ := json.Marshal(out)
-	for _, want := range []string{`"childName":"Budi"`, `"name":"Pixel"`, `"revoked":false`, sid} {
+	for _, want := range []string{`"childName":"Budi"`, `"name":"Pixel"`, `"kind":"phone"`, `"status":"active"`, `"revoked":false`, sid} {
 		if !strings.Contains(string(b), want) {
 			t.Fatalf("missing %s in %s", want, b)
 		}
@@ -625,5 +625,141 @@ func TestNormCode(t *testing.T) {
 		if got := normCode(in); got != want {
 			t.Errorf("normCode(%q)=%q want %q", in, got, want)
 		}
+	}
+}
+
+func TestSecondPhoneIsPendingAndApproveRevokesOld(t *testing.T) {
+	e := newEnv(t)
+	var gone []string
+	e.s.OnCredentialGone = func(id string) { gone = append(gone, id) }
+
+	c1 := e.link(sid, "10.0.0.1")
+	if _, _, ok, _ := e.identify(c1); !ok {
+		t.Fatal("first phone should be active")
+	}
+	rec2 := e.redeem(e.createToken(sid, false), "10.0.0.2")
+	if rec2.Code != 200 || !strings.Contains(rec2.Body.String(), `"status":"pending"`) {
+		t.Fatalf("second phone: %d %s", rec2.Code, rec2.Body)
+	}
+	c2 := cookieOf(rec2)
+	if _, _, ok, _ := e.identify(c2); ok {
+		t.Fatal("second phone must be pending until approved")
+	}
+
+	list, err := e.s.List(context.Background(), pcID)
+	if err != nil || len(list) != 2 {
+		t.Fatalf("list: %v %+v", err, list)
+	}
+	var id1, id2 string
+	for _, d := range list {
+		if d.Status == StatusPending {
+			id2 = d.ID
+			if d.PendingSince == nil || *d.PendingSince != d.CreatedAt {
+				t.Fatalf("missing pendingSince on %+v", d)
+			}
+		} else if d.Status == StatusActive {
+			id1 = d.ID
+			if d.PendingSince != nil {
+				t.Fatalf("active device should not have pendingSince: %+v", d)
+			}
+		}
+	}
+	if id1 == "" || id2 == "" {
+		t.Fatalf("expected active + pending: %+v", list)
+	}
+
+	e.tun.mu.Lock()
+	e.tun.notes = nil
+	e.tun.mu.Unlock()
+	if err := e.s.Approve(context.Background(), id2); err != nil {
+		t.Fatalf("approve: %v", err)
+	}
+	if _, _, ok, _ := e.identify(c2); !ok {
+		t.Fatal("approved phone must authenticate")
+	}
+	if _, _, ok, _ := e.identify(c1); ok {
+		t.Fatal("old phone must be revoked")
+	}
+	if len(gone) != 1 || gone[0] != id1 {
+		t.Fatalf("OnCredentialGone = %v, want [%s]", gone, id1)
+	}
+	e.tun.mu.Lock()
+	notes := append([]notice(nil), e.tun.notes...)
+	e.tun.mu.Unlock()
+	if len(notes) != 2 || notes[0].Op != "device.linked" || notes[1].Op != "device.revoked" {
+		t.Fatalf("unexpected notes order: %+v", notes)
+	}
+}
+
+func TestPCDeviceExcludedFromPhoneCap(t *testing.T) {
+	e := newEnv(t)
+	for i := 0; i < 5; i++ {
+		if _, err := e.db.Exec(`INSERT INTO devices(device_id, pc_id, child_sid, key_hash, name, status, created_at, kind, expires_at)
+			VALUES(?,?,?,?,?,?,?,?,?)`,
+			fmt.Sprintf("pc-%d", i), pcID, sid, store.Hash(fmt.Sprintf("k-%d", i)), "PC", StatusActive, e.now.Load(), KindPC, e.now.Load()+3600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rec := e.redeem(e.createToken(sid, false), "10.0.0.1")
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"status":"active"`) {
+		t.Fatalf("first phone with 5 pc devices: %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestExpiredPCDeviceRejectedByIdentifyAndSwept(t *testing.T) {
+	e := newEnv(t)
+	var gone []string
+	e.s.OnCredentialGone = func(id string) { gone = append(gone, id) }
+
+	exp := e.now.Load() + 12*3600
+	if _, err := e.db.Exec(`INSERT INTO devices(device_id, pc_id, child_sid, key_hash, name, status, created_at, kind, expires_at)
+		VALUES(?,?,?,?,?,?,?,?,?)`,
+		"pc-1", pcID, sid, store.Hash("pc-secret-1"), "PC · Budi", StatusActive, e.now.Load(), KindPC, exp); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, ok, _ := e.identify(&http.Cookie{Name: CookieName, Value: "pc-secret-1"}); !ok {
+		t.Fatal("pc device should work before expiry")
+	}
+	e.advance(12*time.Hour + time.Second)
+	if _, _, ok, rec := e.identify(&http.Cookie{Name: CookieName, Value: "pc-secret-1"}); ok || cookieOf(rec) == nil || cookieOf(rec).MaxAge >= 0 {
+		t.Fatalf("expired pc device must be rejected and cookie cleared: ok=%v", ok)
+	}
+	if len(gone) != 1 || gone[0] != "pc-1" {
+		t.Fatalf("gone=%v", gone)
+	}
+
+	// SweepExpiredPC revokes expired active PC devices without needing a request.
+	if _, err := e.db.Exec(`INSERT INTO devices(device_id, pc_id, child_sid, key_hash, name, status, created_at, kind, expires_at)
+		VALUES(?,?,?,?,?,?,?,?,?)`,
+		"pc-2", pcID, sid, store.Hash("pc-secret-2"), "PC · Budi", StatusActive, e.now.Load(), KindPC, e.now.Load()-1); err != nil {
+		t.Fatal(err)
+	}
+	n, err := e.s.SweepExpiredPC(context.Background())
+	if err != nil || n != 1 {
+		t.Fatalf("SweepExpiredPC n=%d err=%v", n, err)
+	}
+	if len(gone) != 2 || gone[1] != "pc-2" {
+		t.Fatalf("gone after sweep=%v", gone)
+	}
+}
+
+func TestSweepPendingExpiresAfterSevenDays(t *testing.T) {
+	e := newEnv(t)
+	var expiredID string
+	var gone []string
+	e.s.OnPendingExpired = func(_ context.Context, id string) { expiredID = id }
+	e.s.OnCredentialGone = func(id string) { gone = append(gone, id) }
+
+	e.redeem(e.createToken(sid, true), "10.0.0.1")
+	e.advance(6*24*time.Hour + 23*time.Hour)
+	if n, err := e.s.SweepPending(context.Background()); err != nil || n != 0 {
+		t.Fatalf("too early sweep: n=%d err=%v", n, err)
+	}
+	e.advance(2 * time.Hour)
+	if n, err := e.s.SweepPending(context.Background()); err != nil || n != 1 {
+		t.Fatalf("7 day sweep: n=%d err=%v", n, err)
+	}
+	if expiredID == "" || len(gone) != 1 || gone[0] != expiredID {
+		t.Fatalf("expiredID=%q gone=%v", expiredID, gone)
 	}
 }
