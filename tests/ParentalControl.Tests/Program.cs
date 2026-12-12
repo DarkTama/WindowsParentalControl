@@ -855,6 +855,7 @@ AllowanceChecks.Run();
 ChatBridgeChecks.Run();
 EnforcementChecks.Run();
 VpsMonitorChecks.Run();
+PortalIdentityChecks.Run();
 
 // Cleanup test user
 UserRepository.DeleteBySid(testSid);

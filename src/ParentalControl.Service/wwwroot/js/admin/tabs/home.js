@@ -317,11 +317,18 @@ function listCard(title, rows) {
     rows);
 }
 
+function vpsOutageStrip(outage) {
+  const raw = String(outage?.since ?? '');
+  const time = raw.length >= 16 && raw[10] === 'T' ? raw.slice(11, 16) : raw;
+  return el('div', { class: 'banner banner-warning', role: 'status' }, t('admin.home.vps_outage', { time }));
+}
+
 function view(model) {
-  const { children, requests, others, events, board, turns, wrapUp, newDevices } = model;
+  const { children, requests, others, events, board, turns, wrapUp, newDevices, vpsOutage } = model;
   const eventRows = events.map(eventRow).filter(Boolean);
   return [
     el('h2', { class: 'view-title home-title' }, t('admin.nav.home')),
+    vpsOutage?.since ? vpsOutageStrip(vpsOutage) : null,
     ...newDevices.map(newDeviceStrip),
     ...requests.map(request => createRequestCard({
       request,
@@ -350,12 +357,13 @@ function readModel(data) {
     board: data.turn ?? null,
     turns: data.turns ?? [],
     wrapUp: store.settings?.turnWrapUpMinutes ?? 0,
-    newDevices: (Array.isArray(data.newDevices) ? data.newDevices : []).filter(d => !dismissedKeys().has(deviceKey(d)))
+    newDevices: (Array.isArray(data.newDevices) ? data.newDevices : []).filter(d => !dismissedKeys().has(deviceKey(d))),
+    vpsOutage: data.vpsOutage ?? null
   };
 }
 
 // Everything on screen, including which controls are busy.
-function signatureOf({ children, requests, others, events, board, turns, wrapUp, newDevices }) {
+function signatureOf({ children, requests, others, events, board, turns, wrapUp, newDevices, vpsOutage }) {
   const keys = [
     ...children.flatMap(c => [`grant:${c.userId}`, `message:${c.username}`,
       `lock:${c.session?.sessionId}`, `logoff:${c.session?.sessionId}`]),
@@ -363,7 +371,7 @@ function signatureOf({ children, requests, others, events, board, turns, wrapUp,
     ...turns.map(turn => `turn:${turn.id}`),
     ...others.flatMap(s => [`message:${s.username}`, `lock:${s.sessionId}`, `logoff:${s.sessionId}`])
   ];
-  return JSON.stringify([children, requests, others, events, board, turns, wrapUp, newDevices, keys.filter(isBusy)]);
+  return JSON.stringify([children, requests, others, events, board, turns, wrapUp, newDevices, vpsOutage, keys.filter(isBusy)]);
 }
 
 export function mount(root) {

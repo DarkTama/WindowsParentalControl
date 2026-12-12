@@ -1,16 +1,17 @@
 // Which way the child portal is running, from GET /api/request/state. Imports nothing.
 //
-// portalMode(state) -> 'offline' | 'linked' | 'lan-picker' | 'unlinked'
-//   offline     the VPS says the PC is off (pcOffline); wins over everything.
-//   linked      the page came through the VPS with a device cookie (viaVps): one child, no "Saya:" chip.
-//   lan-picker  the home network, where the page may have to ask which child holds the phone.
-//   unlinked    the state has no usable body at all (the VPS serves its own page for a phone with no cookie).
-// Missing fields mean the LAN behaviour, which is unchanged.
+// portalMode(state) -> 'offline' | 'linked' | 'local' | 'unidentified' | 'unlinked'
+//   offline       the VPS says the PC is off (pcOffline); wins over everything.
+//   linked        the page came through the VPS with a device cookie (viaVps): one child, no picker.
+//   local         this PC's own browser, identified by the Windows session TCP owner.
+//   unidentified  no identity (e.g. an unidentified LAN phone); shows how to link or open from PC.
+//   unlinked      the state has no usable body at all (the VPS serves its own page for a phone with no cookie).
 export function portalMode(state) {
   if (!state || typeof state !== 'object') return 'unlinked';
   if (state.pcOffline === true) return 'offline';
   if (state.viaVps === true) return 'linked';
-  return 'lan-picker';
+  if (!state.username) return 'unidentified';
+  return 'local';
 }
 
 // elsewhereFor(status, body) -> where the page must go instead of showing an error, or null.
