@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/darktama/parentalcontrol/server/internal/app"
 )
@@ -143,5 +144,22 @@ func TestSettingsOpStoresTheAdminLanguageAndPagesGetIt(t *testing.T) {
 	h.ServeHTTP(w, r)
 	if w.Header().Get("Set-Cookie") != "" {
 		t.Fatal("the cookie is not resent when the browser already has it")
+	}
+}
+
+// The store has one connection. The admin settings read used to call the family
+// policy (which queries the database) while its rows still held that connection,
+// and the whole server hung the first time an admin opened the chat settings.
+func TestAdminChatSettingsDoNotDeadlockTheStore(t *testing.T) {
+	fr, adm, _, _ := readyFam(t)
+	done := make(chan int, 1)
+	go func() { done <- fr.do(adm, "GET", "/api/chat/admin/settings", "").Code }()
+	select {
+	case code := <-done:
+		if code != 200 {
+			t.Fatalf("admin settings → %d", code)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("GET /api/chat/admin/settings hung: the store's only connection is held")
 	}
 }

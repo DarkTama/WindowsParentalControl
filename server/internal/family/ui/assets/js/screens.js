@@ -593,9 +593,11 @@ export async function mountAdminSettings(root, { api = makeApi() } = {}) {
     const s = res.body;
     const level = storageLevel(s);
     const used = usedBarPercent(s);
+    // Width through the CSSOM: a style attribute is inline style, which the page's CSP blocks.
+    const fill = h('span');
+    fill.style.width = `${used}%`;
     storageHost.replaceChildren(
-      h('div', { className: 'bar ' + level, attrs: { role: 'meter', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(used) } },
-        h('span', { attrs: { style: `width:${used}%` } })),
+      h('div', { className: 'bar ' + level, attrs: { role: 'meter', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(used) } }, fill),
       h('p', { className: level === 'ok' ? 'muted small' : 'error small', text: t('fam.storage.level.' + level, { free: Math.round(s.freePercent ?? 0) }) }),
       h('p', { className: 'muted small', text: t('fam.storage.detail', {
         images: s.imageCount ?? 0, messages: s.messageCount ?? 0, size: formatBytes(s.chatImageBytes),

@@ -82,12 +82,20 @@ func (c *Core) loadAdminSettings(ctx context.Context, adminPersonID int64) (admi
 		if err := rows.Scan(&e.PersonID, &e.Name, &e.Role, &e.From, &e.To); err != nil {
 			return resp, err
 		}
-		if e.From == "" || e.To == "" {
-			e.From, e.To = c.env.Policy.QuietHours(e.PersonID)
-		}
 		resp.QuietDefaults = append(resp.QuietDefaults, e)
 	}
-	return resp, rows.Err()
+	if err := rows.Err(); err != nil {
+		return resp, err
+	}
+	rows.Close()
+	// The policy may query the database. The store has one connection, so it must
+	// not run while rows still holds it: that deadlocked the whole server.
+	for i := range resp.QuietDefaults {
+		if e := &resp.QuietDefaults[i]; e.From == "" || e.To == "" {
+			e.From, e.To = c.env.Policy.QuietHours(e.PersonID)
+		}
+	}
+	return resp, nil
 }
 
 func (c *Core) handleAdminSettingsGet(w http.ResponseWriter, r *http.Request) {
