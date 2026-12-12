@@ -16,6 +16,7 @@ import { qrSvg } from './qr.js';
 import { ASK_KINDS, buildAsk, famSettingsPayload, errorKey, newClientId, queuedAnswer } from './asks.js';
 import { storageLevel, usedBarPercent, formatBytes, retentionPreview, RETENTION_CHOICES } from './storage.js';
 import { quietPayload, inQuietHours } from './quiet.js';
+import { historyItems } from './requests.js';
 
 // h builds an element. props: className, attrs, on (listeners), value, checked, disabled, hidden.
 // Children may be strings, nodes, arrays or null/false (skipped).
@@ -244,9 +245,12 @@ export async function mountChildTime(root, { api = makeApi(), nowFn = () => new 
   const view = h('div', { className: 'time-view' });
   root.replaceChildren(view);
   let timer = null;
+  const askHost = h('div', { className: 'ask-host' });
 
-  async function refresh() {
-    const res = await api.snapshot();
+  // refresh(true) is the timer / frame / visibility refresh: it leaves an open ask form alone.
+  async function refresh(auto = false) {
+    if (auto && askHost.querySelector('.sheet')) return;
+    const [res, reqRes] = await Promise.all([api.snapshot(), api.requests ? api.requests() : Promise.resolve(null)]);
     if (!res.ok) {
       view.replaceChildren(h('p', { className: 'error', text: t(errorKey(res.body && res.body.code)) }));
       return;
@@ -298,9 +302,11 @@ export async function mountChildTime(root, { api = makeApi(), nowFn = () => new 
       on: { click: () => openAsk(k) },
     })));
 
-    const askHost = h('div', { className: 'ask-host' });
+    const items = historyItems(reqRes && reqRes.ok && reqRes.body ? reqRes.body.requests : []);
+    const history = h('div', { className: 'history' }, items.length
+      ? items.map((it) => historyEntry(it, { pcOnline, api }))
+      : h('p', { className: 'muted', text: t('fam.history.none') }));
     view.replaceChildren(
-      h('h2', { text: t('fam.time.title') }),
       countdown,
       staticLine,
       h('p', { text: t('fam.time.window', {
@@ -311,6 +317,8 @@ export async function mountChildTime(root, { api = makeApi(), nowFn = () => new 
       h('h3', { text: t('fam.ask.heading') }),
       askRow,
       askHost,
+      h('h3', { text: t('fam.history.title') }),
+      history,
     );
 
     function openAsk(kind) {
@@ -348,6 +356,7 @@ export async function mountChildTime(root, { api = makeApi(), nowFn = () => new 
           }
           sh.close();
           askHost.replaceChildren(h('p', { className: 'notice', text: t('fam.ask.sent') }));
+          refresh(true);
           return;
         }
         const res = await api.ask(built.body);
@@ -355,6 +364,7 @@ export async function mountChildTime(root, { api = makeApi(), nowFn = () => new 
           sh.close();
           const note = queuedAnswer(res.body) ? t('fam.ask.queued') : t('fam.ask.sent');
           askHost.replaceChildren(h('p', { className: 'notice', text: note }));
+          refresh(true);
           return;
         }
         // a network error keeps the same clientId, so a second tap cannot create a second ask
@@ -377,17 +387,32 @@ export async function mountChildTime(root, { api = makeApi(), nowFn = () => new 
   };
 }
 
+// historyEntry: one request of the history, a card without buttons plus when it last changed.
+// An ask that waits for the PC is a pending one; the note says why nobody answered yet.
+function historyEntry(item, { pcOnline, api }) {
+  const when = item.when ? formatLinkedAt(item.when, document.documentElement.lang) : '';
+  return h('div', { className: 'history-item' },
+    renderCard({ payload: item.payload, role: 'child', pcOnline, api }),
+    item.queued ? h('p', { className: 'muted small', text: t('fam.history.waitingPc') }) : null,
+    when ? h('p', { className: 'muted small', text: t('fam.history.when', { when }) }) : null);
+}
+
 // ---- admin: children panel ------------------------------------------------------------
 
 export async function mountAdminChildren(root, { api = makeApi(), nowFn = () => new Date() } = {}) {
   await loadI18n();
   const list = h('div', { className: 'children' });
   const linkHost = h('div', { className: 'link-host' });
-  root.replaceChildren(h('h2', { text: t('fam.kids.title') }), list, linkHost);
+  const reqHost = h('div', { className: 'pending-requests' });
+  const dash = h('a', { className: 'fam-dash-link', text: t('fam.kids.openDash'), attrs: { href: '/admin' } });
+  root.replaceChildren(h('p', { className: 'muted small', text: t('fam.kids.dashHint') }), dash, reqHost, list, linkHost);
   let linkTimer = null;
 
-  async function refresh() {
-    const res = await api.snapshot();
+  // refresh(true) is the timer / frame / visibility refresh: it leaves an open sheet alone.
+  async function refresh(auto = false) {
+    if (auto && list.querySelector('.sheet')) return;
+    const [res, reqRes] = await Promise.all([api.snapshot(), api.requests ? api.requests() : Promise.resolve(null)]);
+    if (res.ok) renderPending(reqRes && reqRes.ok && reqRes.body ? reqRes.body.requests : [], Boolean(res.body && res.body.pcOnline));
     if (!res.ok) {
       list.replaceChildren(h('p', { className: 'error', text: t(errorKey(res.body && res.body.code)) }));
       return;
@@ -400,6 +425,21 @@ export async function mountAdminChildren(root, { api = makeApi(), nowFn = () => 
       return;
     }
     for (const c of children) list.append(childCard(c, pcOnline));
+  }
+
+  // What waits for a decision: the same card as in the chat, so the admin can answer here too.
+  function renderPending(requests, pcOnline) {
+    const items = historyItems(requests).filter((x) => x.payload.state === 'pending');
+    reqHost.replaceChildren(h('h3', { text: t('fam.kids.pending') }));
+    if (!items.length) {
+      reqHost.append(h('p', { className: 'muted', text: t('fam.kids.noPending') }));
+      return;
+    }
+    for (const it of items) {
+      reqHost.append(h('div', { className: 'history-item' },
+        h('p', { className: 'muted small', text: it.childName }),
+        renderCard({ payload: it.payload, role: 'admin', pcOnline, api, onChanged: () => setTimeout(() => refresh(true), 1500) })));
+    }
   }
 
   function childCard(c, pcOnline) {

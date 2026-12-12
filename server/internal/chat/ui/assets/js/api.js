@@ -29,7 +29,7 @@ export function codeOf(body, status) {
   return 'http_' + status;
 }
 
-// hooks: { onRevoked(), onUnauthorized(), onPinRequired() }
+// hooks: { onRevoked(), onUnauthorized(), onPinRequired(), onChatDisabled() }
 export function createApi({ fetchFn, hooks = {} } = {}) {
   const doFetch = fetchFn || ((...a) => globalThis.fetch(...a));
 
@@ -68,6 +68,8 @@ export function createApi({ fetchFn, hooks = {} } = {}) {
     if (res.status === 401) {
       if (code === 'device_revoked' && hooks.onRevoked) hooks.onRevoked(err);
       if (hooks.onUnauthorized) hooks.onUnauthorized(err);
+    } else if (res.status === 403 && code === 'chat_disabled') {
+      if (hooks.onChatDisabled) hooks.onChatDisabled(err);
     } else if (res.status === 423 && code === 'pin_required' && hooks.onPinRequired) {
       hooks.onPinRequired(err);
     }

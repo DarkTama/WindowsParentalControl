@@ -11,20 +11,25 @@ test('payloadOf reads objects, JSON strings and junk', () => {
 });
 
 test('init plugs the family layer into every chat hook', async () => {
-  const got = { kinds: [], frames: [], routes: [], headers: 0, settings: 0, senders: 0 };
+  const got = { kinds: [], frames: [], routes: [], tabs: [], headers: 0, settings: 0, senders: 0 };
   const registry = {
     registerKindRenderer: (k) => got.kinds.push(k),
     registerFrameHook: (f) => got.frames.push(f),
     registerRoute: (r) => got.routes.push(r),
+    registerTab: (spec) => got.tabs.push(spec),
     registerHeaderAction: () => got.headers++,
     registerSettingsSection: () => got.settings++,
     registerSender: () => got.senders++,
   };
   await init({ registry, me: () => ({ role: 'child' }), meta: () => ({ pcOnline: true }) });
   assert.deepEqual(got.kinds.sort(), ['card', 'system']);
-  assert.deepEqual(got.frames.sort(), ['ready', 'snapshot']);
-  assert.deepEqual(got.routes.sort(), ['ask', 'fam']);
-  assert.equal(got.headers, 1);
+  assert.deepEqual([...new Set(got.frames)].sort(), ['card', 'ready', 'snapshot']);
+  assert.deepEqual(got.routes, [], 'the tab owns #/fam and #/ask');
+  assert.equal(got.tabs.length, 1);
+  assert.equal(got.tabs[0].id, 'fam');
+  assert.equal(got.tabs[0].default, true);
+  assert.deepEqual(got.tabs[0].routes, ['ask']);
+  assert.equal(got.headers, 0, 'no header button any more');
   assert.equal(got.settings, 1);
   assert.equal(got.senders, 1);
 });
@@ -35,7 +40,7 @@ test('asks go through the outbox: sender registered, retries reuse the outbox cl
 
   const senders = {};
   const registry = {
-    registerKindRenderer() {}, registerFrameHook() {}, registerRoute() {},
+    registerKindRenderer() {}, registerFrameHook() {}, registerRoute() {}, registerTab() {},
     registerHeaderAction() {}, registerSettingsSection() {},
     registerSender: (kind, fn) => (senders[kind] = fn),
   };

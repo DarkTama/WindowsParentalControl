@@ -96,6 +96,8 @@
   "chat.set.theme_system": "System",
   "chat.settings": "Settings",
   "chat.system": "System",
+  "chat.tab.chat": "Chat",
+  "chat.tabs": "Main tabs",
   "chat.today": "Today",
   "chat.unavailable": "Message not available",
   "chat.unread": "{n} unread",

@@ -190,7 +190,7 @@ func (c *Core) pushMessage(ctx context.Context, m Message) {
 		body = k.PushText(m)
 	}
 	pm := PushMessage{Title: title, Body: body, Tag: "conv-" + strconv.FormatInt(m.ConvID, 10),
-		URL: "/?c=" + strconv.FormatInt(m.ConvID, 10), ConvID: m.ConvID, MsgID: m.ID}
+		URL: pushURL(m), ConvID: m.ConvID, MsgID: m.ID}
 	for _, id := range to {
 		c.env.Pusher.Notify(ctx, id, pm)
 	}

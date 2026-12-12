@@ -42,7 +42,7 @@ export function createThread(ctx) {
   const composer = createComposer(ctx);
   const title = el('h1', { class: 'thread-title' });
   const sub = el('p', { class: 'thread-sub muted' });
-  const back = iconButton('back', t('chat.back'), () => ctx.navigate('#/'), { class: 'icon-btn thread-back' });
+  const back = iconButton('back', t('chat.back'), () => ctx.navigate('#/chat'), { class: 'icon-btn thread-back' });
   const head = el('header', { class: 'thread-head' }, back, el('div', { class: 'thread-heading' }, title, sub));
   const notice = el('p', { class: 'notice thread-notice', hidden: true, text: t('chat.reader_notice') });
   const scroller = el('div', { class: 'thread-scroll', tabindex: '0', role: 'log', 'aria-live': 'polite' });

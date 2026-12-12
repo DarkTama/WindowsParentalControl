@@ -115,3 +115,12 @@ textarea { min-height: 80px; }
 
 .qr-box { width: 100%; max-width: 224px; margin: 8px 0; }
 .qr-box .qr { display: block; width: 100%; height: auto; border-radius: 6px; }
+
+/* tab content: history, pending requests, the dashboard link */
+.history-item { margin: 0 0 8px; }
+.fam-dash-link {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 16px; box-sizing: border-box;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--accent-text);
+  font-weight: 600; text-decoration: none;
+}
+.fam-dash-link:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }

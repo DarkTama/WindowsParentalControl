@@ -3,6 +3,7 @@ package chat
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"unicode/utf8"
@@ -30,6 +31,18 @@ type Message struct {
 type Kind struct {
 	Validate func(body string, payload json.RawMessage) error
 	PushText func(m Message) string
+	// PushURL is where a click on this kind's push goes. Empty (or nil) opens the thread, "/?conv=<id>".
+	PushURL func(m Message) string
+}
+
+// pushURL is the URL a push about m carries.
+func pushURL(m Message) string {
+	if k, ok := LookupKind(m.Kind); ok && k.PushURL != nil {
+		if u := k.PushURL(m); u != "" {
+			return u
+		}
+	}
+	return fmt.Sprintf("/?conv=%d", m.ConvID)
 }
 
 var (

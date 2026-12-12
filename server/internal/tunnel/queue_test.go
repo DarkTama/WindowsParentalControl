@@ -360,8 +360,8 @@ func TestOfflineStateAndTurnRefusal(t *testing.T) {
 		t.Fatalf("turn: %d %s", resp.StatusCode, b)
 	}
 	resp, _ = e.do("GET", "/request", "child", "", kid...)
-	if resp.StatusCode != 200 || !strings.Contains(resp.Header.Get("Content-Type"), "text/html") {
-		t.Fatalf("child page: %d", resp.StatusCode)
+	if resp.StatusCode != 302 || resp.Header.Get("Location") != "/chat#/fam" {
+		t.Fatalf("child page: %d %s", resp.StatusCode, resp.Header.Get("Location"))
 	}
 	// another child's state is not visible
 	e.seedChild("S-2")

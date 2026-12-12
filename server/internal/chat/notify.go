@@ -233,7 +233,7 @@ func (n *Notifier) deliver(person int64, last Message, count int) {
 		}
 	}
 	pm := PushMessage{Title: title, Body: body, Tag: fmt.Sprintf("conv-%d", last.ConvID),
-		URL: fmt.Sprintf("/?conv=%d", last.ConvID), ConvID: last.ConvID, MsgID: last.ID, Urgent: isUrgent(last)}
+		URL: pushURL(last), ConvID: last.ConvID, MsgID: last.ID, Urgent: isUrgent(last)}
 	if p := n.c.env.Pusher; p != nil {
 		p.Notify(context.Background(), person, pm)
 	}

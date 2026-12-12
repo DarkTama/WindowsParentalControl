@@ -27,6 +27,7 @@ export function makeApi(fetchImpl = globalThis.fetch, base = '') {
   const enc = encodeURIComponent;
   return {
     snapshot: () => call('GET', '/api/fam/snapshot'),
+    requests: () => call('GET', '/api/fam/requests'),
     ask: (body) => call('POST', '/api/fam/ask', body),
     decideCard: (cardId, body) => call('POST', '/api/fam/card/' + enc(String(cardId)) + '/decide', body),
     actions: (body) => call('POST', '/api/fam/actions', body),

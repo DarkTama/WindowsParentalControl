@@ -8,6 +8,8 @@
 //   registerRoute(name, fn)         '#/<name>' opens fn({ args, ctx })
 //   registerSender(kind, fn)        outbox sender for a non-core kind (ask)
 //   registerHeaderAction(fn)        fn(ctx) -> Node | null, shown in the list header
+//   registerTab(spec)               a bottom tab: { id, label, icon, mount(root, k), default, routes,
+//                                   show(), hide(), visible() }; label and icon may be functions
 //   registerSettingsSection(fn)     fn(ctx) -> Node | null, added to the settings sheet
 const renderers = new Map();
 const frameHooks = new Map();
@@ -63,4 +65,15 @@ export function registerSettingsSection(fn) {
 }
 export function settingsSectionList() {
   return settingsSections.slice();
+}
+
+const tabSpecs = [];
+export function registerTab(spec) {
+  if (!spec || !spec.id || typeof spec.mount !== 'function') throw new Error('tab needs an id and mount()');
+  const i = tabSpecs.findIndex((x) => x.id === spec.id);
+  if (i >= 0) tabSpecs[i] = spec;
+  else tabSpecs.push(spec);
+}
+export function tabList() {
+  return tabSpecs.slice();
 }

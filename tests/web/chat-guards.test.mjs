@@ -95,7 +95,9 @@ test('the shell references files that exist, and the offline page is there', () 
 
 test('the page reads ?conv=<id> as well as #/c/<id>', () => {
   const app = read(path.join(ASSETS, 'js/app.js'));
-  assert.match(app, /searchParams\.get\('conv'\)/);
+  const tabs = read(path.join(ASSETS, 'js/tabs.js'));
+  assert.match(tabs, /searchParams\.get\('conv'\)/);
+  assert.match(app, /pushTarget\(/);
   assert.match(app, /#\\\/c\\\/\(\\d\+\)/);
 });
 
