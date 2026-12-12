@@ -86,6 +86,9 @@ type Env struct {
 	Now          func() time.Time
 	Limits       Limits
 	Authenticate func(*http.Request) (Principal, bool)
+	// CheckOrigin is the CSRF check for unsafe methods; nil means the Origin
+	// header must name this host (or Sec-Fetch-Site: same-origin).
+	CheckOrigin func(*http.Request) bool
 	Policy       Policy
 	Pusher       Pusher
 

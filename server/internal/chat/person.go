@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 	"sync"
@@ -35,6 +36,9 @@ func addRoutes(f func(mux *http.ServeMux, c *Core)) {
 // Register fills the defaults of env, builds the Core and mounts every
 // route the core files added with addRoutes.
 func Register(mux *http.ServeMux, env *Env) *Core {
+	if env.Log == nil {
+		env.Log = slog.Default()
+	}
 	if env.Now == nil {
 		env.Now = timeNow
 	}

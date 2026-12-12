@@ -257,6 +257,9 @@ func (s *Service) enrollFinish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	audit(s.d, "admin", "passkey.add", name)
+	if OnAdminEnrolled != nil {
+		OnAdminEnrolled(r.Context())
+	}
 	// The holder of a valid single-use token just proved a passkey: sign this browser in, as loginFinish does.
 	if err := s.startSession(w, r, req.Remember); err != nil {
 		s.d.Log.Error("start session after enrol", "err", err)
