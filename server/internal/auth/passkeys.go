@@ -166,6 +166,7 @@ type enrolReq struct {
 	Token      string          `json:"token"`
 	Name       string          `json:"name"`
 	Credential json.RawMessage `json:"credential"`
+	Remember   bool            `json:"remember"`
 }
 
 func (s *Service) enrollBegin(w http.ResponseWriter, r *http.Request) {
@@ -256,6 +257,13 @@ func (s *Service) enrollFinish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	audit(s.d, "admin", "passkey.add", name)
+	// The holder of a valid single-use token just proved a passkey: sign this browser in, as loginFinish does.
+	if err := s.startSession(w, r, req.Remember); err != nil {
+		s.d.Log.Error("start session after enrol", "err", err)
+		fail(w, http.StatusInternalServerError, "server")
+		return
+	}
+	s.notifyNewSession(r, req.Remember)
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 

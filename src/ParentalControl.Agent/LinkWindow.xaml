@@ -17,8 +17,7 @@
             <StackPanel>
                 <TextBlock Style="{DynamicResource Text.Title}" Margin="0,0,0,8"
                            Text="{DynamicResource agent.link.title}" />
-                <TextBlock x:Name="HintText" Style="{DynamicResource Text.Body}" Margin="0,0,0,14"
-                           Text="{DynamicResource agent.link.hint}" />
+                <TextBlock x:Name="HintText" Style="{DynamicResource Text.Body}" Margin="0,0,0,14" />
 
                 <!-- The code is drawn black on white inside its own quiet zone, in both themes, so cameras can read it. -->
                 <Border x:Name="QrFrame" Width="282" Height="282" HorizontalAlignment="Center" Margin="0,0,0,14"

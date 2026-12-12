@@ -1,7 +1,9 @@
 import { loadI18n, t } from '/v/assets/js/i18n.js';
+import { mountPrefs } from '/v/assets/js/prefs.js';
 import { supported, prepareCreate, serializeCreate, postJSON } from '/v/assets/js/webauthn.js';
 
 const btn = document.getElementById('enroll');
+const remember = document.getElementById('remember');
 const nameInput = document.getElementById('name');
 const status = document.getElementById('status');
 
@@ -22,11 +24,12 @@ async function enroll() {
     if (begin.status === 429) { say('error', 'enroll.error_rate'); return; }
     if (!begin.ok) { say('error', 'enroll.error_invalid'); return; }
     const cred = await navigator.credentials.create(prepareCreate(begin.data));
-    const fin = await postJSON('/auth/enroll/finish', { token, name: nameInput.value.trim(), credential: serializeCreate(cred) });
+    const fin = await postJSON('/auth/enroll/finish', { token, name: nameInput.value.trim(), remember: remember.checked, credential: serializeCreate(cred) });
     if (!fin.ok) { say('error', fin.status === 429 ? 'enroll.error_rate' : 'enroll.error_invalid'); return; }
     say('ok', 'enroll.done');
     document.getElementById('form').hidden = true;
-    document.getElementById('next').hidden = false;
+    // The server signed this browser in with the passkey it just saved.
+    location.replace('/admin');
   } catch (e) {
     say('error', e && e.name === 'NotAllowedError' ? 'enroll.error_cancelled' : 'enroll.error_generic');
   } finally {
@@ -35,6 +38,7 @@ async function enroll() {
 }
 
 await loadI18n();
+mountPrefs();
 if (!token) {
   say('error', 'enroll.error_no_token');
   btn.disabled = true;

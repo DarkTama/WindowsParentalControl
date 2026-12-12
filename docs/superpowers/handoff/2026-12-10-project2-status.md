@@ -304,6 +304,12 @@ Tes `Phase4/EndToEndChecks.cs` membangun server Go, menjalankannya di `localhost
 | Halaman Pengaturan (HP yang terhubung, Passkey) di service asli, lebar desktop, tema terang | Dilihat langsung, tampil benar |
 | Kartu VPS di aplikasi WPF: belum terhubung, terhubung, tersambung, QR passkey, galat sempit | Dirender di UI smoke (dark dan light, ID dan EN) |
 
+### Cek manual tambahan (perbaikan setelah uji VPS)
+
+1. **Halaman PC mati pindah sendiri.** Matikan service, buka `/admin` lewat alamat VPS: muncul "PC sedang mati" dengan tombol Tema dan Bahasa. Nyalakan service lagi tanpa menyegarkan halaman: dalam sekitar 5 detik halaman pindah sendiri ke `/admin` (atau `/request` di HP yang tertaut).
+2. **Langsung masuk setelah tambah passkey.** Buka tautan undangan passkey, buat passkey, lalu halaman langsung membuka `/admin` tanpa meminta masuk lagi. Centang "Ingat perangkat ini" untuk sesi 30 hari, tanpa centang 12 jam.
+3. **Alamat jelas di jendela "Hubungkan HP" (Agent).** Di PC yang terhubung ke VPS, kalimat petunjuk menyebut domain VPS (tanpa `https://`) dengan huruf tebal. Di PC yang belum terhubung, yang tampil alamat LAN `http://<ip>:<port>`.
+
 ### Yang belum bisa diuji di PC ini
 
 - Domain, DNS, sertifikat asli (autocert), Caddy atau nginx, firewall VPS, memori proses di VPS asli, backup pukul 03:10, salinan di luar VPS, `update.sh` di VPS.

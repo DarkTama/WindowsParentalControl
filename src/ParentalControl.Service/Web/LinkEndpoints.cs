@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using ParentalControl.Core;
 using ParentalControl.Core.Data;
 using ParentalControl.Core.Models;
 using ParentalControl.Core.Platform;
@@ -26,6 +27,26 @@ public static class LinkEndpoints
     };
     public static Func<ITunnelRpc?> Rpc = () => TunnelWorker.Current;
     public static Func<DateTime> Now = () => DateTime.Now;
+    /// <summary>Tests replace this; the default lists the network adapters.</summary>
+    public static Func<IEnumerable<NetworkCandidate>> Network = WebAddress.Detect;
+
+    /// <summary>
+    /// The address a phone should open to reach the link page: the VPS host (no scheme) when this PC is paired,
+    /// otherwise the LAN address of this PC's portal. Null when neither is known.
+    /// </summary>
+    public static string? DisplayAddress()
+    {
+        if (SettingsRepository.IsVpsEnabled()
+            && Uri.TryCreate(SettingsRepository.Get(SettingsRepository.KeyVpsUrl, ""), UriKind.Absolute, out var vps)
+            && !string.IsNullOrEmpty(vps.Host))
+            return vps.Authority;
+        try
+        {
+            var ip = WebAddress.PickLanAddress(Network());
+            return ip == null ? null : $"http://{ip}:{WebAddress.Port(Environment.GetEnvironmentVariable("PARENTAL_CONTROL_WEB_PORT"))}";
+        }
+        catch { return null; }
+    }
 
     private sealed record Attempt(DateTime StartedAt, DateTime ExpiresAt);
 
@@ -65,7 +86,7 @@ public static class LinkEndpoints
                 lock (Gate) Open[user.Sid] = new Attempt(startedAt, expires);
                 // The 6-digit code for the same link: for a phone that cannot scan. Absent from an older VPS.
                 var code = d.TryGetProperty("code", out var c) && c.ValueKind == JsonValueKind.String ? c.GetString() : null;
-                return Results.Json(new { url = u.GetString(), code, expiresAt = expires });
+                return Results.Json(new { url = u.GetString(), code, expiresAt = expires, address = DisplayAddress() });
             }
             catch (VpsCallException e) when (e.Code == VpsCallException.Offline) { return Fail(VpsCallException.Offline, StatusCodes.Status503ServiceUnavailable); }
             catch (VpsCallException e)
@@ -87,7 +108,7 @@ public static class LinkEndpoints
             var user = sid == null ? null : UserRepository.GetBySid(sid);
             if (user is not { IsRestricted: true }) return Results.Json(new { code = "link.not_allowed" }, statusCode: StatusCodes.Status403Forbidden);
             var (state, device) = StatusFor(user.Sid);
-            return Results.Json(new { state, deviceName = device });
+            return Results.Json(new { state, deviceName = device, address = DisplayAddress() });
         });
     }
 

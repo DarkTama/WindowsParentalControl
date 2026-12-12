@@ -510,7 +510,7 @@ func TestOfflineAndDisconnectFailPending(t *testing.T) {
 	Identify = asAdmin
 	e.pairPC()
 	// offline answers
-	if r, _ := e.get("/admin", nil); r.StatusCode != 302 || r.Header.Get("Location") != "/v/offline.html" {
+	if r, _ := e.get("/admin", nil); r.StatusCode != 302 || r.Header.Get("Location") != "/v/offline.html?next=%2Fadmin" {
 		t.Fatalf("html offline: %d %s", r.StatusCode, r.Header.Get("Location"))
 	}
 	if r, body := e.get("/api/admin/x", nil); r.StatusCode != 503 || !strings.Contains(body, "pc_offline") {
@@ -699,5 +699,38 @@ func TestAdminNeverReachesChildPortal(t *testing.T) {
 	}
 	if n := len(pc.seen()); n != 1 {
 		t.Fatalf("pc saw %d, want only the dashboard call", n)
+	}
+}
+
+func TestOfflineNextAndOnlineEndpoint(t *testing.T) {
+	e := newEnv(t, nil)
+	Identify = asAdmin
+	e.pairPC()
+	for path, want := range map[string]string{
+		"/request":     "/v/offline.html?next=%2Frequest",
+		"/admin/x":     "/v/offline.html?next=%2Fadmin%2Fx",
+		"/administrat": "/v/offline.html",
+		"/":            "/v/offline.html",
+	} {
+		if got := offlineTarget(path); got != want {
+			t.Fatalf("%s: %q, want %q", path, got, want)
+		}
+	}
+	Identify = func(*http.Request) app.Identity { return app.Identity{Role: RoleAnon} }
+	r, body := e.get("/api/vps/online", nil)
+	if r.StatusCode != 200 || strings.TrimSpace(body) != `{"online":false}` {
+		t.Fatalf("offline: %d %s", r.StatusCode, body)
+	}
+	e.connect()
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		_, body = e.get("/api/vps/online", nil)
+		if strings.TrimSpace(body) == `{"online":true}` {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("never online: %s", body)
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 }

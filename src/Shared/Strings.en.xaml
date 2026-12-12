@@ -158,7 +158,8 @@
     <s:String x:Key="agent.turn.board_none">Now: {0}</s:String>
     <s:String x:Key="agent.tray.link">Link a phone…</s:String>
     <s:String x:Key="agent.link.title">Link a phone</s:String>
-    <s:String x:Key="agent.link.hint">On the phone, open this PC's address in the browser, tap "Pindai QR dari PC" (scan QR), then point it at this code. It works only once.</s:String>
+    <s:String x:Key="agent.link.hint">On the phone, open {0} in Chrome or Safari, tap "Pindai QR dari PC" (scan QR from PC), then point it at this code. Or type the code below.</s:String>
+    <s:String x:Key="agent.link.hint_noaddr">On the phone, open this PC's address in Chrome or Safari, tap "Pindai QR dari PC" (scan QR from PC), then point it at this code. Or type the code below.</s:String>
     <s:String x:Key="agent.link.code_label">or type this code on the phone</s:String>
     <s:String x:Key="agent.link.loading">Making the code…</s:String>
     <s:String x:Key="agent.link.waiting">Waiting for the phone…</s:String>

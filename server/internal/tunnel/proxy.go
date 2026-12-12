@@ -1,9 +1,11 @@
 package tunnel
 
 import (
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/darktama/parentalcontrol/server/internal/app"
@@ -241,6 +243,24 @@ func (s *Server) offline(w http.ResponseWriter, r *http.Request, kind routeKind,
 		}
 		jsonErr(w, http.StatusServiceUnavailable, code)
 	default:
-		redirect(w, r, "/v/offline.html")
+		redirect(w, r, offlineTarget(path))
 	}
+}
+
+// offlineTarget is the offline page, remembering where the visitor was going so the
+// page can send them back once the PC is on. Only /admin and /request (and below) are kept.
+func offlineTarget(path string) string {
+	for _, p := range []string{"/admin", "/request"} {
+		if path == p || strings.HasPrefix(path, p+"/") {
+			return "/v/offline.html?next=" + url.QueryEscape(path)
+		}
+	}
+	return "/v/offline.html"
+}
+
+// handleOnline lets the offline page ask whether the PC is connected. No secrets: one boolean.
+func (s *Server) handleOnline(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	json.NewEncoder(w).Encode(map[string]bool{"online": s.Online()})
 }

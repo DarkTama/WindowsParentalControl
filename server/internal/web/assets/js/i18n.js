@@ -2,6 +2,10 @@
 let dict = {};
 
 export function pickLang() {
+  try {
+    const saved = localStorage.getItem('pc.lang');
+    if (saved === 'en' || saved === 'id') return saved;
+  } catch (e) { /* no storage: follow the browser */ }
   const l = (navigator.language || 'id').toLowerCase();
   return l.startsWith('en') ? 'en' : 'id';
 }

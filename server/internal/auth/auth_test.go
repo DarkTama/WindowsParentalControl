@@ -191,6 +191,46 @@ func (e *env) enrolAndLogin(remember bool) *http.Cookie {
 	return cookie(w, AdminCookie)
 }
 
+func TestEnrolIssuesSession(t *testing.T) {
+	e := newEnv(t)
+	w := e.enrol(e.invite())
+	if w.Code != 200 {
+		t.Fatalf("enrol: %d %s", w.Code, w.Body)
+	}
+	c := cookie(w, AdminCookie)
+	if c == nil {
+		t.Fatal("no session cookie after enrol")
+	}
+	if !c.Secure || !c.HttpOnly || c.SameSite != http.SameSiteStrictMode || c.Path != "/" || c.Domain != "" {
+		t.Fatalf("cookie flags: %+v", c)
+	}
+	if int(e.d.Limits.AdminSession.Seconds()) != c.MaxAge {
+		t.Fatalf("lifetime %d, want %v", c.MaxAge, e.d.Limits.AdminSession)
+	}
+	var signed struct{ SignedIn bool }
+	json.Unmarshal(e.do("GET", "/auth/session", nil, c).Body.Bytes(), &signed)
+	if !signed.SignedIn {
+		t.Fatal("/auth/session says signed out")
+	}
+}
+
+func TestEnrolBadTokenIssuesNoSession(t *testing.T) {
+	e := newEnv(t)
+	tok := e.invite()
+	if w := e.enrol(tok); w.Code != 200 {
+		t.Fatalf("first use: %d", w.Code)
+	}
+	if w := e.do("POST", "/auth/enroll/begin", map[string]any{"token": tok}); w.Code != 400 || cookie(w, AdminCookie) != nil {
+		t.Fatalf("used token: %d", w.Code)
+	}
+	tok2 := e.invite()
+	e.clk.Add(10*time.Minute + time.Second)
+	w := e.do("POST", "/auth/enroll/finish", map[string]any{"token": tok2, "credential": json.RawMessage(`{}`)})
+	if w.Code == 200 || cookie(w, AdminCookie) != nil {
+		t.Fatalf("expired token: %d", w.Code)
+	}
+}
+
 func TestEnrolTokenSingleUseAndExpires(t *testing.T) {
 	e := newEnv(t)
 	tok := e.invite()
@@ -267,7 +307,7 @@ func TestRememberLifetime(t *testing.T) {
 		start := e.clk.Now()
 		c := e.enrolAndLogin(tc.remember)
 		var exp int64
-		e.d.DB.QueryRow(`SELECT expires_at FROM admin_sessions`).Scan(&exp)
+		e.d.DB.QueryRow(`SELECT expires_at FROM admin_sessions ORDER BY created_at DESC, rowid DESC LIMIT 1`).Scan(&exp)
 		if exp != start.Add(tc.life).Unix() || c.MaxAge != int(tc.life.Seconds()) {
 			t.Fatalf("remember=%v expires %d (want %d) maxAge %d", tc.remember, exp, start.Add(tc.life).Unix(), c.MaxAge)
 		}
@@ -277,7 +317,7 @@ func TestRememberLifetime(t *testing.T) {
 			t.Fatal("expired too early")
 		}
 		var exp2 int64
-		e.d.DB.QueryRow(`SELECT expires_at FROM admin_sessions`).Scan(&exp2)
+		e.d.DB.QueryRow(`SELECT expires_at FROM admin_sessions ORDER BY created_at DESC, rowid DESC LIMIT 1`).Scan(&exp2)
 		if exp2 != exp {
 			t.Fatal("use extended the session")
 		}
@@ -571,7 +611,7 @@ func TestRevokeAllSessions(t *testing.T) {
 	e := newEnv(t)
 	c := e.enrolAndLogin(true)
 	n, err := RevokeAllSessions(context.Background(), e.d)
-	if err != nil || n != 1 {
+	if err != nil || n != 2 { // one from enrolment, one from login
 		t.Fatalf("%d %v", n, err)
 	}
 	if ok, _ := Identify(e.d, requestWith(c)); ok {

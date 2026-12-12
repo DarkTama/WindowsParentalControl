@@ -1,4 +1,5 @@
 import { loadI18n, t } from '/v/assets/js/i18n.js';
+import { mountPrefs } from '/v/assets/js/prefs.js';
 import { postJSON } from '/v/assets/js/webauthn.js';
 
 const status = document.getElementById('status');
@@ -60,4 +61,27 @@ async function load() {
 }
 
 await loadI18n();
+mountPrefs();
 await load();
+
+// When the PC comes back, leave for where the visitor was going; the server's / routing does the rest.
+function nextPath() {
+  const n = new URLSearchParams(location.search).get('next') || '';
+  const ok = /^\/(admin|request)(\/|$)/.test(n);
+  return ok ? n : '/';
+}
+
+let checking = false;
+async function checkOnline() {
+  if (checking || document.visibilityState !== 'visible') return;
+  checking = true;
+  try {
+    const res = await fetch('/api/vps/online', { credentials: 'same-origin', cache: 'no-store' });
+    if (res.ok && (await res.json()).online === true) location.replace(nextPath());
+  } catch (e) { /* network blip: try again on the next tick */ }
+  checking = false;
+}
+
+setInterval(checkOnline, 5000);
+document.addEventListener('visibilitychange', checkOnline);
+checkOnline();

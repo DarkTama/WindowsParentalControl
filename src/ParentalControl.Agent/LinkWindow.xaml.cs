@@ -10,7 +10,7 @@ using ParentalControl.Shared;
 namespace ParentalControl.Agent;
 
 /// <summary>What starting a link gave: a code to show, or the key of the message that says why not.</summary>
-public sealed record LinkStart(string? Url, DateTime ExpiresAt, string? ErrorKey, string? Code = null);
+public sealed record LinkStart(string? Url, DateTime ExpiresAt, string? ErrorKey, string? Code = null, string? Address = null);
 
 /// <summary>"waiting", "linked" or "expired".</summary>
 public sealed record LinkStatus(string State, string? DeviceName);
@@ -30,7 +30,7 @@ public sealed class LinkApi(Func<Task<LinkStart>> start, Func<Task<LinkStatus?>>
                 if (response.IsSuccessStatusCode)
                 {
                     var ok = await response.Content.ReadFromJsonAsync<StartDto>();
-                    if (ok?.url is { Length: > 0 } url) return new LinkStart(url, ok.expiresAt ?? DateTime.Now.AddMinutes(2), null, ok.code);
+                    if (ok?.url is { Length: > 0 } url) return new LinkStart(url, ok.expiresAt ?? DateTime.Now.AddMinutes(2), null, ok.code, ok.address);
                     return new LinkStart(null, default, "agent.link.err_generic");
                 }
                 var code = (await response.Content.ReadFromJsonAsync<CodeDto>())?.code;
@@ -59,7 +59,7 @@ public sealed class LinkApi(Func<Task<LinkStart>> start, Func<Task<LinkStatus?>>
             catch { return null; }
         });
 
-    private sealed record StartDto(string? url, DateTime? expiresAt, string? code);
+    private sealed record StartDto(string? url, DateTime? expiresAt, string? code, string? address = null);
     private sealed record CodeDto(string? code);
     private sealed record StatusDto(string? state, string? deviceName);
 }
@@ -109,15 +109,27 @@ public partial class LinkWindow : Window
 
         var start = await _api.StartAsync();
         if (start.Url == null) { ShowError(start.ErrorKey ?? "agent.link.err_generic"); return; }
-        ShowCode(start.Url, start.ExpiresAt, start.Code);
+        ShowCode(start.Url, start.ExpiresAt, start.Code, start.Address);
     }
 
     /// <summary>"123456" as "123 456"; anything that is not six digits is shown as it is.</summary>
     public static string GroupCode(string code) =>
         code.Length == 6 && code.All(char.IsAsciiDigit) ? code[..3] + " " + code[3..] : code;
 
-    public void ShowCode(string url, DateTime expiresAt, string? code = null)
+    /// <summary>The hint sentence with the address as its own bold run; "{0}" in the string marks where it goes.</summary>
+    public void ShowHint(string? address)
     {
+        HintText.Inlines.Clear();
+        if (string.IsNullOrEmpty(address)) { HintText.Inlines.Add(new System.Windows.Documents.Run(L.T("agent.link.hint_noaddr"))); return; }
+        var parts = L.T("agent.link.hint").Split("{0}", 2);
+        HintText.Inlines.Add(new System.Windows.Documents.Run(parts[0]));
+        HintText.Inlines.Add(new System.Windows.Documents.Run(address) { FontWeight = FontWeights.Bold });
+        if (parts.Length > 1) HintText.Inlines.Add(new System.Windows.Documents.Run(parts[1]));
+    }
+
+    public void ShowCode(string url, DateTime expiresAt, string? code = null, string? address = null)
+    {
+        ShowHint(address);
         CodePanel.Visibility = string.IsNullOrEmpty(code) ? Visibility.Collapsed : Visibility.Visible;
         CodeText.Text = string.IsNullOrEmpty(code) ? "" : GroupCode(code);
         HintText.Visibility = Visibility.Visible;

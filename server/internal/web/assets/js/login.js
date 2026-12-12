@@ -1,4 +1,5 @@
 import { loadI18n, t } from '/v/assets/js/i18n.js';
+import { mountPrefs } from '/v/assets/js/prefs.js';
 import { supported, prepareGet, serializeGet, postJSON } from '/v/assets/js/webauthn.js';
 
 const btn = document.getElementById('signin');
@@ -36,6 +37,7 @@ async function signIn() {
 }
 
 await loadI18n();
+mountPrefs();
 if (!supported()) {
   say('error', 'login.error_unsupported');
   btn.disabled = true;
