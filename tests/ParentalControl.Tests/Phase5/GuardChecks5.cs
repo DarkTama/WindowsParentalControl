@@ -340,9 +340,9 @@ internal static class GuardChecks5
             Debug.Assert(!Regex.IsMatch(line, @"(?i)\b(url|uri|secret|token|vpsurl)\b"), "The monitor never logs the VPS address or a secret: " + line.Trim());
 
         var all = Files(root, "src", ".cs").Where(f => File.ReadAllText(f).Contains("AddHostedService<", StringComparison.Ordinal)
-                                                       && Regex.IsMatch(File.ReadAllText(f), @"AddHostedService<[\w.]*VpsHealthMonitor>")).ToList();
+                                                       && Regex.IsMatch(File.ReadAllText(f), @"AddHostedService(<[\w.]*VpsHealthMonitor>|\(sp => new [\w.]*VpsHealthMonitor\()")).ToList();
         Debug.Assert(all.Count == 1, "VpsHealthMonitor is registered in one file");
-        Debug.Assert(Regex.Matches(File.ReadAllText(all[0]), @"AddHostedService<[\w.]*VpsHealthMonitor>").Count == 1, "VpsHealthMonitor is registered once");
+        Debug.Assert(Regex.Matches(File.ReadAllText(all[0]), @"AddHostedService(<[\w.]*VpsHealthMonitor>|\(sp => new [\w.]*VpsHealthMonitor\()").Count == 1, "VpsHealthMonitor is registered once");
     }
 
     /// <summary>This project adds no Docker instruction to a script or doc; images are built by GitHub Actions and run by Dokploy.</summary>

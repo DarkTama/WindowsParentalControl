@@ -859,6 +859,7 @@ VpsMonitorChecks.Run();
 PortalIdentityChecks.Run();
 PcSessionChecks.Run();
 GuardChecks5.Run();
+ServiceDiChecks.Run();
 
 // Cleanup test user
 UserRepository.DeleteBySid(testSid);

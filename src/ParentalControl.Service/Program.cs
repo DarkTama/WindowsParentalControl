@@ -14,15 +14,7 @@ logger.Information("Parental Control Service starting");
 
 var builder = Host.CreateApplicationBuilder(args);
 
-builder.Services.AddSingleton(logger);
-builder.Services.AddSingleton<TelegramBotService>();
-builder.Services.AddSingleton<SessionTracker>();
-builder.Services.AddHostedService<UsageMonitorWorker>();
-builder.Services.AddHostedService<TurnWorker>();
-builder.Services.AddHostedService<TelegramWorker>();
-builder.Services.AddHostedService<ParentalControl.Service.Tunnel.TunnelWorker>();
-builder.Services.AddHostedService<ParentalControl.Service.Tunnel.VpsHealthMonitor>();
-builder.Services.AddHostedService<WebServerHost>();
+builder.Services.AddParentalControl(logger);
 if (WindowsServiceHelpers.IsWindowsService())
 {
     builder.Services.AddSingleton<IHostLifetime>(sp =>
