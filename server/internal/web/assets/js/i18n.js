@@ -1,13 +1,14 @@
-// Tiny i18n for the pages the VPS serves. Indonesian is the default; English when the browser asks for it.
+// Tiny i18n for the pages the VPS serves. Language: the device's saved choice (pc.lang), then the
+// admin's preset (pc_dl cookie from the server), then Indonesian; never the browser's language.
 let dict = {};
 
 export function pickLang() {
   try {
     const saved = localStorage.getItem('pc.lang');
     if (saved === 'en' || saved === 'id') return saved;
-  } catch (e) { /* no storage: follow the browser */ }
-  const l = (navigator.language || 'id').toLowerCase();
-  return l.startsWith('en') ? 'en' : 'id';
+  } catch (e) { /* no storage: use the admin's preset */ }
+  const m = /(?:^|;\s*)pc_dl=(en|id)(?:;|$)/.exec(document.cookie || '');
+  return m ? m[1] : 'id';
 }
 
 export function t(key, vars) {

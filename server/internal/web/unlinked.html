@@ -10,8 +10,18 @@
 <body>
 <main>
   <div class="card">
-    <h1 data-i18n="unlinked.title">HP belum terhubung</h1>
+    <h1 id="title" data-i18n="unlinked.title">HP belum terhubung</h1>
     <p id="status" class="muted" role="status" aria-live="polite"></p>
+
+    <section id="iosSteps" hidden>
+      <p data-i18n="unlinked.iosLead">Di iPhone, pasang dulu aplikasinya ke layar utama:</p>
+      <ol>
+        <li data-i18n="unlinked.iosStep1">Ketuk tombol Bagikan di Safari.</li>
+        <li data-i18n="unlinked.iosStep2">Pilih Tambah ke Layar Utama.</li>
+        <li data-i18n="unlinked.iosStep3">Buka aplikasi dari layar utama.</li>
+      </ol>
+      <p class="muted" data-i18n="unlinked.iosNote">Menghubungkan HP dilanjutkan di dalam aplikasi yang sudah dipasang, bukan di tab Safari ini.</p>
+    </section>
 
     <section id="choose">
       <p data-i18n="unlinked.body">Buka Hubungkan HP di PC, lalu pindai kodenya dari halaman ini.</p>
@@ -38,13 +48,22 @@
       <button id="go" type="submit" data-i18n="link.button">Hubungkan</button>
     </form>
 
+    <section id="statusScreen" hidden>
+      <h2 id="stTitle"></h2>
+      <p id="stChild" class="muted" hidden></p>
+      <p id="stTime" class="muted" hidden></p>
+      <p id="stReason" hidden></p>
+      <button id="retryBtn" type="button" hidden data-i18n="link.status.retry">Coba lagi</button>
+    </section>
+
     <section id="done" hidden>
-      <p><a id="nextLink" href="/request" data-i18n="link.open">Buka halaman permintaan</a></p>
+      <p><a id="nextLink" href="/" data-i18n="link.open">Buka halaman permintaan</a></p>
+      <button id="installBtn" type="button" class="secondary" hidden data-i18n="link.install">Pasang aplikasi</button>
       <p class="muted" data-i18n="link.saveHint">Simpan halaman ini: menu browser → Tambahkan ke layar utama.</p>
     </section>
 
     <p id="note" class="muted small" data-i18n="unlinked.note">Kalau HP ini tadi sudah ditautkan lewat aplikasi kamera, tautannya tersimpan di browser lain. Pindai lagi dari halaman ini.</p>
-    <p class="small"><a href="/v/login.html" data-i18n="unlinked.parent">Saya orang tua, masuk</a></p>
+    <p class="small"><a href="/v/login.html" data-i18n="unlinked.parent">Saya admin, masuk</a></p>
   </div>
 </main>
 <script type="module" src="/v/unlinked.js"></script>

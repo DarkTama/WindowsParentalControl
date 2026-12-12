@@ -1,7 +1,7 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:s="clr-namespace:System;assembly=System.Runtime">
-    <s:String x:Key="admin.window_title">Kontrol Orang Tua · Setup</s:String>
+    <s:String x:Key="admin.window_title">Parental Control · Setup</s:String>
     <s:String x:Key="admin.first_setup">Setup pertama</s:String>
     <s:String x:Key="admin.step.children">Pilih anak</s:String>
     <s:String x:Key="admin.step.schedule">Jadwal dasar</s:String>
@@ -126,7 +126,7 @@
     <s:String x:Key="agent.widget.collapse_tip">Kecilkan widget</s:String>
     <s:String x:Key="agent.widget.expand_tip">Perbesar widget</s:String>
     <s:String x:Key="agent.widget.declined_title">Permintaan ditolak</s:String>
-    <s:String x:Key="agent.widget.declined_default">Permintaan ditolak oleh orang tua.</s:String>
+    <s:String x:Key="agent.widget.declined_default">Permintaan ditolak oleh {admin}.</s:String>
     <s:String x:Key="agent.widget.close">Tutup</s:String>
     <s:String x:Key="agent.tray.name">Parental Control Agent</s:String>
     <s:String x:Key="agent.tray.user">Pengguna: {0}</s:String>
@@ -137,8 +137,8 @@
     <s:String x:Key="agent.tray.locked">Parental Control: sesi dikunci</s:String>
     <s:String x:Key="agent.tray.left_hm">Parental Control: sisa {0}j {1}m</s:String>
     <s:String x:Key="agent.tray.left_m">Parental Control: sisa {0}m</s:String>
-    <s:String x:Key="agent.prompt.title">Pesan dari orang tua</s:String>
-    <s:String x:Key="agent.prompt.urgent">Pesan mendesak dari orang tua</s:String>
+    <s:String x:Key="agent.prompt.title">Pesan dari {admin}</s:String>
+    <s:String x:Key="agent.prompt.urgent">Pesan mendesak dari {admin}</s:String>
     <s:String x:Key="agent.prompt.countdown">{0} dtk</s:String>
     <s:String x:Key="agent.prompt.yes">Ya / Siap</s:String>
     <s:String x:Key="agent.prompt.no">Tidak</s:String>
@@ -157,6 +157,12 @@
     <s:String x:Key="agent.turn.board">Sekarang: {0} · Berikutnya: {1}</s:String>
     <s:String x:Key="agent.turn.board_none">Sekarang: {0}</s:String>
     <s:String x:Key="agent.tray.link">Hubungkan HP…</s:String>
+    <s:String x:Key="agent.chat.menu">Obrolan</s:String>
+    <s:String x:Key="agent.chat.menu_unread">Obrolan ({0})</s:String>
+    <s:String x:Key="agent.chat.button">Obrolan</s:String>
+    <s:String x:Key="agent.chat.unread_tip">{0} pesan belum dibaca</s:String>
+    <s:String x:Key="agent.chat.offline">Obrolan butuh internet.</s:String>
+    <s:String x:Key="agent.chat.open_failed">Obrolan belum bisa dibuka. Coba lagi sebentar lagi.</s:String>
     <s:String x:Key="agent.link.title">Hubungkan HP</s:String>
     <s:String x:Key="agent.link.hint">Di HP, buka {0} di Chrome atau Safari, ketuk "Pindai QR dari PC", lalu arahkan ke kode ini. Atau ketik kode di bawah.</s:String>
     <s:String x:Key="agent.link.hint_noaddr">Di HP, buka alamat PC ini di Chrome atau Safari, ketuk "Pindai QR dari PC", lalu arahkan ke kode ini. Atau ketik kode di bawah.</s:String>
@@ -169,12 +175,19 @@
     <s:String x:Key="agent.link.linked">Terhubung: {0}</s:String>
     <s:String x:Key="agent.link.linked_done">HP ini sekarang tersambung ke akun kamu.</s:String>
     <s:String x:Key="agent.link.close">Tutup</s:String>
-    <s:String x:Key="agent.link.err_offline">VPS belum tersambung. Minta orang tua mengeceknya di PC ini.</s:String>
-    <s:String x:Key="agent.link.err_not_paired">PC ini belum dipasangkan dengan VPS. Minta orang tua memasangkannya di aplikasi pengaturan.</s:String>
-    <s:String x:Key="agent.link.err_cap">Sudah ada 5 HP terhubung. Minta orang tua mencabut salah satunya.</s:String>
+    <s:String x:Key="agent.link.err_offline">VPS belum tersambung. Minta {admin} mengeceknya di PC ini.</s:String>
+    <s:String x:Key="agent.link.err_not_paired">PC ini belum dipasangkan dengan VPS. Minta {admin} memasangkannya di aplikasi pengaturan.</s:String>
+    <s:String x:Key="agent.link.err_cap">Sudah ada 5 HP terhubung. Minta {admin} mencabut salah satunya.</s:String>
     <s:String x:Key="agent.link.err_rate">Terlalu sering membuat kode. Coba lagi nanti.</s:String>
     <s:String x:Key="agent.link.err_not_allowed">Akun ini tidak bisa menghubungkan HP.</s:String>
     <s:String x:Key="agent.link.err_generic">Kode belum bisa dibuat. Coba lagi sebentar lagi.</s:String>
+    <s:String x:Key="agent.link.later">Nanti</s:String>
+    <s:String x:Key="agent.link.required_note">Hubungkan HP untuk terus memakai PC ini hari ini.</s:String>
+    <s:String x:Key="agent.link.cover_title">Hubungkan HP untuk lanjut</s:String>
+    <s:String x:Key="agent.link.cover_hint">Waktu gratis hari ini sudah habis. Di HP, buka {0} di Chrome atau Safari, ketuk "Pindai QR dari PC", lalu arahkan ke kode ini. Atau ketik kode di bawah.</s:String>
+    <s:String x:Key="agent.link.cover_hint_noaddr">Waktu gratis hari ini sudah habis. Di HP, buka alamat PC ini di Chrome atau Safari, ketuk "Pindai QR dari PC", lalu arahkan ke kode ini. Atau ketik kode di bawah.</s:String>
+    <s:String x:Key="agent.link.cover_logoff">Keluar otomatis dalam {0} jika tidak dipakai</s:String>
+    <s:String x:Key="agent.link.cover_exit">Keluar</s:String>
     <s:String x:Key="agent.settings.title">Pengaturan widget</s:String>
     <s:String x:Key="agent.settings.heading">Saat layar penuh (game / video)</s:String>
     <s:String x:Key="agent.settings.corner">Posisi sudut</s:String>

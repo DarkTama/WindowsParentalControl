@@ -42,4 +42,3 @@ func pair(args []string, getenv func(string) string, stdout, stderr io.Writer) i
 	fmt.Fprintf(stdout, "%s\nEnter this code in the PC app within %d minutes. It works once.\n", code, int(lim.PairCode.Minutes()))
 	return 0
 }
-

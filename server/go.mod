@@ -3,10 +3,12 @@ module github.com/darktama/parentalcontrol/server
 go 1.26.0
 
 require (
+	github.com/SherClockHolmes/webpush-go v1.4.0
 	github.com/coder/websocket v1.8.16
 	github.com/descope/virtualwebauthn v1.0.5
 	github.com/go-webauthn/webauthn v0.18.2
 	golang.org/x/crypto v0.61.0
+	golang.org/x/image v0.49.0
 	golang.org/x/time v0.16.0
 	modernc.org/sqlite v1.64.0
 )

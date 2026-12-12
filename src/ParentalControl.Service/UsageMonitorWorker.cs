@@ -1,3 +1,4 @@
+using ParentalControl.Core.Links;
 using System.Collections.Concurrent;
 using ParentalControl.Core.Data;
 using ParentalControl.Core.Models;
@@ -34,6 +35,8 @@ public sealed class UsageMonitorWorker : BackgroundService
             _logger.Error(ex, "Error during initial usage monitor tick");
         }
 
+        _ = Task.Run(() => LinkCoverLoopAsync(stoppingToken), stoppingToken);
+
         while (!stoppingToken.IsCancellationRequested)
         {
             await Task.Delay(TickInterval, stoppingToken);
@@ -51,6 +54,30 @@ public sealed class UsageMonitorWorker : BackgroundService
                 _logger.Error(ex, "Error during usage monitor tick");
             }
         }
+    }
+
+    /// <summary>The cover must react in seconds (Agent gone for 60 s), so it has its own short loop.</summary>
+    private async Task LinkCoverLoopAsync(CancellationToken stoppingToken)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(10));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(stoppingToken))
+            {
+                if (!_sessionTracker.IsAwake) continue;
+                try
+                {
+                    await LinkEnforcement.ReconcileOnConnectAsync(stoppingToken);
+                    LinkEnforcement.Tick(_sessionTracker.ActiveSessions.Values,
+                        (id, reason) => _sessionTracker.OnSessionLock(id, reason));
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    _logger.Error(ex, "Error during link cover check");
+                }
+            }
+        }
+        catch (OperationCanceledException) { }
     }
 
     private void ProcessTick()
@@ -135,7 +162,7 @@ public sealed class UsageMonitorWorker : BackgroundService
             if (limit is null) continue;
 
             var usage = UsageRepository.GetUsage(user.Id, today);
-            var totalAllowed = ChildStatus.Total(limit.DailyMinutes, usage);
+            var totalAllowed = ChildAllowance.Total(user, limit.DailyMinutes, usage).Total;
             var bonus = totalAllowed - limit.DailyMinutes; // as applied, not the raw stored value
             var used = usage?.MinutesUsed ?? 0;
             var remainingDaily = Math.Max(0, totalAllowed - used);
@@ -150,8 +177,11 @@ public sealed class UsageMonitorWorker : BackgroundService
                 remainingSchedule = 0;
             }
 
-            // Check hard expirations first
-            if (used >= totalAllowed)
+            // Check hard expirations first. Used up only because of the phone-link cap: cover, never the limit lock.
+            var verdict = LinkEnforcement.CheckLimit(user, limit, usage);
+            // (The cover itself is run by LinkEnforcement.Tick every 10 s; the curfew below still applies.)
+
+            if (verdict == LimitVerdict.LimitReached)
             {
                 _logger.Information("Daily limit reached for {Username} ({MinutesUsed}/{DailyMinutes} min, bonus: {Bonus} min)",
                     session.Username, used, limit.DailyMinutes, bonus);
@@ -174,6 +204,8 @@ public sealed class UsageMonitorWorker : BackgroundService
                 _sentAlerts.TryRemove(sessionId, out _);
                 continue;
             }
+
+            if (verdict == LimitVerdict.Cover) continue; // the cover window is the notice
 
             // Check thresholds for notifications
             var sessionSent = _sentAlerts.GetOrAdd(sessionId, _ => new HashSet<int>());

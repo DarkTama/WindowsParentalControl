@@ -147,7 +147,7 @@ func (q *OfflineQueue) precheck(r row) string {
 	}
 	if r.deviceID != "" {
 		var st string
-		if err := q.d.DB.QueryRow(`SELECT status FROM devices WHERE device_id = ?`, r.deviceID).Scan(&st); err != nil || st == "revoked" {
+		if err := q.d.DB.QueryRow(`SELECT status FROM devices WHERE device_id = ?`, r.deviceID).Scan(&st); err != nil || st == "revoked" || st == "declined" || st == "expired" || st == "superseded" {
 			return CodeQueueRevoked
 		}
 	}

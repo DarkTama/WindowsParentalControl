@@ -234,6 +234,13 @@ public static class DatabaseManager
                 result TEXT
             );
 
+            CREATE TABLE IF NOT EXISTS child_link_state (
+                sid TEXT PRIMARY KEY,
+                linked INTEGER NOT NULL DEFAULT 0,
+                since TEXT,
+                checked_at TEXT
+            );
+
             CREATE INDEX IF NOT EXISTS idx_turn_requests_status ON turn_requests (status);
             CREATE INDEX IF NOT EXISTS idx_events_timestamp ON events (timestamp);
             CREATE INDEX IF NOT EXISTS idx_events_user_timestamp ON events (user_sid, timestamp);

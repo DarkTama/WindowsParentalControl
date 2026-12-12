@@ -247,6 +247,26 @@ func TestExpiredAndStaleDayAndRevokedDropped(t *testing.T) {
 	}
 }
 
+func TestPrecheckDropsEveryEndedDeviceStatus(t *testing.T) {
+	e := newQEnv(t)
+	e.seedChild("S-1")
+	var pc string
+	e.s.d.DB.QueryRow(`SELECT pc_id FROM pcs LIMIT 1`).Scan(&pc)
+	e.clk.set(time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC))
+	for i, st := range []string{"revoked", "declined", "expired", "superseded", "active"} {
+		id := "dev-" + st
+		e.s.d.DB.Exec(`INSERT INTO devices(device_id, pc_id, child_sid, key_hash, name, status, created_at) VALUES(?, ?, 'S-1', ?, 'x', ?, 1)`, id, pc, "h"+st, st)
+		want := CodeQueueRevoked
+		if st == "active" {
+			want = ""
+		}
+		got := e.q.precheck(row{deviceID: id, expiry: e.clk.now().Add(time.Hour).Unix(), createdAt: e.clk.now().Unix()})
+		if got != want {
+			t.Errorf("%d %s: precheck %q, want %q", i, st, got, want)
+		}
+	}
+}
+
 func TestReconnectMidApplyDoesNotDuplicate(t *testing.T) {
 	e := newQEnv(t)
 	e.seedChild("S-1")
@@ -340,8 +360,8 @@ func TestOfflineStateAndTurnRefusal(t *testing.T) {
 		t.Fatalf("turn: %d %s", resp.StatusCode, b)
 	}
 	resp, _ = e.do("GET", "/request", "child", "", kid...)
-	if resp.StatusCode != 200 || !strings.Contains(resp.Header.Get("Content-Type"), "text/html") {
-		t.Fatalf("child page: %d", resp.StatusCode)
+	if resp.StatusCode != 302 || resp.Header.Get("Location") != "/chat#/fam" {
+		t.Fatalf("child page: %d %s", resp.StatusCode, resp.Header.Get("Location"))
 	}
 	// another child's state is not visible
 	e.seedChild("S-2")

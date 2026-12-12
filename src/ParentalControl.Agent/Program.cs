@@ -27,7 +27,8 @@ internal static class Program
 
         // Theme and strings first: the controller builds the widget and tray menu from them.
         ThemeManager.Init(app);
-        L.Load(app, UiPreferences.Load().Language);
+        var prefs = UiPreferences.Load();
+        L.Load(app, prefs.Language, prefs.AdminName);
 
         using var controller = new AgentController(app);
         app.Run();

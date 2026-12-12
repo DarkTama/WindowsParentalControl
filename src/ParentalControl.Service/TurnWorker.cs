@@ -85,6 +85,7 @@ public sealed class TurnWorker : BackgroundService
                     EventRepository.LogEvent(requester.Sid, EventType.TURN_ESCALATED,
                         $"Turn request #{effect.Request.Id} waits for a parent ({holder.Username}: {effect.Request.EscalationReason})");
                     _ = _telegram.SendTurnEscalationAsync(effect.Request.Id);
+                    _ = Chat.ChatBridge.UpsertCard(effect.Request);
                     break;
             }
         }

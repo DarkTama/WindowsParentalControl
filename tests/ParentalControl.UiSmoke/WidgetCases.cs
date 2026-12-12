@@ -46,6 +46,18 @@ internal static class WidgetCases
             widget.UpdateBoard(new TurnBoardDto("Kakak", null, null));
             return widget;
         });
+        yield return ("widget-unread", () =>
+        {
+            var widget = Widget(3600);
+            widget.SetUnread(3);
+            return widget;
+        });
+        yield return ("widget-mini-unread", () =>
+        {
+            var widget = Mini(36000);
+            widget.SetUnread(3);
+            return widget;
+        });
     }
 
     private static WidgetWindow Widget(int seconds, bool locked = false, string username = "Anak", bool clamped = false)

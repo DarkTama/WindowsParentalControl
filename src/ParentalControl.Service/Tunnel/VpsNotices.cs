@@ -25,6 +25,8 @@ public static class VpsNotices
                 var device = Text(a, "deviceName");
                 var pending = a.ValueKind == JsonValueKind.Object && a.TryGetProperty("pending", out var p) && p.ValueKind == JsonValueKind.True;
                 EventRepository.LogEvent(sid, EventType.DEVICE_LINKED, Clean(device));
+                // A phone that is waiting for approval does not link the child yet.
+                if (!pending) LinkEnforcement.OnLinked(sid);
                 await NotifyAsync(telegram, SettingsText(
                     $"HP baru terhubung ke akun {Clean(child)}: {Clean(device)}{(pending ? " (menunggu persetujuan)" : "")}",
                     $"New phone linked to {Clean(child)}'s account: {Clean(device)}{(pending ? " (waiting for approval)" : "")}"), logger);

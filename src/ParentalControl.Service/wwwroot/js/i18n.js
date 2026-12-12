@@ -42,10 +42,23 @@ function lookup(lang, key) {
   return dict && Object.prototype.hasOwnProperty.call(dict, key) ? dict[key] : undefined;
 }
 
+// Values every string may use. {admin} is the admin's own name; until the page knows it, "admin".
+let shared = { admin: 'admin' };
+
+export function setAdminName(name) {
+  const clean = typeof name === 'string' ? name.trim() : '';
+  shared = { ...shared, admin: clean || 'admin' };
+}
+
+// Fills {admin} in a text that does not come from the dictionary.
+export function fillAdmin(text) {
+  return String(text).split('{admin}').join(shared.admin);
+}
+
 function interpolate(text, vars) {
-  if (!vars) return text;
+  const all = vars ? { ...shared, ...vars } : shared;
   return text.replace(/\{([A-Za-z0-9_]+)\}/g, (match, name) =>
-    Object.prototype.hasOwnProperty.call(vars, name) ? String(vars[name]) : match);
+    Object.prototype.hasOwnProperty.call(all, name) ? String(all[name]) : match);
 }
 
 export async function initI18n(serverDefault) {

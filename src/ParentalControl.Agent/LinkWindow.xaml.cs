@@ -68,8 +68,19 @@ public sealed class LinkApi(Func<Task<LinkStart>> start, Func<Task<LinkStatus?>>
 /// "Hubungkan HP": a single-use QR code for 2 minutes. It waits for the phone, counts down, and offers a new code when
 /// the time is up. Nothing here moves: the countdown is text only.
 /// </summary>
+public enum LinkWindowMode
+{
+    /// <summary>Opened from the tray or widget.</summary>
+    Manual,
+    /// <summary>Opened by itself; "Remind" mode: offers "Nanti".</summary>
+    Remind,
+    /// <summary>Opened by itself; "Required" mode: no "Nanti".</summary>
+    Required
+}
+
 public partial class LinkWindow : Window
 {
+    private readonly Action? _onLater;
     private readonly LinkApi _api;
     private readonly DispatcherTimer _timer;
     private DateTime _deadline;
@@ -77,11 +88,15 @@ public partial class LinkWindow : Window
     private bool _polling;
     private int _tick;
 
-    public LinkWindow(LinkApi api)
+    public LinkWindow(LinkApi api, LinkWindowMode mode = LinkWindowMode.Manual, Action? onLater = null)
     {
         InitializeComponent();
         ThemeManager.Attach(this);
         _api = api;
+        _onLater = onLater;
+        Mode = mode;
+        LaterButton.Visibility = mode == LinkWindowMode.Remind ? Visibility.Visible : Visibility.Collapsed;
+        NoteText.Visibility = mode == LinkWindowMode.Required ? Visibility.Visible : Visibility.Collapsed;
         _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _timer.Tick += async (_, _) => await OnTickAsync();
         Closed += (_, _) => _timer.Stop();
@@ -215,6 +230,15 @@ public partial class LinkWindow : Window
     private void Window_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         if (e.ButtonState == MouseButtonState.Pressed) DragMove();
+    }
+
+    public LinkWindowMode Mode { get; }
+
+    /// <summary>"Nanti": the service stores today's date and the window stays closed until tomorrow.</summary>
+    private void Later_Click(object sender, RoutedEventArgs e)
+    {
+        _onLater?.Invoke();
+        Close();
     }
 
     private async void Regenerate_Click(object sender, RoutedEventArgs e) => await RegenerateAsync();

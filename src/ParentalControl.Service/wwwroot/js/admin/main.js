@@ -3,8 +3,9 @@
 // A view module exports mount(root, params) -> { unmount?(), canLeave?(): Promise<boolean> } | void.
 // root is a fresh element per mount, so late async renders from an old view land off screen.
 import { initTheme, setTheme, getTheme } from '/assets/js/theme.js';
-import { initI18n, t, setLang, getLang } from '/assets/js/i18n.js';
+import { initI18n, t, setLang, getLang, setAdminName } from '/assets/js/i18n.js';
 import { el, icon } from '/assets/js/components/dom.js';
+import { openSheet } from '/assets/js/components/sheet.js';
 import { store } from '/assets/js/admin/store.js';
 import { applyOnline, onChangeLanguage, skeleton } from '/assets/js/admin/ui.js';
 import * as home from '/assets/js/admin/tabs/home.js';
@@ -16,12 +17,13 @@ import * as settings from '/assets/js/admin/tabs/settings.js';
 
 const VIEWS = { home, screen, schedule, 'schedule-editor': scheduleEditor, activity, settings };
 
-// Project 5 adds Chat here; the nav grid takes a fifth entry without CSS changes.
+// Fifth entry is Obrolan: opens /chat when served via VPS, or an explanatory sheet on LAN.
 const NAV = [
   { hash: '#/beranda', key: 'admin.nav.home', icon: 'home', routes: ['home', 'screen'] },
   { hash: '#/jadwal', key: 'admin.nav.schedule', icon: 'calendar', routes: ['schedule', 'schedule-editor'] },
   { hash: '#/aktivitas', key: 'admin.nav.activity', icon: 'chart', routes: ['activity'] },
-  { hash: '#/pengaturan', key: 'admin.nav.settings', icon: 'sliders', routes: ['settings'] }
+  { hash: '#/pengaturan', key: 'admin.nav.settings', icon: 'sliders', routes: ['settings'] },
+  { hash: '#/obrolan', key: 'admin.nav.chat', icon: 'message', routes: ['chat'] }
 ];
 
 const $ = id => document.getElementById(id);
@@ -156,8 +158,27 @@ function followThemeColor() {
   matchMedia('(prefers-color-scheme: light)').addEventListener('change', paint);
 }
 
+function openChatOrExplain(e) {
+  if (store.settings?.viaVps) {
+    e?.preventDefault();
+    location.assign('/chat');
+    return;
+  }
+  e?.preventDefault();
+  openSheet({
+    title: t('admin.nav.chat'),
+    subtitle: t('admin.chat.lan_title'),
+    content: el('p', { class: 'hint' }, t('admin.chat.lan_body'))
+  });
+}
+
 function buildNav() {
-  $('nav').replaceChildren(...NAV.map(item => el('a', { href: item.hash, class: 'nav-item', 'data-routes': item.routes.join(' ') },
+  $('nav').replaceChildren(...NAV.map(item => el('a', {
+    href: item.hash,
+    class: 'nav-item',
+    'data-routes': item.routes.join(' '),
+    onClick: item.hash === '#/obrolan' ? openChatOrExplain : null
+  },
     icon(item.icon, 22),
     el('span', { 'data-i18n': item.key }))));
 }
@@ -181,6 +202,7 @@ async function boot() {
   wireHeader();
   $('view').replaceChildren(skeleton());
   await store.loadSettings(); // The server preset is the default language of a new device.
+  setAdminName(store.settings?.adminName);
   await initI18n(store.settings?.languagePreset);
   renderShell();
   setInterval(renderClock, 15000);

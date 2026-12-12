@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.Extensions.Hosting;
 using ParentalControl.Core;
 using ParentalControl.Core.Data;
+using ParentalControl.Core.Links;
 using ParentalControl.Core.Models;
 using ParentalControl.Core.Services;
 using ParentalControl.Core.Vps;
@@ -58,6 +59,8 @@ public sealed class TunnelWorker : BackgroundService, ITunnelRpc
         _telegram = telegram;
         _logger = logger;
         Current = this;
+        Chat.ChatBridge.Attach();
+        Chat.ChatBridge.Sessions = () => _tracker.ActiveSessions.Values;
     }
 
     public bool Connected => _connected;
@@ -135,6 +138,7 @@ public sealed class TunnelWorker : BackgroundService, ITunnelRpc
 
         using var session = CancellationTokenSource.CreateLinkedTokenSource(stop);
         var welcomed = false;
+        Task? bridge = null;
         try
         {
             using (var connectTimeout = CancellationTokenSource.CreateLinkedTokenSource(session.Token))
@@ -166,6 +170,11 @@ public sealed class TunnelWorker : BackgroundService, ITunnelRpc
                         welcomed = true;
                         if (Interlocked.Exchange(ref _announced, 1) == 0) EventRepository.LogEvent("", EventType.VPS_CONNECTED, "");
                         _connected = true;
+                        // The mandatory phone link only caps a child while the VPS can be reached.
+                        LinkRuntime.TunnelConnected = true;
+                        bridge ??= Chat.ChatBridge.RunAsync(session.Token);
+                        // The VPS keeps its own copy of the chat switch; resend it on every connect (the reply is read by this loop).
+                        _ = Task.Run(() => ParentalControl.Service.Web.WebServerHost.ForwardChatSettingsAsync(this));
                         break;
                     case "req":
                         _ = Task.Run(() => AnswerRequestAsync(ws, VpsProtocol.Parse<Req>(text), replay, session.Token), session.Token);
@@ -194,6 +203,7 @@ public sealed class TunnelWorker : BackgroundService, ITunnelRpc
                 if (_calls.TryRemove(key, out var waiter)) waiter.TrySetException(new VpsCallException(VpsCallException.Offline));
             if (Interlocked.Exchange(ref _announced, 0) == 1) EventRepository.LogEvent("", EventType.VPS_DISCONNECTED, "");
             _connected = false;
+            LinkRuntime.TunnelConnected = false;
         }
         return welcomed;
     }
@@ -265,7 +275,9 @@ public sealed class TunnelWorker : BackgroundService, ITunnelRpc
     {
         try
         {
-            var known = await VpsNotices.HandleAsync(call.Op, call.Args, _telegram, _logger);
+            var known = call.Op == Chat.ChatBridge.OpUnread
+                ? Chat.ChatBridge.HandleUnread(call.Args)
+                : await VpsNotices.HandleAsync(call.Op, call.Args, _telegram, _logger);
             await SendAsync(ws, known ? new Reply(call.Id, true, null) : new Reply(call.Id, false, null, "unsupported_op"), ct);
         }
         catch (OperationCanceledException) { }

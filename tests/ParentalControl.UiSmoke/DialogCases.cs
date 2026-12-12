@@ -51,6 +51,26 @@ internal static class DialogCases
         yield return ("link-offline", () => Link(w => w.ShowError("agent.link.err_offline")));
         yield return ("link-not-paired", () => Link(w => w.ShowError("agent.link.err_not_paired")));
 
+        // Opened by itself: Required has a note and no "Nanti", Remind has "Nanti".
+        LinkWindow LinkAuto(LinkWindowMode mode)
+        {
+            var window = new LinkWindow(new LinkApi(() => Task.FromResult(new LinkStart(null, default, "agent.link.err_generic")), () => Task.FromResult<LinkStatus?>(null)), mode);
+            window.ShowCode(linkUrl, DateTime.Now.AddSeconds(95), "123456", "pc.example.com");
+            return window;
+        }
+        yield return ("link-required", () => LinkAuto(LinkWindowMode.Required));
+        yield return ("link-remind", () => LinkAuto(LinkWindowMode.Remind));
+
+        // The cover: full screen when real, rendered at its design size here.
+        LinkCoverWindow Cover(Action<LinkCoverWindow> state)
+        {
+            var window = new LinkCoverWindow(new LinkApi(() => Task.FromResult(new LinkStart(null, default, "agent.link.err_generic")), () => Task.FromResult<LinkStatus?>(null)));
+            state(window);
+            return window;
+        }
+        yield return ("link-cover", () => Cover(w => { w.ShowCode(linkUrl, DateTime.Now.AddSeconds(95), "123456", "pc.example.com"); w.SetLogoffSeconds(165); }));
+        yield return ("link-cover-offline", () => Cover(w => { w.ShowError("agent.link.err_offline"); w.SetLogoffSeconds(40); }));
+
         yield return ("widget-settings", () => new FullscreenSettingsWindow(new WidgetSettings()));
     }
 }

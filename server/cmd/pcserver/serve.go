@@ -23,8 +23,10 @@ import (
 
 	"github.com/darktama/parentalcontrol/server/internal/app"
 	"github.com/darktama/parentalcontrol/server/internal/auth"
+	"github.com/darktama/parentalcontrol/server/internal/chat"
 	"github.com/darktama/parentalcontrol/server/internal/config"
 	"github.com/darktama/parentalcontrol/server/internal/devices"
+	"github.com/darktama/parentalcontrol/server/internal/family"
 	"github.com/darktama/parentalcontrol/server/internal/store"
 	"github.com/darktama/parentalcontrol/server/internal/tunnel"
 )
@@ -41,11 +43,27 @@ func newLogger(level string, w *os.File) *slog.Logger {
 // this is the one place that knows all of them. Register order matters:
 // tunnel first, because auth and devices read d.Tunnel.
 func buildHandler(d app.Deps) http.Handler {
+	h, _ := buildApp(d)
+	return h
+}
+
+func buildApp(d app.Deps) (http.Handler, *chat.Core) {
 	mux := http.NewServeMux()
 	d.Tunnel = tunnel.Register(mux, d)
 	auth.Register(mux, d)
 	devices.Register(mux, d)
-	return app.Handler(d, mux)
+	// The chat core and the family adapter come after devices: the adapter
+	// builds identity from auth and devices. Authenticate is a stub that
+	// recognises nobody until Task 4 wires it.
+	core := chat.Register(mux, &chat.Env{
+		DB: d.DB, Log: d.Log, Now: d.Now, Location: d.Cfg.Location,
+		Authenticate: func(*http.Request) (chat.Principal, bool) { return chat.Principal{}, false },
+	})
+	family.Register(mux, d, core)
+	if _, err := startPush(core, d); err != nil && d.Log != nil {
+		d.Log.Error("web push disabled", "err", err)
+	}
+	return app.Handler(d, mux), core
 }
 
 func serve(getenv func(string) string, stderr *os.File) int {
@@ -67,10 +85,25 @@ func serve(getenv func(string) string, stderr *os.File) int {
 		fmt.Fprintln(stderr, "pcserver:", err)
 		return 2
 	}
+	if _, err := chat.ParseRetentionTime(getenv); err != nil {
+		fmt.Fprintln(stderr, "pcserver:", err)
+		return 2
+	}
 	startDailyBackup(db, backupDir(cfg.DataDir), keep, log, time.Now)
 
 	d := app.Deps{Cfg: cfg, DB: db, Log: log, Limits: app.DefaultLimits(), Now: time.Now}
-	handler := buildHandler(d)
+	handler, core := buildApp(d)
+	stopRetention, err := chat.StartRetention(core, getenv)
+	if err != nil {
+		fmt.Fprintln(stderr, "pcserver:", err)
+		return 2
+	}
+	defer stopRetention()
+	sweepCtx, sweepCancel := context.WithCancel(context.Background())
+	defer sweepCancel()
+	if devices.Default != nil {
+		devices.Default.StartSweeper(sweepCtx)
+	}
 	if cfg.TLSMode == "proxy" {
 		trusted, err := parseTrustedProxies(getenv("PCS_TRUSTED_PROXIES"))
 		if err != nil {

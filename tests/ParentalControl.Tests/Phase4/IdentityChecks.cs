@@ -58,6 +58,17 @@ internal static class IdentityChecks
             Debug.Assert(Tunnelled("GET", "/admin", Anon).Status == 401 && Tunnelled("GET", "/admin", Child(kakak.Sid)).Status == 401, "The admin page is refused to anon and child");
             Debug.Assert(Tunnelled("GET", "/admin", Admin).Status == 200, "The admin page is served to the admin");
             Debug.Assert(Tunnelled("POST", "/api/admin/grant", Child(kakak.Sid), body: "{}").Status == 401, "A child cannot grant time");
+
+            // The VPS admin page changes chat_enabled and the day-off template through the PC's own settings API.
+            var prevChat = SettingsRepository.Get("chat_enabled", "false");
+            var prevDayoff = SettingsRepository.Get("dayoff_template", "480,07:00,22:00");
+            var dayoffBody = "{\"chatEnabled\":true,\"dayoffTemplate\":{\"minutes\":300,\"start\":\"08:00\",\"end\":\"20:00\"}}";
+            Debug.Assert(Tunnelled("POST", "/api/admin/settings", Child(kakak.Sid), body: dayoffBody).Status == 401 && SettingsRepository.Get("chat_enabled", "false") == prevChat, "A child cannot change chat settings");
+            Debug.Assert(Tunnelled("POST", "/api/admin/settings", Admin, body: dayoffBody).Status == 200, "The VPS admin can change chat settings");
+            Debug.Assert(SettingsRepository.Get("chat_enabled", "false") == "true" && SettingsRepository.Get("dayoff_template", "") == "300,08:00,20:00", "The PC stores what the VPS sent");
+            Debug.Assert(Tunnelled("POST", "/api/admin/settings", Admin, body: "{\"dayoffTemplate\":{\"minutes\":60,\"start\":\"20:00\",\"end\":\"08:00\"}}").Status == 400 && SettingsRepository.Get("dayoff_template", "") == "300,08:00,20:00", "A bad template is refused and changes nothing");
+            SettingsRepository.Set("chat_enabled", prevChat);
+            SettingsRepository.Set("dayoff_template", prevDayoff);
             Debug.Assert(Tunnelled("GET", "/api/admin/login", Admin).Status != 200 && Tunnelled("POST", "/api/admin/login", Admin, body: "{}").Status == 403, "The LAN login is not for the tunnel");
 
             // TOTP on: the admin identity still passes without a cookie, the others still do not.

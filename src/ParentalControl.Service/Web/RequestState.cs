@@ -1,7 +1,9 @@
+using ParentalControl.Core.Links;
 using System.Net;
 using Microsoft.AspNetCore.Http;
 using ParentalControl.Core.Data;
 using ParentalControl.Core.Models;
+using ParentalControl.Core.Platform;
 using ParentalControl.Core.Services;
 using ParentalControl.Service.Tunnel;
 
@@ -42,13 +44,23 @@ public sealed record RequestStateDto(
     string Today,
     // Through the VPS with a linked phone: one child, no picker. pcOffline is always false here: when the PC is off the VPS answers itself.
     bool ViaVps = false,
-    bool PcOffline = false
+    bool PcOffline = false,
+    string? ChatUrl = null,
+    // What the child sees in place of "parent": the admin's own name.
+    string AdminName = "admin"
 );
 
 public static class RequestState
 {
+    /// <summary>Tests replace this; default is the Windows TCP owner lookup for loopback callers.</summary>
+    public static Func<HttpContext, string?> ResolveCallerSid = ctx =>
+    {
+        if (ctx.Connection.RemoteIpAddress is not { } ip || !IPAddress.IsLoopback(ip)) return null;
+        return TcpOwner.GetSessionAndSid(new IPEndPoint(ip, ctx.Connection.RemotePort)) is { } owner ? owner.sid : null;
+    };
+
     /// <summary>Picks whose portal to show; see <see cref="PortalUser.Resolve"/>.</summary>
-    public static (User? User, bool IsAdminTesting) ResolveRequestUser(HttpContext ctx, SessionTracker sessionTracker)
+    public static (User? User, bool IsAdminTesting) ResolveRequestUser(HttpContext ctx, SessionTracker sessionTracker, bool isAdminSession = false)
     {
         // Through the VPS the PC's console and the "?user=" are not evidence of anything: identity decides.
         if (ctx.TunnelIdentity() is { } tunnelled)
@@ -58,7 +70,7 @@ public static class RequestState
                 case "child":
                     return (TunnelGate.LinkedChild(tunnelled), false);
                 case "admin":
-                    var testing = PortalUser.Resolve(ctx.Request.Query["user"].ToString(), null, false,
+                    var testing = PortalUser.Resolve(null, ctx.Request.Query["user"].ToString(), true,
                         UserRepository.GetAll().Where(u => u.IsRestricted).ToList());
                     return (testing.User, testing.User != null);
                 default:
@@ -66,12 +78,8 @@ public static class RequestState
             }
         }
 
-        var consoleSession = sessionTracker.GetConsoleSession();
-        var consoleUser = consoleSession != null ? UserRepository.GetBySid(consoleSession.UserSid) : null;
-        var remote = ctx.Connection.RemoteIpAddress;
-        var fromThisPc = remote != null && (IPAddress.IsLoopback(remote) || remote.Equals(ctx.Connection.LocalIpAddress));
-
-        return PortalUser.Resolve(ctx.Request.Query["user"].ToString(), consoleUser, fromThisPc,
+        var callerSid = ResolveCallerSid(ctx);
+        return PortalUser.Resolve(callerSid, ctx.Request.Query["user"].ToString(), isAdminSession,
             UserRepository.GetAll().Where(u => u.IsRestricted).ToList());
     }
 
@@ -82,7 +90,7 @@ public static class RequestState
 
         var limit = ScheduleRepository.GetEffectiveLimit(targetUser.Id, dayOfWeek, today);
         var usage = UsageRepository.GetUsage(targetUser.Id, today);
-        var totalAllowed = ChildStatus.Total(limit?.DailyMinutes ?? 120, usage);
+        var totalAllowed = ChildAllowance.Total(targetUser, limit?.DailyMinutes ?? 120, usage).Total;
         var used = usage?.MinutesUsed ?? 0;
         var dailyRemaining = Math.Max(0, totalAllowed - used);
 
@@ -183,6 +191,7 @@ public static class RequestState
             );
         }).ToList();
 
+        var chatUrl = viaVps && SettingsRepository.Get("chat_enabled", "true") == "true" ? "/chat" : null;
         return new RequestStateDto(
             targetUser.Username,
             remaining,
@@ -203,6 +212,8 @@ public static class RequestState
             isSessionLocked,
             defaultSummary,
             today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
-            viaVps);
+            viaVps,
+            ChatUrl: chatUrl,
+            AdminName: SettingsRepository.GetAdminName());
     }
 }

@@ -109,12 +109,12 @@ func (s *Server) proxy(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
+		// The app (/chat) is the home of an admin and of a linked child, whatever the chat switch says:
+		// with chat off the app just hides its Chat tab.
 		to := "/v/unlinked.html"
 		switch id := identify(r); {
-		case id.Role == RoleAdmin:
-			to = "/admin"
-		case id.Role == RoleChild && id.ChildSid != "":
-			to = "/request"
+		case id.Role == RoleAdmin, id.Role == RoleChild && id.ChildSid != "":
+			to = chatTarget(r, "/chat")
 		}
 		redirect(w, r, to)
 		return
@@ -129,7 +129,7 @@ func (s *Server) proxy(w http.ResponseWriter, r *http.Request) {
 			if isAPI(path) {
 				jsonErr(w, http.StatusUnauthorized, "unauthorized")
 			} else {
-				redirect(w, r, "/v/login.html")
+				redirect(w, r, "/v/login.html?next="+url.QueryEscape(r.URL.RequestURI()))
 			}
 			return
 		}
@@ -159,6 +159,12 @@ func (s *Server) proxy(w http.ResponseWriter, r *http.Request) {
 			} else {
 				redirect(w, r, "/v/unlinked.html")
 			}
+			return
+		}
+		// The request page is the app's Waktu tab. Its API routes keep forwarding
+		// (the Waktu tab and the offline queue use them).
+		if path == "/request" && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
+			redirect(w, r, "/chat#/fam")
 			return
 		}
 	}

@@ -14,6 +14,7 @@ public static class SettingsRepository
     public const string KeyAlertIntervals = "alert_intervals"; // e.g. "15,5,1"
     public const string KeyMaxDailyRequests = "max_daily_requests"; // default: 1
     public const string KeyLanguagePreset = "language_preset"; // "id" or "en"
+    public const string KeyAdminDisplayName = "admin_display_name"; // what the child sees instead of "parent"; empty until set
     public const string KeyPromptResponsePresets = "prompt_response_presets";
     public const string DefaultPromptResponsePresets = "Sebentar lagi selesai game\nSedang tugas sekolah\nOke, segera logout\nTanggung, minta waktu 5 menit lagi";
 
@@ -23,6 +24,16 @@ public static class SettingsRepository
     public const string KeyVpsSecret = "vps_secret";
     public const string KeyVpsNotifyNewSession = "vps_notify_new_session"; // default: true
     public const string KeyLinkRequiresApproval = "link_requires_approval"; // default: false
+    public const string KeyVpsAlertMinutes = "vps_alert_minutes"; // default: 5, 0 = off
+    public const string KeyVpsOutageSince = "vps_outage_since"; // ISO local time; empty when no outage
+    public const string KeyVpsOutageAlerted = "vps_outage_alerted"; // "true" once an outage alert was sent
+
+    // Mandatory phone link (project 5). link_mode_<sid> is required|remind|off, default required.
+    public const string KeyLinkModePrefix = "link_mode_";
+    public const string KeyLinkFreeMinutes = "link_free_minutes"; // default: 15
+    public const string KeyLinkCoverIdleMinutes = "link_cover_idle_minutes"; // default: 3
+    public const string KeyLinkReopenMinutes = "link_reopen_minutes"; // default: 10
+    public const string KeyLinkFailopenNotice = "link_failopen_notice"; // date of the last "no limit, VPS down" event
 
     public const string KeyTurnWrapUpMinutes = "turn_wrapup_minutes"; // default: 10
 
@@ -46,6 +57,23 @@ public static class SettingsRepository
         return result?.ToString() ?? defaultValue;
     }
 
+    /// <summary>The admin's display name, or <paramref name="fallback"/> while none is stored.</summary>
+    public static string GetAdminName(string fallback = "admin")
+    {
+        var name = Get(KeyAdminDisplayName).Trim();
+        return name.Length == 0 ? fallback : name;
+    }
+
+    /// <summary>Stores the name the first time only (the Admin app does this on start); false when one is already there or the name is empty.</summary>
+    public static bool SeedAdminName(string? detected)
+    {
+        var name = (detected ?? "").Trim();
+        if (name.Length == 0 || Get(KeyAdminDisplayName).Trim().Length > 0) return false;
+        if (!Models.SettingsInput.TryCleanAdminName(name, out var clean)) return false;
+        Set(KeyAdminDisplayName, clean);
+        return true;
+    }
+
     public static int GetMaxDailyRequests()
     {
         var val = Get(KeyMaxDailyRequests, "1");
@@ -56,11 +84,31 @@ public static class SettingsRepository
     public static int GetTurnWrapUpMinutes() =>
         int.TryParse(Get(KeyTurnWrapUpMinutes), out var minutes) ? Math.Clamp(minutes, 1, 60) : 10;
 
+    public static Links.LinkMode GetLinkMode(string sid) => Get(KeyLinkModePrefix + sid, "required") switch
+    {
+        "remind" => Links.LinkMode.Remind,
+        "off" => Links.LinkMode.Off,
+        _ => Links.LinkMode.Required,
+    };
+
+    public static void SetLinkMode(string sid, Links.LinkMode mode) =>
+        Set(KeyLinkModePrefix + sid, mode.ToString().ToLowerInvariant());
+
+    public static int GetLinkFreeMinutes() => GetClamped(KeyLinkFreeMinutes, 15, 1, 240);
+    public static int GetLinkCoverIdleMinutes() => GetClamped(KeyLinkCoverIdleMinutes, 3, 1, 60);
+    public static int GetLinkReopenMinutes() => GetClamped(KeyLinkReopenMinutes, 10, 1, 120);
+
+    private static int GetClamped(string key, int fallback, int min, int max) =>
+        int.TryParse(Get(key), out var v) ? Math.Clamp(v, min, max) : fallback;
+
     public static bool IsVpsEnabled() => Get(KeyVpsEnabled, "false") == "true";
 
     public static bool IsVpsNotifyNewSessionEnabled() => Get(KeyVpsNotifyNewSession, "true") == "true";
 
     public static bool IsLinkApprovalRequired() => Get(KeyLinkRequiresApproval, "false") == "true";
+
+    public static int GetVpsAlertMinutes() =>
+        int.TryParse(Get(KeyVpsAlertMinutes), out var v) ? Math.Clamp(v, 0, 120) : 5;
 
     public static bool IsTelegramNotifySignInEnabled()
     {

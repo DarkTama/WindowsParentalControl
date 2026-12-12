@@ -43,7 +43,7 @@ func newEnv(t *testing.T, tweak func(*app.Deps)) *env {
 	}
 	// Cleanups run last-registered first: shutdown, then ts.Close, then the hook reset,
 	// so no tunnel goroutine is still reading the hooks when they are cleared.
-	t.Cleanup(func() { Identify, CheckOrigin, OfflineHook, EnrolHook, OnHello, OnAck = nil, nil, nil, nil, nil, nil })
+	t.Cleanup(func() { Identify, CheckOrigin, OfflineHook, EnrolHook, OnHello, OnAck, OnGone = nil, nil, nil, nil, nil, nil, nil })
 	s := newServer(d)
 	mux := http.NewServeMux()
 	s.mount(mux)
@@ -336,7 +336,7 @@ func TestRouteDecisions(t *testing.T) {
 	pc.serve(t, okRes)
 
 	// anon: admin html -> login, admin api -> 401, child routes -> unlinked
-	if r, _ := e.get("/admin", nil); r.StatusCode != 302 || r.Header.Get("Location") != "/v/login.html" {
+	if r, _ := e.get("/admin", nil); r.StatusCode != 302 || r.Header.Get("Location") != "/v/login.html?next=%2Fadmin" {
 		t.Fatalf("admin html: %d %s", r.StatusCode, r.Header.Get("Location"))
 	}
 	if r, _ := e.get("/api/admin/x", nil); r.StatusCode != 401 {
@@ -360,7 +360,7 @@ func TestRouteDecisions(t *testing.T) {
 		t.Fatalf("pc saw %d requests that should have been refused", n)
 	}
 	// child identity is attached, and the public routes go out anonymous
-	if r, _ := e.get("/request?user=sibling", nil); r.StatusCode != 200 {
+	if r, _ := e.get("/api/request/state?user=sibling", nil); r.StatusCode != 200 {
 		t.Fatal(r.StatusCode)
 	}
 	if r, _ := e.get("/assets/app.js", nil); r.StatusCode != 200 {
@@ -655,8 +655,8 @@ func TestRootDecidesByVisitor(t *testing.T) {
 		to   string
 	}{
 		{"anon", app.Identity{Role: RoleAnon}, "/v/unlinked.html"},
-		{"admin", app.Identity{Role: RoleAdmin}, "/admin"},
-		{"linked child", app.Identity{Role: RoleChild, ChildSid: "S-1", DeviceID: "d1"}, "/request"},
+		{"admin", app.Identity{Role: RoleAdmin}, "/chat"},
+		{"linked child", app.Identity{Role: RoleChild, ChildSid: "S-1", DeviceID: "d1"}, "/chat"},
 		{"child without sid", app.Identity{Role: RoleChild}, "/v/unlinked.html"},
 	}
 	for _, c := range cases {

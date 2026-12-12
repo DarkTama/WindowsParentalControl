@@ -1,43 +1,26 @@
 // Portal tab "Minta giliran": who is asking, whose turn it is, and the child's own turn request.
 //
-// initTurn(root, { children, initialUser, onChoose?, onFirstLive? }) -> { choose(name), setActive(bool), render() }
+// initTurn(root, { children, initialUser, onFirstLive? }) -> { setActive(bool), render() }
 //   root is filled once; render() only rewrites text and visibility, so focus stays where it was.
-//   The chosen child is remembered on this phone (pc.me). GET /api/turn/state is polled every 5 s while
-//   the tab is open or the child has a live request. Turns do not depend on internet or the daily limit.
-//   onChoose(name) runs when a name is tapped here; onFirstLive() runs once if the first answer already
-//   holds a live request.
+//   The child is the one the portal already knows from the session (a linked phone, or the PC's own
+//   identity); nobody picks a name here. GET /api/turn/state is polled every 5 s while the tab is open
+//   or the child has a live request. Turns do not depend on internet or the daily limit.
+//   onFirstLive() runs once if the first answer already holds a live request.
 import { t } from '/assets/js/i18n.js';
 import { el } from '/assets/js/components/dom.js';
 import { elsewhereFor } from '/assets/js/request-mode.js';
 
-const STORE_KEY = 'pc.me';
 const POLL_MS = 5000;
 const CANCELLABLE = ['ASKING', 'ESCALATED', 'COUNTDOWN'];
-
-export function readMe() {
-  try {
-    return localStorage.getItem(STORE_KEY);
-  } catch (e) {
-    return null;
-  }
-}
-
-export function writeMe(name) {
-  try {
-    localStorage.setItem(STORE_KEY, name);
-  } catch (e) {
-    // Storage blocked: the choice lasts for this page view only.
-  }
-}
 
 function clock(seconds) {
   return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
-export function initTurn(root, { children, initialUser, onChoose, onFirstLive }) {
+export function initTurn(root, { children, initialUser, onFirstLive }) {
   const known = name => children.find(c => c.toLowerCase() === String(name ?? '').toLowerCase()) ?? null;
 
-  let me = known(initialUser) ?? known(readMe());
+  const me = known(initialUser);
   let state = null;         // last answer for `me`
   let deadline = 0;         // when the shown countdown reaches zero
   let active = false;
@@ -48,10 +31,6 @@ export function initTurn(root, { children, initialUser, onChoose, onFirstLive })
   let sequence = 0;         // answers to an older question are dropped
   let first = true;
 
-  const label = el('span', { class: 'field-label', id: 'turnMeLabel' });
-  const chips = children.map(name => el('button', {
-    type: 'button', class: 'me-chip', 'data-name': name, onClick: () => { choose(name); onChoose?.(name); }
-  }, name));
   const holderLine = el('p', { class: 'turn-holder' });
   const nextLine = el('p', { class: 'turn-next' });
   const board = el('div', { class: 'turn-board' }, holderLine, nextLine);
@@ -65,8 +44,6 @@ export function initTurn(root, { children, initialUser, onChoose, onFirstLive })
   const cancelButton = el('button', { type: 'button', class: 'turn-cancel', onClick: cancel });
 
   root.replaceChildren(
-    label,
-    el('div', { class: 'me-chips', role: 'group', 'aria-labelledby': 'turnMeLabel' }, chips),
     board, requestBox, error, askButton, hint, cancelButton);
 
   const status = () => state?.request?.status ?? null;
@@ -98,9 +75,6 @@ export function initTurn(root, { children, initialUser, onChoose, onFirstLive })
   }
 
   function render() {
-    label.textContent = t('request.turn.me');
-    for (const chip of chips) chip.setAttribute('aria-pressed', String(chip.dataset.name === me));
-
     board.hidden = !state;
     write(holderLine, !state ? '' : state.holder
       ? t('request.turn.holder', { user: state.holder })
@@ -122,8 +96,7 @@ export function initTurn(root, { children, initialUser, onChoose, onFirstLive })
     askButton.disabled = busy || !state?.canAsk;
     askButton.textContent = busy ? t('request.turn.sending') : t('request.turn.ask');
 
-    write(hint, !me ? t('request.turn.choose')
-      : state && !live() && !state.canAsk && state.code ? t(`error.${state.code}`) : '');
+    write(hint, state && !live() && !state.canAsk && state.code ? t(`error.${state.code}`) : '');
 
     cancelButton.hidden = !CANCELLABLE.includes(status());
     cancelButton.disabled = busy;
@@ -164,16 +137,6 @@ export function initTurn(root, { children, initialUser, onChoose, onFirstLive })
     }
     render();
     schedule();
-  }
-
-  function choose(name) {
-    if (name === me) return;
-    me = name;
-    writeMe(name);
-    state = null;
-    refusal = null;
-    render();
-    refresh();
   }
 
   async function send(path, body) {
@@ -220,7 +183,6 @@ export function initTurn(root, { children, initialUser, onChoose, onFirstLive })
   refresh();
 
   return {
-    choose,
     setActive(value) {
       if (value === active) return;
       active = value;

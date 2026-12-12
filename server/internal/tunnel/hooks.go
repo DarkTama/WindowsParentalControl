@@ -31,6 +31,9 @@ var (
 	OnHello func(ctx context.Context, pcID string, send func(v any) error)
 	// OnAck runs for every ack from the PC.
 	OnAck func(ctx context.Context, pcID string, a Ack)
+	// OnGone runs after the current PC disconnected (not when a newer
+	// connection replaced it), so clients can show the PC as offline.
+	OnGone func(pcID string)
 )
 
 // OpHandler answers a PC to VPS call.
