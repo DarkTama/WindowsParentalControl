@@ -92,4 +92,7 @@ type Env struct {
 	OnMessage []func(Message)
 	OnPurge   []func(msgIDs []int64)
 	OnRead    []func(personID, convID, upTo int64)
+	// OnCredentialGone runs when a credential is revoked or logged out, after
+	// the core removed what hung off it (its push subscriptions).
+	OnCredentialGone []func(credentialID string)
 }
