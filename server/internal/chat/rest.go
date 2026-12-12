@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"context"
 	"net/http"
 )
 
@@ -38,17 +39,25 @@ func (c *Core) handleMe(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx := r.Context()
+	name, convs, status, code := c.loadMe(r.Context(), p)
+	if code != "" {
+		fail(w, status, code)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"personId": p.PersonID, "role": p.Role, "name": name, "method": p.Method, "convs": convs,
+	})
+}
+
+func (c *Core) loadMe(ctx context.Context, p Principal) (string, []convView, int, string) {
 	var name string
 	if err := c.env.DB.QueryRowContext(ctx, `SELECT display_name FROM chat_person WHERE id=?`, p.PersonID).Scan(&name); err != nil {
-		fail(w, http.StatusUnauthorized, "unauthorized")
-		return
+		return "", nil, http.StatusUnauthorized, "unauthorized"
 	}
 	rows, err := c.env.DB.QueryContext(ctx, `SELECT v.id, v.kind, v.title, m.mode, m.since_msg_id, m.last_read_id FROM chat_member m
 		JOIN chat_conv v ON v.id=m.conv_id WHERE m.person_id=? ORDER BY v.id`, p.PersonID)
 	if err != nil {
-		fail(w, http.StatusInternalServerError, "server")
-		return
+		return "", nil, http.StatusInternalServerError, "server"
 	}
 	type row struct {
 		cv          convView
@@ -60,8 +69,7 @@ func (c *Core) handleMe(w http.ResponseWriter, r *http.Request) {
 		var x row
 		if err := rows.Scan(&x.cv.ID, &x.cv.Kind, &x.cv.Title, &x.mode, &x.since, &x.read); err != nil {
 			rows.Close()
-			fail(w, http.StatusInternalServerError, "server")
-			return
+			return "", nil, http.StatusInternalServerError, "server"
 		}
 		list = append(list, x)
 	}
@@ -88,7 +96,5 @@ func (c *Core) handleMe(w http.ResponseWriter, r *http.Request) {
 		}
 		convs = append(convs, cv)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"personId": p.PersonID, "role": p.Role, "name": name, "method": p.Method, "convs": convs,
-	})
+	return name, convs, http.StatusOK, ""
 }
