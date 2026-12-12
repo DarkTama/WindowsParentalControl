@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using ParentalControl.Service;
+using ParentalControl.Tests.Phase2c;
 
 namespace ParentalControl.Tests.Phase5;
 
@@ -27,6 +28,9 @@ internal static class ServiceDiChecks
         Debug.Assert(error == null, "Service DI registrations resolve: " + error);
         var hosted = services.Count(d => d.ServiceType == typeof(IHostedService));
         Debug.Assert(hosted == 6, $"Six hosted services registered, got {hosted}");
+        var tunnel = File.ReadAllText(Path.Combine(TestPaths.RepoRoot(), "src/ParentalControl.Service/Tunnel/TunnelWorker.cs"));
+        var welcome = tunnel[tunnel.IndexOf("case \"welcome\":", StringComparison.Ordinal)..tunnel.IndexOf("case \"req\":", StringComparison.Ordinal)];
+        Debug.Assert(welcome.Contains("ForwardChatSettingsAsync"), "The PC resends the chat switch to the VPS on every welcome");
         Console.WriteLine("✅ Service DI Checks Passed.");
     }
 }

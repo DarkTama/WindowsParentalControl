@@ -173,6 +173,8 @@ public sealed class TunnelWorker : BackgroundService, ITunnelRpc
                         // The mandatory phone link only caps a child while the VPS can be reached.
                         LinkRuntime.TunnelConnected = true;
                         bridge ??= Chat.ChatBridge.RunAsync(session.Token);
+                        // The VPS keeps its own copy of the chat switch; resend it on every connect (the reply is read by this loop).
+                        _ = Task.Run(() => ParentalControl.Service.Web.WebServerHost.ForwardChatSettingsAsync(this));
                         break;
                     case "req":
                         _ = Task.Run(() => AnswerRequestAsync(ws, VpsProtocol.Parse<Req>(text), replay, session.Token), session.Token);

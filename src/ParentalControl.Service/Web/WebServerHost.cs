@@ -1554,7 +1554,9 @@ public sealed class WebServerHost : BackgroundService
         await app.RunAsync(stoppingToken);
     }
 
-    private static async Task ForwardChatSettingsAsync(ITunnelRpc rpc)
+    /// <summary>Sends chat_enabled and the day-off template to the VPS: after a save, and on every tunnel welcome (a redeployed or
+    /// offline VPS would otherwise keep a stale copy). Best effort.</summary>
+    internal static async Task ForwardChatSettingsAsync(ITunnelRpc rpc)
     {
         try
         {
