@@ -14,6 +14,201 @@ Contoh di panduan ini memakai nilai pengganti yang harus Anda ganti sendiri:
 
 ---
 
+## Deploy dengan Dokploy (cara yang disarankan)
+
+Bagian ini untuk VPS yang sudah memakai **Dokploy**. Server dibuat menjadi image Docker oleh GitHub Actions, lalu Dokploy hanya mengunduh dan menjalankannya, sama seperti aplikasi Anda yang lain. Di VPS tidak ada yang perlu dikompilasi, dan di PC Anda tidak perlu Docker.
+
+Cara lama (file program + systemd) tetap ada di **Bagian 1 sampai 13** di bawah sebagai alternatif. Pilih salah satu cara saja untuk satu VPS.
+
+### D.0 Gambaran singkat
+
+| Hal | Nilai |
+|---|---|
+| Nama image | `ghcr.io/darktama/parentalcontrol-server` |
+| Tag | `latest` (versi terbaru dari `main`), `1.2.3` (dari tag `server-v1.2.3`), dan 7 huruf awal SHA commit, misalnya `a1b2c3d` |
+| Platform | linux/amd64 dan linux/arm64 |
+| Port di dalam container | **8080** (HTTP biasa; HTTPS diurus Traefik milik Dokploy) |
+| Folder data | `/data` (database SQLite dan `backups/`) |
+| Mode | `PCS_TLS_MODE=proxy` (sudah menjadi default di image) |
+| User di container | `pcserver` (bukan root) |
+
+Traefik memegang port 80 dan 443 dan mengurus sertifikat Let's Encrypt. Server kita **tidak** membuka port itu.
+
+### D.1 Image dibuat otomatis oleh GitHub Actions
+
+Workflow `.github/workflows/server-image.yml` berjalan saat:
+
+- ada push ke `main` yang mengubah isi `server/`;
+- ada tag yang diawali `server-v` (misalnya `git tag server-v1.0.0` lalu push tag itu);
+- Anda menjalankannya sendiri: GitHub, tab **Actions**, **Server image**, **Run workflow**.
+
+Sebelum membuat image, workflow menjalankan `go vet` dan `go test`. Jika tes gagal, image tidak dibuat. Setelah selesai, image ada di GitHub, halaman profil Anda, tab **Packages**, `parentalcontrol-server`.
+
+Rilis Windows (`release.yml`) tidak terpengaruh: ia hanya jalan untuk tag `v*`.
+
+### D.2 Buat package bisa diunduh Dokploy
+
+Package GHCR yang baru dibuat berstatus **private**. Ada dua pilihan. **Disarankan: jadikan public.** Image hanya berisi program, tanpa rahasia (semua rahasia ada di pengaturan Dokploy dan di volume), dan Dokploy jadi tidak perlu kata sandi.
+
+**Pilihan 1 (disarankan): public**
+
+1. GitHub, foto profil, **Your profile**, tab **Packages**, buka `parentalcontrol-server`.
+2. **Package settings**, paling bawah **Danger Zone**, **Change visibility**, pilih **Public**, ketik nama package untuk konfirmasi.
+
+**Pilihan 2: tetap private**
+
+1. GitHub, **Settings**, **Developer settings**, **Personal access tokens**, **Tokens (classic)**, **Generate new token**. Centang hanya **read:packages**. Simpan tokennya.
+2. Nanti di Dokploy (langkah D.3) isi **Registry URL** `ghcr.io`, **Username** nama GitHub Anda, dan **Password** token tadi. Jangan simpan token itu di repositori.
+
+### D.3 Buat aplikasi di Dokploy
+
+1. DNS dulu: buat catatan **A** untuk `pc.example.com` ke alamat IP VPS (lihat Bagian 3.6), tunggu sampai `nslookup pc.example.com` benar.
+2. Di Dokploy: **Projects**, pilih atau buat project, **Create Service**, **Application**. Beri nama, misalnya `parentalcontrol-server`.
+3. Buka aplikasi itu, tab **General**, bagian **Provider**, pilih **Docker**.
+4. **Docker Image**: `ghcr.io/darktama/parentalcontrol-server:latest`. Jika package private, isi juga username dan password dari D.2. Simpan (**Save**).
+
+Jangan tekan **Deploy** dulu. Isi dulu env, volume, dan domain di langkah berikut.
+
+### D.4 Environment (variabel lingkungan)
+
+Tab **Environment**, isi satu baris per variabel (format `NAMA=nilai`, tanpa tanda kutip), lalu **Save**.
+
+| Variabel | Isi | Keterangan |
+|---|---|---|
+| `PCS_DOMAIN` | `pc.example.com` | **Wajib.** Domain Anda. Passkey terikat pada domain ini; jangan diubah setelah passkey dibuat. |
+| `PCS_ORIGIN` | `https://pc.example.com` | **Wajib di Dokploy.** Alamat web lengkap dengan `https://`. Pemeriksaan asal (CSRF) dan WebAuthn memakainya. Tanpa garis miring di akhir. |
+| `PCS_TZ` | `Asia/Jakarta` | Zona waktu yang menentukan "hari ini" untuk permintaan waktu dan jam backup. Image sudah berisi data zona waktu. |
+| `PCS_TRUSTED_PROXIES` | `10.0.0.0/8,172.16.0.0/12,192.168.0.0/16` | **Wajib di Dokploy.** Alamat jaringan Docker tempat Traefik berada. Lihat catatan di bawah. |
+| `PCS_BACKUP_KEEP` | `7` | Jumlah backup harian yang disimpan. Opsional (default 7). |
+| `PCS_DEVICE_IDLE_DAYS` | `180` | Hari sebuah HP boleh tidak dipakai. Opsional. |
+| `PCS_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, atau `error`. Opsional. |
+| `PCS_TUNNEL_PATH` | `/tunnel` | Biarkan default. |
+
+Yang **tidak** perlu diisi karena sudah ada di image: `PCS_TLS_MODE=proxy`, `PCS_HTTPS_ADDR=:8080`, `PCS_DATA_DIR=/data`.
+
+**Kenapa `PCS_TRUSTED_PROXIES` penting.** Di belakang Traefik, setiap permintaan datang dari alamat container Traefik di jaringan Docker, bukan dari `127.0.0.1`. Jika variabel ini kosong, server menganggap semua pengunjung punya satu alamat yang sama, sehingga batas percobaan login dan penundaan setelah salah login berlaku untuk semua orang sekaligus. Dengan nilai di atas, server memercayai header `X-Forwarded-For` dari Traefik dan memakai alamat paling kanan yang bukan proxy tepercaya. Header palsu yang ditulis pengunjung di sebelah kiri diabaikan. Tiga rentang di atas adalah rentang alamat pribadi yang dipakai Docker; koneksi dari internet tidak pernah berasal dari sana. Jika nanti ada CDN atau proxy lain di depan Traefik, tambahkan rentang alamat miliknya.
+
+### D.5 Volume untuk `/data`
+
+Semua data (database dan backup) ada di `/data`. Tanpa volume, data hilang setiap deploy ulang.
+
+1. Aplikasi, tab **Advanced**, bagian **Volumes**, **Add Volume**.
+2. Tipe: **Volume Mount** (bukan Bind Mount). **Volume Name**: `parentalcontrol-data`. **Mount Path**: `/data`. Simpan.
+
+Volume bertipe Volume Mount otomatis mewarisi pemilik folder `/data` dari image (user `pcserver`). Jika Anda memakai Bind Mount ke folder di VPS, folder itu harus dimiliki user dengan UID 10001, kalau tidak server gagal membuat database: `sudo chown -R 10001:10001 /folder/anda && sudo chmod 0700 /folder/anda`.
+
+### D.6 Domain dan sertifikat HTTPS
+
+1. Aplikasi, tab **Domains**, **Add Domain**.
+2. **Host**: `pc.example.com`. **Path**: `/`. **Container Port**: `8080`.
+3. **HTTPS**: nyalakan. **Certificate Type**: `Let's Encrypt`.
+4. Simpan.
+
+Traefik meminta sertifikat sendiri setelah aplikasi berjalan dan DNS benar. Port 80 di VPS harus terbuka dari internet (Dokploy biasanya sudah begitu), karena Let's Encrypt memeriksa lewat port itu.
+
+### D.7 Deploy dan periksa
+
+1. Tekan **Deploy**. Lihat tab **Logs**: ada baris `pcserver started` dengan `"tls":"proxy"` dan `"addr":":8080"`.
+2. Tab **General** (atau daftar container) menunjukkan status sehat setelah sekitar 10 detik; image punya pemeriksaan kesehatan ke `/healthz`.
+3. Dari PC, PowerShell:
+
+   ```
+   curl https://pc.example.com/healthz
+   ```
+
+   Jawabannya harus `ok`. Jika sertifikat belum siap, tunggu satu sampai dua menit lalu coba lagi.
+
+### D.8 Pairing PC dan passkey admin pertama (lewat terminal Dokploy)
+
+Buka aplikasi di Dokploy, tab **Terminal** (kadang di bawah **Advanced** atau **Monitoring**, tergantung versi). Pilih shell `sh`. Terminal ini berjalan di dalam container, dengan env yang sama seperti server, jadi cukup ketik:
+
+```
+pcserver admin-invite
+```
+
+Layar menampilkan alamat undangan (berlaku 10 menit, sekali pakai, jangan dibagikan). Buka di HP, daftarkan passkey (lihat Bagian 7).
+
+```
+pcserver pair --name "PC Rumah"
+```
+
+Layar menampilkan kode pairing (berlaku 15 menit, sekali pakai). Masukkan di aplikasi setup di PC (lihat Bagian 6.2) dengan alamat `https://pc.example.com`.
+
+Perintah lain yang sama:
+
+| Perintah | Fungsi |
+|---|---|
+| `pcserver pair --name "PC Rumah" --replace` | Pairing ulang: kunci baru, tunnel lama diputus. |
+| `pcserver sessions revoke --all` | Keluarkan semua sesi admin. |
+| `pcserver backup --out /data/backups/manual.db` | Backup manual sekarang juga. |
+
+Di panduan systemd perintahnya diawali `sudo pcserver-cli`; di Dokploy cukup `pcserver` tanpa `sudo`.
+
+### D.9 Memperbarui server
+
+Setiap kali kode di `server/` berubah dan masuk ke `main`, GitHub Actions membuat image `latest` yang baru. Untuk memasangnya:
+
+1. Tunggu workflow **Server image** di tab **Actions** hijau.
+2. Di Dokploy, buka aplikasi, tekan **Deploy** (atau **Redeploy**). Dokploy mengunduh image terbaru dan mengganti container. Volume tidak disentuh, jadi data dan passkey tetap ada. Tunnel PC tersambung sendiri dalam beberapa detik.
+
+**Otomatis lewat webhook (opsional).** Dokploy menyediakan Webhook URL per aplikasi (tab **Deployments**, bagian **Webhook URL** atau **Auto Deploy**; letaknya bisa berbeda antarversi). Anda bisa memanggil URL itu dari akhir workflow supaya deploy berjalan sendiri setelah image selesai. Simpan URL itu sebagai secret repositori (misalnya `DOKPLOY_WEBHOOK_URL`), jangan di file workflow. Untuk server yang dipakai satu keluarga, deploy manual setelah mengecek hasilnya lebih aman, jadi webhook tidak diaktifkan secara default.
+
+Untuk mundur ke versi lama: ubah **Docker Image** menjadi tag tertentu, misalnya `ghcr.io/darktama/parentalcontrol-server:a1b2c3d`, lalu Deploy.
+
+### D.10 Backup
+
+- Server membuat salinan database tiap hari pukul 03:10 (mengikuti `PCS_TZ`) di `/data/backups/` di dalam volume, bernama `pcserver-AAAAMMDD.db`, dan menyimpan `PCS_BACKUP_KEEP` terakhir.
+- Folder itu ada di volume `parentalcontrol-data`, yang berada di disk VPS yang sama. Itu **belum** aman dari disk rusak atau VPS hilang. Simpan juga salinan di luar VPS.
+
+Salin ke PC (di PC, PowerShell). Langkah 1 dijalankan di VPS lewat SSH:
+
+```
+ssh admin@203.0.113.10
+docker ps --format '{{.Names}}' | grep -i parentalcontrol
+docker cp NAMA-CONTAINER:/data/backups/. /home/admin/salinan-pcserver/
+exit
+```
+
+`NAMA-CONTAINER` adalah nama yang muncul dari perintah kedua. Lalu di PC:
+
+```
+scp -r admin@203.0.113.10:/home/admin/salinan-pcserver C:\Backup\pcserver
+```
+
+Hapus `/home/admin/salinan-pcserver` di VPS setelah diunduh. Alternatif: Dokploy punya fitur backup volume ke penyimpanan S3 di beberapa versi (cari **Volume Backups** di menu project); jika ada, itu bisa dipakai sebagai salinan di luar VPS.
+
+**Memulihkan:** hentikan aplikasi di Dokploy (**Stop**), taruh file backup sebagai `/data/pcserver.db` di volume (lewat `docker cp` ke container yang berjalan sementara, atau ke folder volume di `/var/lib/docker/volumes/parentalcontrol-data/_data/`), hapus `pcserver.db-wal` dan `pcserver.db-shm` jika ada, pastikan pemiliknya UID 10001, lalu **Start**. Akibatnya sama seperti Bagian 10.5.
+
+### D.11 Catatan Traefik
+
+- **WebSocket (tunnel PC)** lewat Traefik tanpa pengaturan tambahan: Traefik meneruskan permintaan `Upgrade` apa adanya. Tidak perlu middleware atau label khusus.
+- **Waktu tunggu (timeout).** Setelah koneksi di-upgrade menjadi WebSocket, Traefik tidak memotongnya karena diam. Lagi pula tunnel mengirim ping tiap 20 detik dan dianggap mati setelah 45 detik tanpa balasan, jauh lebih pendek dari batas diam default Traefik (180 detik). Jika Anda mengubah batas waktu entrypoint Traefik, jangan kurangi di bawah 60 detik.
+- **Header `Host` dan `Origin`** diteruskan utuh, jadi pemeriksaan asal dan passkey berjalan normal selama `PCS_DOMAIN` dan `PCS_ORIGIN` sama dengan domain di Dokploy.
+- **Satu domain, satu aplikasi.** Jangan pasang dua aplikasi di domain yang sama.
+- Server menolak start jika `PCS_TRUSTED_PROXIES` berisi nilai yang bukan alamat atau CIDR. Lihat tab **Logs** bila container terus restart.
+
+### D.12 Masalah umum di Dokploy
+
+| Gejala | Penyebab yang paling mungkin | Yang dilakukan |
+|---|---|---|
+| Dokploy gagal mengunduh image (`denied` atau `unauthorized`) | Package masih private, atau token salah | Ulangi D.2 |
+| Container restart terus, log menyebut `permission denied` di `/data` | Bind Mount dengan pemilik salah | Pakai Volume Mount (D.5) atau `chown` ke UID 10001 |
+| Log menyebut `PCS_DOMAIN` kosong | Env belum disimpan, atau belum Deploy ulang | Isi env, Save, lalu Deploy |
+| Browser menampilkan sertifikat salah atau `404 page not found` | Domain belum dibuat di tab Domains, DNS belum benar, atau port container bukan 8080 | Cek D.6 |
+| Passkey gagal, atau semua POST ditolak `403` | `PCS_ORIGIN` tidak sama dengan alamat yang dibuka di browser | Samakan, lalu Deploy ulang |
+| Setelah beberapa salah login, **semua** orang terkunci | `PCS_TRUSTED_PROXIES` kosong atau tidak mencakup alamat Traefik | Isi seperti D.4 |
+| `pcserver: command not found` di terminal | Terminal dibuka di host, bukan di container aplikasi | Buka tab **Terminal** milik aplikasi itu |
+
+Daftar cek akhir ada di Bagian 13 (lewati yang khusus ufw dan SSH jika Dokploy sudah mengurusnya), ditambah di sini: `/healthz` menjawab `ok` lewat HTTPS, `PCS_TRUSTED_PROXIES` terisi, volume `/data` terpasang, satu salinan backup sudah dipindahkan ke luar VPS.
+
+---
+
+## Cara alternatif: file program dan systemd (Bagian 1 sampai 13)
+
+Bagian di bawah ini untuk VPS tanpa Dokploy: program dikompilasi di PC, disalin ke VPS, dan dijalankan oleh systemd. Jika Anda memakai Dokploy, lewati semuanya kecuali perlu referensi (misalnya Bagian 10.5 untuk memulihkan).
+
+---
+
 ## Bagian 1. Yang Anda perlukan
 
 1. **Satu VPS** dengan Linux Ubuntu 24.04 LTS atau Debian 12, RAM minimal 1 GB, dan akses SSH.
@@ -383,7 +578,7 @@ Jawabannya harus `ok`.
 
 ### 8.5 Hal yang perlu diketahui di cara B
 
-- Server membaca alamat asli pengunjung dari header `X-Forwarded-For` hanya jika koneksi datang dari `127.0.0.1`. Jadi batas percobaan masuk per alamat IP tetap bekerja.
+- Server membaca alamat asli pengunjung dari header `X-Forwarded-For` hanya jika koneksi datang dari proxy tepercaya. Secara default itu hanya `127.0.0.1`; ubah dengan `PCS_TRUSTED_PROXIES` (daftar CIDR) bila proxy Anda ada di alamat lain. Jadi batas percobaan masuk per alamat IP tetap bekerja.
 - Jangan ubah `127.0.0.1:8443` menjadi `:8443`. Itu akan membuka server langsung ke internet tanpa HTTPS.
 - Untuk kembali ke cara A, hentikan Caddy atau nginx, lalu ubah `PCS_TLS_MODE=autocert` dan `PCS_HTTPS_ADDR=:443`. Jalankan `sudo systemctl restart pcserver`.
 

@@ -104,9 +104,9 @@ func (s *Service) Mount(mux *http.ServeMux) {
 	mux.HandleFunc("GET /auth/session", s.session)
 }
 
-// ClientIP is the caller's address. X-Forwarded-For is trusted only in proxy
-// mode and only from a loopback peer, and then the right-most entry is used
-// (the one the local proxy appended).
+// ClientIP is the caller's address. In proxy mode cmd/pcserver's trustProxy has
+// normally rewritten RemoteAddr already (PCS_TRUSTED_PROXIES); this is a second
+// layer for a loopback peer.
 func (s *Service) ClientIP(r *http.Request) string { return ClientIP(s.d.Cfg.TLSMode, r) }
 
 // ClientIP returns the caller's address for rate limits and logs.

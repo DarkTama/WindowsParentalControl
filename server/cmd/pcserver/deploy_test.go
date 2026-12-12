@@ -84,26 +84,86 @@ func TestUnitFileHardening(t *testing.T) {
 	}
 }
 
-func TestTrustProxyOnlyFromLoopback(t *testing.T) {
-	var seen string
-	h := trustProxy(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { seen = r.RemoteAddr }))
-
-	// Local Caddy or nginx: the last X-Forwarded-For entry is the visitor.
-	r := httptest.NewRequest("GET", "/", nil)
-	r.RemoteAddr = "127.0.0.1:50000"
-	r.Header.Set("X-Forwarded-For", "198.51.100.1, 198.51.100.7")
-	h.ServeHTTP(httptest.NewRecorder(), r)
-	if seen != "198.51.100.7:0" {
-		t.Fatalf("loopback peer: RemoteAddr %q", seen)
+func runTrust(t *testing.T, trustedEnv, peer string, xff ...string) string {
+	t.Helper()
+	nets, err := parseTrustedProxies(trustedEnv)
+	if err != nil {
+		t.Fatal(err)
 	}
-
-	// Someone who reaches the port directly cannot choose their address.
-	r = httptest.NewRequest("GET", "/", nil)
-	r.RemoteAddr = "203.0.113.50:4000"
-	r.Header.Set("X-Forwarded-For", "192.0.2.1")
+	var seen string
+	h := trustProxy(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { seen = r.RemoteAddr }), nets)
+	r := httptest.NewRequest("GET", "/", nil)
+	r.RemoteAddr = peer
+	for _, v := range xff {
+		r.Header.Add("X-Forwarded-For", v)
+	}
 	h.ServeHTTP(httptest.NewRecorder(), r)
-	if seen != "203.0.113.50:4000" {
-		t.Fatalf("remote peer: RemoteAddr %q", seen)
+	return seen
+}
+
+func TestTrustProxyOnlyFromLoopbackByDefault(t *testing.T) {
+	// Local Caddy or nginx: the last X-Forwarded-For entry is the visitor.
+	if got := runTrust(t, "", "127.0.0.1:50000", "198.51.100.1, 198.51.100.7"); got != "198.51.100.7:0" {
+		t.Fatalf("loopback peer: RemoteAddr %q", got)
+	}
+	if got := runTrust(t, "", "[::1]:50000", "198.51.100.7"); got != "198.51.100.7:0" {
+		t.Fatalf("ipv6 loopback peer: RemoteAddr %q", got)
+	}
+	// Someone who reaches the port directly cannot choose their address.
+	if got := runTrust(t, "", "203.0.113.50:4000", "192.0.2.1"); got != "203.0.113.50:4000" {
+		t.Fatalf("remote peer: RemoteAddr %q", got)
+	}
+	// A Docker-network peer is not trusted unless configured.
+	if got := runTrust(t, "", "172.18.0.2:4000", "192.0.2.1"); got != "172.18.0.2:4000" {
+		t.Fatalf("docker peer without config: RemoteAddr %q", got)
+	}
+}
+
+func TestTrustProxyDockerRange(t *testing.T) {
+	const env = "10.0.0.0/8, 172.16.0.0/12,192.168.0.0/16"
+	// Traefik (172.18.0.2) saw the visitor and appended it.
+	if got := runTrust(t, env, "172.18.0.2:4000", "198.51.100.7"); got != "198.51.100.7:0" {
+		t.Fatalf("one hop: %q", got)
+	}
+	// The visitor forged a leading entry; only the right-most untrusted one counts.
+	if got := runTrust(t, env, "172.18.0.2:4000", "192.0.2.99, 198.51.100.7"); got != "198.51.100.7:0" {
+		t.Fatalf("forged entry: %q", got)
+	}
+	// Another trusted hop (e.g. a CDN-free second proxy) is skipped.
+	if got := runTrust(t, env, "172.18.0.2:4000", "198.51.100.7, 10.1.2.3"); got != "198.51.100.7:0" {
+		t.Fatalf("skip trusted hop: %q", got)
+	}
+	// Several header lines are read as one list.
+	if got := runTrust(t, env, "172.18.0.2:4000", "192.0.2.99", "198.51.100.7"); got != "198.51.100.7:0" {
+		t.Fatalf("two header lines: %q", got)
+	}
+	// Only trusted entries, or garbage, or no header: keep the peer.
+	if got := runTrust(t, env, "172.18.0.2:4000", "10.9.9.9"); got != "172.18.0.2:4000" {
+		t.Fatalf("all trusted: %q", got)
+	}
+	if got := runTrust(t, env, "172.18.0.2:4000", "not-an-ip"); got != "172.18.0.2:4000" {
+		t.Fatalf("garbage: %q", got)
+	}
+	if got := runTrust(t, env, "172.18.0.2:4000"); got != "172.18.0.2:4000" {
+		t.Fatalf("no header: %q", got)
+	}
+	// A public peer is still not trusted with this list.
+	if got := runTrust(t, env, "203.0.113.50:4000", "192.0.2.1"); got != "203.0.113.50:4000" {
+		t.Fatalf("public peer: %q", got)
+	}
+}
+
+func TestParseTrustedProxies(t *testing.T) {
+	if _, err := parseTrustedProxies("10.0.0.1, fd00::/8"); err != nil {
+		t.Fatalf("single IP and v6 CIDR: %v", err)
+	}
+	for _, bad := range []string{"10.0.0.0/33", "nonsense", "10.0.0.0/8,x"} {
+		if _, err := parseTrustedProxies(bad); err == nil {
+			t.Errorf("%q should be rejected", bad)
+		}
+	}
+	if _, err := parseTrustedProxies(" , "); err == nil {
+		t.Error("only separators should be rejected")
 	}
 }
 
