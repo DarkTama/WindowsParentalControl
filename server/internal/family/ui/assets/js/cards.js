@@ -17,6 +17,7 @@ const STATE_TONE = Object.freeze({
   cancelled: 'neutral',
   dropped: 'neutral',
   expired: 'neutral',
+  superseded: 'neutral',
 });
 
 // Every state the server can store, so the chip never shows a raw value.
@@ -85,7 +86,20 @@ export function cardDetail(card) {
     childName: typeof p.childName === 'string' ? p.childName : '',
     deviceName: typeof p.deviceName === 'string' ? p.deviceName : '',
     oldDeviceName: typeof p.oldDeviceName === 'string' ? p.oldDeviceName : '',
+    linkedAt: Number.isFinite(Number(p.linkedAt)) && Number(p.linkedAt) > 0 ? Number(p.linkedAt) : null,
   };
+}
+
+// formatLinkedAt shows when a phone was scanned (unix seconds) as a local date and time,
+// so two cards for the same child can be told apart. '' when the time is unknown.
+export function formatLinkedAt(seconds, locale) {
+  const n = Number(seconds);
+  if (!Number.isFinite(n) || n <= 0) return '';
+  try {
+    return new Date(n * 1000).toLocaleString(locale || undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  } catch (e) {
+    return new Date(n * 1000).toISOString().slice(0, 16).replace('T', ' ');
+  }
 }
 
 // partialError checks an admin's partial approval before it is sent.

@@ -57,12 +57,12 @@ func TestMigration005OnEmptyDatabase(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if v, _ := db.SchemaVersion(); v != 5 {
-		t.Fatalf("schema_version %d, want 5", v)
+	if v, _ := db.SchemaVersion(); v != 6 {
+		t.Fatalf("schema_version %d, want 6", v)
 	}
 	for _, tbl := range []string{"chat_person", "chat_conv", "chat_member", "chat_msg", "chat_image", "chat_push", "chat_person_pref", "server_kv", "fam_card", "fam_snapshot", "fam_ask_dedupe"} {
 		var n int
-		if err := db.QueryRow(`SELECT COUNT(*) FROM `+tbl).Scan(&n); err != nil || n != 0 {
+		if err := db.QueryRow(`SELECT COUNT(*) FROM ` + tbl).Scan(&n); err != nil || n != 0 {
 			t.Fatalf("table %s: rows %d err %v", tbl, n, err)
 		}
 	}

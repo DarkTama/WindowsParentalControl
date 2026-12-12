@@ -9,7 +9,7 @@
 import { t, loadI18n } from './i18n.js';
 import { makeApi } from './api.js';
 import {
-  cardButtons, cardDetail, cardTitleKey, decideBody, partialError, reasonError, stateChip, isTime,
+  cardButtons, cardDetail, cardTitleKey, formatLinkedAt, decideBody, partialError, reasonError, stateChip, isTime,
 } from './cards.js';
 import { remainingView, countdownParts, weekRows, localDate, hhmm } from './timeleft.js';
 import { qrSvg } from './qr.js';
@@ -99,6 +99,7 @@ export function renderCard({ payload, role, pcOnline, api, onChanged }) {
   if (detail.targetDate) facts.push(t('fam.card.date', { date: detail.targetDate }));
   if (detail.deviceName) facts.push(t('fam.card.device', { name: detail.deviceName }));
   if (detail.oldDeviceName) facts.push(t('fam.card.oldDevice', { name: detail.oldDeviceName }));
+  if (detail.linkedAt) facts.push(t('fam.card.linkedAt', { when: formatLinkedAt(detail.linkedAt, document.documentElement.lang) }));
   if (detail.reason) facts.push(t('fam.card.reason', { reason: detail.reason }));
   if (detail.declineReason) facts.push(t('fam.card.declineReason', { reason: detail.declineReason }));
   const notice = h('p', { className: 'muted small', hidden: true });

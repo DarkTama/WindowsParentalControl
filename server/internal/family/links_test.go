@@ -278,7 +278,7 @@ func TestPendingNeverAuthenticatesAndExpiresAfterSevenDays(t *testing.T) {
 	if w := lr.do(cred{device: c2}, "GET", "/api/chat/me", ""); w.Code != 401 {
 		t.Fatalf("pending on /api/chat/me: %d", w.Code)
 	}
-	if w := lr.do(cred{device: c2}, "GET", "/api/vps/link/status", ""); w.Code != 200 || !strings.Contains(w.Body.String(), "Menunggu persetujuan") {
+	if w := lr.do(cred{device: c2}, "GET", "/api/vps/link/status", ""); w.Code != 200 || !strings.Contains(w.Body.String(), `"status":"pending"`) {
 		t.Fatalf("link status: %d %s", w.Code, w.Body)
 	}
 
@@ -292,7 +292,7 @@ func TestPendingNeverAuthenticatesAndExpiresAfterSevenDays(t *testing.T) {
 	if state != "expired" {
 		t.Fatalf("card state=%s, want expired", state)
 	}
-	if w := lr.do(cred{device: c2}, "GET", "/api/vps/link/status", ""); !strings.Contains(w.Body.String(), `"status":"unlinked"`) {
+	if w := lr.do(cred{device: c2}, "GET", "/api/vps/link/status", ""); !strings.Contains(w.Body.String(), `"status":"expired"`) {
 		t.Fatalf("expired link status: %s", w.Body)
 	}
 }
