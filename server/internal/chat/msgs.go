@@ -55,6 +55,7 @@ type MsgView struct {
 	ClientID  string          `json:"clientId,omitempty"` // only on the sender's own messages
 	CreatedAt int64           `json:"createdAt"`
 	Deleted   bool            `json:"deleted,omitempty"`
+	DeletedAt int64           `json:"deletedAt,omitempty"`
 	DeletedBy int64           `json:"deletedBy,omitempty"`
 	Original  string          `json:"original,omitempty"`
 }
@@ -86,7 +87,7 @@ func (c *Core) View(p Principal, m Message) MsgView {
 		v.ClientID = m.ClientID
 	}
 	if m.DeletedAt != 0 {
-		v.Deleted, v.DeletedBy = true, m.DeletedBy
+		v.Deleted, v.DeletedAt, v.DeletedBy = true, m.DeletedAt, m.DeletedBy
 		if da, ok := c.env.Policy.(DeleteAware); ok && da.ShowOriginal(p, m) && len(m.Payload) > 0 {
 			var o struct {
 				Original string `json:"original"`
@@ -161,7 +162,10 @@ func (c *Core) afterPost(ctx context.Context, m Message) {
 }
 
 func (c *Core) pushMessage(ctx context.Context, m Message) {
-	if c.env.Pusher == nil {
+	// When EnablePush is active and Pusher is the Notifier itself, FireMessage
+	// already ran Notifier.HandleMessage (with presence, quiet hours, and 10s
+	// coalescing), so do not bypass it with an uncoalesced direct Notify.
+	if c.env.Pusher == nil || (c.notifier != nil && c.env.Pusher == c.notifier) {
 		return
 	}
 	rows, err := c.env.DB.QueryContext(ctx, `SELECT m.person_id FROM chat_member m JOIN chat_person p ON p.id=m.person_id
@@ -231,68 +235,69 @@ func (c *Core) handleSend(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &req) {
 		return
 	}
-	ctx := r.Context()
+	m, status, code, retryAfter := c.sendMessage(r.Context(), p, req)
+	if code != "" {
+		if retryAfter > 0 {
+			w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
+		}
+		fail(w, status, code)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"msg": c.View(p, m)})
+}
+
+// sendMessage validates, stores and delivers one user message. Both REST and
+// the WebSocket send frame call it so idempotency, permissions, limits and
+// hooks behave identically.
+func (c *Core) sendMessage(ctx context.Context, p Principal, req sendReq) (Message, int, string, int) {
 	if req.Kind == "" {
 		req.Kind = "text"
 	}
 	// Membership first: a conversation the caller cannot read does not exist for them.
 	if !c.CanRead(ctx, p, req.Conv) {
-		fail(w, http.StatusNotFound, "not_found")
-		return
+		return Message{}, http.StatusNotFound, "not_found", 0
 	}
 	cv, err := c.Conv(ctx, req.Conv)
 	if err != nil {
-		fail(w, http.StatusNotFound, "not_found")
-		return
+		return Message{}, http.StatusNotFound, "not_found", 0
 	}
 	mem, err := c.Member(ctx, req.Conv, p.PersonID)
 	if err != nil || mem == nil {
-		fail(w, http.StatusNotFound, "not_found")
-		return
+		return Message{}, http.StatusNotFound, "not_found", 0
 	}
 	if !c.env.Policy.CanPost(p, cv, mem) {
-		fail(w, http.StatusForbidden, "forbidden")
-		return
+		return Message{}, http.StatusForbidden, "forbidden", 0
 	}
 	if !msgClientIDRe.MatchString(req.ClientID) {
-		fail(w, http.StatusBadRequest, "bad_client_id")
-		return
+		return Message{}, http.StatusBadRequest, "bad_client_id", 0
 	}
 	kind, known := LookupKind(req.Kind)
 	if !known || !userKind(req.Kind) {
-		fail(w, http.StatusBadRequest, "bad_kind")
-		return
+		return Message{}, http.StatusBadRequest, "bad_kind", 0
 	}
 	if !utf8.ValidString(req.Body) || utf8.RuneCountInString(req.Body) > c.env.Limits.MessageChars {
-		fail(w, http.StatusBadRequest, "too_long")
-		return
+		return Message{}, http.StatusBadRequest, "too_long", 0
 	}
 	if len(req.Payload) > 4096 || (len(req.Payload) > 0 && !json.Valid(req.Payload)) {
-		fail(w, http.StatusBadRequest, "bad_payload")
-		return
+		return Message{}, http.StatusBadRequest, "bad_payload", 0
 	}
 	if kind.Validate != nil {
 		if err := kind.Validate(req.Body, req.Payload); err != nil {
-			fail(w, http.StatusBadRequest, "bad_message")
-			return
+			return Message{}, http.StatusBadRequest, "bad_message", 0
 		}
 	}
 	if req.Kind == "image" && req.ImageID == "" {
-		fail(w, http.StatusBadRequest, "image_required")
-		return
+		return Message{}, http.StatusBadRequest, "image_required", 0
 	}
 	if req.ImageID != "" && req.Kind != "image" {
-		fail(w, http.StatusBadRequest, "bad_image")
-		return
+		return Message{}, http.StatusBadRequest, "bad_image", 0
 	}
 	// A retry returns the stored message without using up a rate-limit token.
 	if old, err := scanMsg(c.env.DB.QueryRowContext(ctx, `SELECT `+msgCols+` FROM chat_msg WHERE sender_id=? AND client_id=?`, p.PersonID, req.ClientID)); err == nil {
 		if old.ConvID != req.Conv {
-			fail(w, http.StatusConflict, "client_id_used")
-			return
+			return Message{}, http.StatusConflict, "client_id_used", 0
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"msg": c.View(p, old)})
-		return
+		return old, http.StatusOK, "", 0
 	}
 	reply := req.ReplyTo
 	if reply > 0 {
@@ -301,26 +306,22 @@ func (c *Core) handleSend(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, sql.ErrNoRows):
 			reply = 0 // already purged: send without the link
 		case err != nil:
-			fail(w, http.StatusInternalServerError, "server")
-			return
+			return Message{}, http.StatusInternalServerError, "server", 0
 		case rc != req.Conv:
-			fail(w, http.StatusBadRequest, "bad_reply")
-			return
+			return Message{}, http.StatusBadRequest, "bad_reply", 0
 		}
 	}
-	if !c.allowMessage(w, p.PersonID) {
-		return
+	if ok, secs := c.checkMessageRate(p.PersonID); !ok {
+		return Message{}, http.StatusTooManyRequests, "rate_limited", secs
 	}
 	// AttachImage is idempotent and uses its own statement, so it runs before the
 	// insert transaction (the database has one connection).
 	if req.ImageID != "" {
 		if err := c.AttachImage(ctx, req.ImageID, req.Conv, p.PersonID); err != nil {
 			if errors.Is(err, ErrImageNotAttachable) {
-				fail(w, http.StatusBadRequest, "bad_image")
-			} else {
-				fail(w, http.StatusInternalServerError, "server")
+				return Message{}, http.StatusBadRequest, "bad_image", 0
 			}
-			return
+			return Message{}, http.StatusInternalServerError, "server", 0
 		}
 	}
 	m, created, err := c.insertMessage(ctx, Message{
@@ -329,13 +330,12 @@ func (c *Core) handleSend(w http.ResponseWriter, r *http.Request) {
 	})
 	if err != nil {
 		c.env.Log.Warn("chat send failed", "err", err)
-		fail(w, http.StatusInternalServerError, "server")
-		return
+		return Message{}, http.StatusInternalServerError, "server", 0
 	}
 	if created {
 		c.afterPost(ctx, m)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"msg": c.View(p, m)})
+	return m, http.StatusOK, "", 0
 }
 
 func (c *Core) handleList(w http.ResponseWriter, r *http.Request) {
@@ -458,5 +458,8 @@ func (c *Core) handleDelete(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	m, _ = c.Message(ctx, m.ID)
+	if n, _ := res.RowsAffected(); n > 0 {
+		c.FireMessage(m)
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"msg": c.View(p, m)})
 }

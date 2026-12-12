@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"context"
 	"net/http"
 )
 
@@ -21,36 +22,39 @@ func (c *Core) handleRead(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &req) {
 		return
 	}
-	ctx := r.Context()
-	if !c.CanRead(ctx, p, req.Conv) {
-		fail(w, http.StatusNotFound, "not_found")
+	last, status, code := c.markRead(r.Context(), p, req.Conv, req.UpTo)
+	if code != "" {
+		fail(w, status, code)
 		return
 	}
-	mem, err := c.Member(ctx, req.Conv, p.PersonID)
+	writeJSON(w, http.StatusOK, map[string]any{"lastReadId": last})
+}
+
+func (c *Core) markRead(ctx context.Context, p Principal, convID, upTo int64) (int64, int, string) {
+	if !c.CanRead(ctx, p, convID) {
+		return 0, http.StatusNotFound, "not_found"
+	}
+	mem, err := c.Member(ctx, convID, p.PersonID)
 	if err != nil || mem == nil {
-		fail(w, http.StatusNotFound, "not_found")
-		return
+		return 0, http.StatusNotFound, "not_found"
 	}
-	if mem.Mode == ModeObserver || mem.Closed || req.UpTo <= 0 {
-		writeJSON(w, http.StatusOK, map[string]any{"lastReadId": mem.LastReadID})
-		return
+	if mem.Mode == ModeObserver || mem.Closed || upTo <= 0 {
+		return mem.LastReadID, http.StatusOK, ""
 	}
 	var newest int64
-	if err := c.env.DB.QueryRowContext(ctx, `SELECT COALESCE(MAX(id),0) FROM chat_msg WHERE conv_id=?`, req.Conv).Scan(&newest); err != nil {
-		fail(w, http.StatusInternalServerError, "server")
-		return
+	if err := c.env.DB.QueryRowContext(ctx, `SELECT COALESCE(MAX(id),0) FROM chat_msg WHERE conv_id=?`, convID).Scan(&newest); err != nil {
+		return 0, http.StatusInternalServerError, "server"
 	}
-	upTo := min(req.UpTo, newest)
+	clamped := min(upTo, newest)
 	res, err := c.env.DB.ExecContext(ctx, `UPDATE chat_member SET last_read_id=? WHERE conv_id=? AND person_id=? AND last_read_id<?`,
-		upTo, req.Conv, p.PersonID, upTo)
+		clamped, convID, p.PersonID, clamped)
 	if err != nil {
-		fail(w, http.StatusInternalServerError, "server")
-		return
+		return 0, http.StatusInternalServerError, "server"
 	}
 	last := mem.LastReadID
 	if n, _ := res.RowsAffected(); n > 0 {
-		last = upTo
-		c.FireRead(p.PersonID, req.Conv, upTo)
+		last = clamped
+		c.FireRead(p.PersonID, convID, clamped)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"lastReadId": last})
+	return last, http.StatusOK, ""
 }

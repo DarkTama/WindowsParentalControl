@@ -20,16 +20,26 @@ func newCoreState(c *Core) *coreState {
 	return &coreState{msgs: ratelimit.New(ratelimit.PerMinute(float64(n)), n)}
 }
 
-// allowMessage takes one send token for the person; on refusal it answers 429
-// with Retry-After and returns false.
-func (c *Core) allowMessage(w http.ResponseWriter, personID int64) bool {
+// checkMessageRate takes one send token for the person; on refusal it returns
+// false and the number of seconds to wait.
+func (c *Core) checkMessageRate(personID int64) (bool, int) {
 	ok, wait := c.state().msgs.Allow(strconv.FormatInt(personID, 10))
 	if ok {
-		return true
+		return true, 0
 	}
 	secs := int((wait + time.Second - 1) / time.Second)
 	if secs < 1 {
 		secs = 1
+	}
+	return false, secs
+}
+
+// allowMessage takes one send token for the person; on refusal it answers 429
+// with Retry-After and returns false.
+func (c *Core) allowMessage(w http.ResponseWriter, personID int64) bool {
+	ok, secs := c.checkMessageRate(personID)
+	if ok {
+		return true
 	}
 	w.Header().Set("Retry-After", strconv.Itoa(secs))
 	fail(w, http.StatusTooManyRequests, "rate_limited")

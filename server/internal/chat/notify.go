@@ -77,6 +77,9 @@ func (c *Core) EnablePush(svc *push.Service) *Notifier {
 		after: func(d time.Duration, f func()) func() bool { return time.AfterFunc(d, f).Stop },
 	}
 	c.notifier = n
+	if h := c.Hub(); h != nil {
+		n.SetPresence(h)
+	}
 	if c.env.Pusher == nil {
 		c.env.Pusher = n
 	}
