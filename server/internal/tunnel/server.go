@@ -33,6 +33,7 @@ type Server struct {
 
 	mu  sync.Mutex
 	cur *peer
+	wg  sync.WaitGroup // tunnel handlers and their call goroutines
 
 	queue *OfflineQueue
 }
@@ -121,6 +122,8 @@ func (s *Server) handleTunnel(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		return
 	}
+	s.wg.Add(1)
+	defer s.wg.Done()
 	ws.SetReadLimit(int64(s.d.Limits.MaxMessageBytes))
 	p := &peer{ws: ws, pcID: pcID, done: make(chan struct{}), reqs: map[string]chan Res{}, calls: map[string]chan Reply{}}
 	p.lastPong.Store(s.d.Now().UnixNano())
@@ -272,7 +275,8 @@ func (s *Server) readLoop(ctx context.Context, p *peer) {
 		case TypeCall:
 			var m Call
 			if json.Unmarshal(data, &m) == nil {
-				go s.onCall(ctx, p, m)
+				s.wg.Add(1)
+				go func() { defer s.wg.Done(); s.onCall(ctx, p, m) }()
 			}
 		case TypeAck:
 			var m Ack
@@ -440,6 +444,19 @@ func (s *Server) sendCall(ctx context.Context, p *peer, id, op string, args any)
 }
 
 // dropPC closes the live tunnel when it belongs to pcID (secret replaced).
+// shutdown closes the live tunnel and waits until its handler and call
+// goroutines have returned, so nothing reads the package hooks afterwards.
+func (s *Server) shutdown() {
+	s.mu.Lock()
+	p := s.cur
+	s.mu.Unlock()
+	if p != nil {
+		p.finish()
+		p.ws.CloseNow()
+	}
+	s.wg.Wait()
+}
+
 func (s *Server) dropPC(pcID string) {
 	s.mu.Lock()
 	p := s.cur

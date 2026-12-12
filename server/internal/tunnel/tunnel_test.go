@@ -41,12 +41,15 @@ func newEnv(t *testing.T, tweak func(*app.Deps)) *env {
 	if tweak != nil {
 		tweak(&d)
 	}
+	// Cleanups run last-registered first: shutdown, then ts.Close, then the hook reset,
+	// so no tunnel goroutine is still reading the hooks when they are cleared.
+	t.Cleanup(func() { Identify, CheckOrigin, OfflineHook, EnrolHook, OnHello, OnAck = nil, nil, nil, nil, nil, nil })
 	s := newServer(d)
 	mux := http.NewServeMux()
 	s.mount(mux)
 	ts := httptest.NewServer(mux)
 	t.Cleanup(ts.Close)
-	t.Cleanup(func() { Identify, CheckOrigin, OfflineHook, EnrolHook, OnHello, OnAck = nil, nil, nil, nil, nil, nil })
+	t.Cleanup(s.shutdown)
 	return &env{t: t, s: s, ts: ts}
 }
 
