@@ -107,6 +107,17 @@ export function makeAskSender(api) {
   };
 }
 
+// famSettingsPayload checks the admin's chat switch and day-off template before they go to the
+// PC (through the VPS). The PC and the VPS check again.
+export function famSettingsPayload({ chatEnabled, minutes, start, end } = {}) {
+  const m = Number(minutes);
+  if (!Number.isInteger(m) || m < 1 || m > MAX_ASK_MINUTES) return { ok: false, key: 'fam.err.minutesRange' };
+  if (!isTime(start) || !isTime(end) || timeToMinutes(start) >= timeToMinutes(end)) {
+    return { ok: false, key: 'fam.err.timeWindow' };
+  }
+  return { ok: true, body: { chatEnabled: Boolean(chatEnabled), dayoffTemplate: { minutes: m, start, end } } };
+}
+
 // Keys the family UI needs for the codes above; the i18n parity test checks them.
 export const ERROR_KEYS = Object.freeze(
   [...KNOWN_CODES.map((c) => 'error.' + c.replace(/\./g, '_')), 'error.generic'],

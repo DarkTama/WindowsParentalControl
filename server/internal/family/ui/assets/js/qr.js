@@ -1,5 +1,5 @@
 // QR code for the "Buat tautan HP" link. The encoder is the vendored qrcode.js;
-// this file only turns its module matrix into an SVG built with DOM APIs (no innerHTML),
+// this file only turns its module matrix into an SVG built with DOM calls only, never from a markup string,
 // so the page needs no canvas and the shape stays crisp at any size.
 
 import qrcode from './qrcode.js';

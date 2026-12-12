@@ -80,3 +80,20 @@ test('admin link creation sends the child sid only', async () => {
   assert.deepEqual(JSON.parse(r.calls[0].init.body), { childSid: 'S-9' });
   assert.equal(out.body.code, '123456');
 });
+
+test('family settings go to /api/fam/settings, and the payload is checked first', async () => {
+  const { famSettingsPayload } = await import('../../server/internal/family/ui/assets/js/asks.js');
+  const r = recorder(200, { chatEnabled: true });
+  const api = makeApi(r.fetchImpl);
+  await api.famSettings();
+  assert.equal(r.calls[0].url, '/api/fam/settings');
+  assert.equal(r.calls[0].init.method, 'GET');
+  const ok = famSettingsPayload({ chatEnabled: 1, minutes: '300', start: '08:00', end: '20:00' });
+  assert.deepEqual(ok, { ok: true, body: { chatEnabled: true, dayoffTemplate: { minutes: 300, start: '08:00', end: '20:00' } } });
+  await api.saveFamSettings(ok.body);
+  assert.equal(r.calls[1].url, '/api/fam/settings');
+  assert.equal(r.calls[1].init.method, 'POST');
+  assert.equal(JSON.parse(r.calls[1].init.body).dayoffTemplate.minutes, 300);
+  assert.equal(famSettingsPayload({ minutes: '0', start: '08:00', end: '20:00' }).key, 'fam.err.minutesRange');
+  assert.equal(famSettingsPayload({ minutes: '60', start: '20:00', end: '08:00' }).key, 'fam.err.timeWindow');
+});

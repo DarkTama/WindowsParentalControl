@@ -13,7 +13,7 @@ import {
 } from './cards.js';
 import { remainingView, countdownParts, weekRows, localDate, hhmm } from './timeleft.js';
 import { qrSvg } from './qr.js';
-import { ASK_KINDS, buildAsk, errorKey, newClientId, queuedAnswer } from './asks.js';
+import { ASK_KINDS, buildAsk, famSettingsPayload, errorKey, newClientId, queuedAnswer } from './asks.js';
 import { storageLevel, usedBarPercent, formatBytes, retentionPreview, RETENTION_CHOICES } from './storage.js';
 import { quietPayload, inQuietHours } from './quiet.js';
 
@@ -528,10 +528,21 @@ export async function mountAdminSettings(root, { api = makeApi() } = {}) {
   const pinHost = h('div', { className: 'stack' });
   const devicesHost = h('div', { className: 'stack' });
   let quiet = [];
+  const chatOn = h('input', { attrs: { type: 'checkbox' } });
+  const dayoffMinutes = minutesInput('', t('fam.set.dayoffMinutes'));
+  const dayoffStart = timeInput('', t('fam.set.dayoffStart'));
+  const dayoffEnd = timeInput('', t('fam.set.dayoffEnd'));
+  const famStatus = h('p', { className: 'notice', hidden: true, attrs: { role: 'status' } });
 
   root.replaceChildren(
     h('h2', { text: t('fam.set.title') }),
     status,
+    h('section', { className: 'panel' }, h('h3', { text: t('fam.set.famTitle') }),
+      h('p', { className: 'muted small', text: t('fam.set.famHint') }),
+      h('label', { className: 'field' }, chatOn, ' ', t('fam.set.chatEnabled')),
+      dayoffMinutes, dayoffStart, dayoffEnd,
+      h('button', { className: 'primary', text: t('fam.set.famSave'), on: { click: saveFam } }),
+      famStatus),
     h('section', { className: 'panel' }, h('h3', { text: t('fam.set.storage') }), storageHost),
     h('section', { className: 'panel' }, h('h3', { text: t('fam.set.retentionTitle') }), h('label', { className: 'field' }, t('fam.set.retention'), retention), retentionPreviewLine),
     h('section', { className: 'panel' }, h('h3', { text: t('fam.set.adminName') }), h('label', { className: 'field' }, t('fam.set.adminNameLabel'), adminName)),
@@ -545,6 +556,34 @@ export async function mountAdminSettings(root, { api = makeApi() } = {}) {
     status.textContent = t(key);
     status.className = isError ? 'error' : 'notice';
     status.hidden = false;
+  }
+
+  async function loadFam() {
+    const res = await api.famSettings();
+    if (!res.ok) return;
+    const s = res.body || {};
+    chatOn.checked = Boolean(s.chatEnabled);
+    const d = s.dayoffTemplate || {};
+    dayoffMinutes.querySelector('input').value = d.minutes ?? '';
+    dayoffStart.querySelector('input').value = d.start ?? '';
+    dayoffEnd.querySelector('input').value = d.end ?? '';
+  }
+
+  // The PC owns both values: the VPS forwards, and says pc_offline when the PC is not there.
+  async function saveFam() {
+    const built = famSettingsPayload({
+      chatEnabled: chatOn.checked,
+      minutes: dayoffMinutes.querySelector('input').value,
+      start: dayoffStart.querySelector('input').value,
+      end: dayoffEnd.querySelector('input').value,
+    });
+    const key = built.ok ? null : built.key;
+    const res = built.ok ? await api.saveFamSettings(built.body) : null;
+    const failed = !built.ok || !res.ok;
+    famStatus.textContent = t(failed ? (key || errorKey(res.body && res.body.code)) : 'fam.set.famSaved');
+    famStatus.className = failed ? 'error' : 'notice';
+    famStatus.hidden = false;
+    if (!failed) await loadFam();
   }
 
   async function loadStorage() {
@@ -672,6 +711,6 @@ export async function mountAdminSettings(root, { api = makeApi() } = {}) {
   }
 
   retention.addEventListener('change', loadPreview);
-  await Promise.all([loadStorage(), loadSettings(), loadPins(), loadDevices()]);
-  return { refresh: () => Promise.all([loadStorage(), loadSettings(), loadPins(), loadDevices()]) };
+  await Promise.all([loadFam(), loadStorage(), loadSettings(), loadPins(), loadDevices()]);
+  return { refresh: () => Promise.all([loadFam(), loadStorage(), loadSettings(), loadPins(), loadDevices()]) };
 }
