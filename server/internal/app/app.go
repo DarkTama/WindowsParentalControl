@@ -12,6 +12,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/darktama/parentalcontrol/server/internal/config"
@@ -209,6 +210,45 @@ func SecurityHeadersFor(domain string, next http.Handler) http.Handler {
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "no-referrer")
 		h.Set("X-Frame-Options", "DENY")
+		// A CDN in front (Cloudflare) must never keep a copy: a cached sw.js or chat module kept phones on
+		// broken code for hours. These headers reach only the CDN; the browser still follows Cache-Control.
+		h.Set("CDN-Cache-Control", "no-store")
+		h.Set("Cloudflare-CDN-Cache-Control", "no-store")
+		setLangCookie(w, r)
 		next.ServeHTTP(w, r)
 	})
+}
+
+// defaultLang is the admin's language preset ("id" or "en"), sent by the PC
+// with fam.settings.set. Empty until the PC has said.
+var defaultLang atomic.Value
+
+// LangCookie is the cookie the VPS pages read for their default language. It
+// is not HttpOnly on purpose: the pages' scripts read it. A visitor's own
+// choice (localStorage pc.lang) still wins.
+const LangCookie = "pc_dl"
+
+// SetDefaultLang stores the admin's language; anything else than "en" is "id".
+func SetDefaultLang(l string) {
+	if l != "en" {
+		l = "id"
+	}
+	defaultLang.Store(l)
+}
+
+// DefaultLang is the admin's language, "" when unknown.
+func DefaultLang() string {
+	l, _ := defaultLang.Load().(string)
+	return l
+}
+
+func setLangCookie(w http.ResponseWriter, r *http.Request) {
+	l := DefaultLang()
+	if l == "" {
+		return
+	}
+	if c, err := r.Cookie(LangCookie); err == nil && c.Value == l {
+		return
+	}
+	http.SetCookie(w, &http.Cookie{Name: LangCookie, Value: l, Path: "/", MaxAge: 365 * 24 * 3600, Secure: true, SameSite: http.SameSiteLaxMode})
 }

@@ -2,7 +2,7 @@ import { el, clear } from '../dom.js';
 import { t } from '../i18n.js';
 import { BRAND } from '../brand.js';
 import { settingsSectionList } from '../registry.js';
-import { pushState, pushSupported, currentSubscription, enablePush, disablePush } from '../push.js';
+import { pushState, pushSupported, currentSubscription, enablePush, disablePush, testPush } from '../push.js';
 import { isStandalone, isIOSDevice } from '../install.js';
 import { openSheet, toast } from './sheet.js';
 
@@ -76,6 +76,17 @@ export function openSettings(ctx) {
             toast(t('chat.error.generic'), { kind: 'error' });
           }
         } }), el('span', { text: t('chat.push.hide_preview') })),
+        el('button', { type: 'button', class: 'btn', text: t('chat.push.test'), onclick: async (e) => {
+          e.currentTarget.disabled = true;
+          try {
+            const res = await testPush(win, ctx.api, t('chat.push.test_title'), t('chat.push.test_body'));
+            const msg = { sent: t('chat.push.test_sent'), gone: t('chat.push.test_gone'), not_subscribed: t('chat.push.test_not_subscribed') }[res] || t('chat.push.test_failed');
+            toast(msg, { kind: res === 'sent' ? 'info' : 'error' });
+          } catch {
+            toast(t('chat.push.test_failed'), { kind: 'error' });
+          }
+          build();
+        } }),
         el('button', { type: 'button', class: 'btn', text: t('chat.push.turn_off'), onclick: async () => {
           try {
             await disablePush(win, ctx.api);

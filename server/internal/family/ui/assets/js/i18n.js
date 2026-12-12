@@ -1,15 +1,16 @@
-// Strings for the family screens. Indonesian is the default; English when the browser asks for it.
+// Strings for the family screens. Language: the device's saved choice (pc.lang), then the admin's
+// preset (pc_dl cookie from the server), then Indonesian; never the browser's language.
 // The dictionaries are assets/i18n/{id,en}.json; a missing key shows the key itself.
 
 let dict = {};
 
-export function pickLang(nav = globalThis.navigator, storage = globalThis.localStorage) {
+export function pickLang(doc = globalThis.document, storage = globalThis.localStorage) {
   try {
     const saved = storage && storage.getItem('pc.lang');
     if (saved === 'en' || saved === 'id') return saved;
-  } catch (e) { /* no storage: follow the browser */ }
-  const l = String((nav && nav.language) || 'id').toLowerCase();
-  return l.startsWith('en') ? 'en' : 'id';
+  } catch (e) { /* no storage: use the admin's preset */ }
+  const m = doc && typeof doc.cookie === 'string' && /(?:^|;\s*)pc_dl=(en|id)(?:;|$)/.exec(doc.cookie);
+  return m ? m[1] : 'id';
 }
 
 export function t(key, vars) {

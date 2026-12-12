@@ -384,3 +384,29 @@ func TestKeyRouteAndRotation(t *testing.T) {
 		t.Fatalf("%v", out)
 	}
 }
+
+func TestPushTestSendsOnlyToTheCallersOwnSubscription(t *testing.T) {
+	e := newEnv(t, true)
+	*e.who = Principal{PersonID: e.admin.ID, CredentialID: "ca"}
+	body := `{"endpoint":"` + e.fake.URL + `/mine","keys":{"p256dh":"BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM","auth":"tBHItJI5svbpez7KI4CCXg"}}`
+	if call(e, "POST", "/api/chat/push/subscribe", body).Code != 204 {
+		t.Fatal("subscribe failed")
+	}
+	result := func(endpoint string) string {
+		w := call(e, "POST", "/api/chat/push/test", `{"endpoint":"`+endpoint+`","title":"T","body":"B"}`)
+		if w.Code != 200 {
+			t.Fatalf("test → %d", w.Code)
+		}
+		var out struct{ Result string }
+		json.Unmarshal(w.Body.Bytes(), &out)
+		return out.Result
+	}
+	if got := result(e.fake.URL + "/mine"); got != "sent" {
+		t.Fatalf("own subscription → %q", got)
+	}
+	// Another person cannot fire a test at someone else's browser.
+	*e.who = Principal{PersonID: e.kid.ID, CredentialID: "cb"}
+	if got := result(e.fake.URL + "/mine"); got != "not_subscribed" {
+		t.Fatalf("other person's subscription → %q", got)
+	}
+}

@@ -10,9 +10,10 @@ function pick() {
     const saved = localStorage.getItem('pc.lang');
     if (saved === 'en' || saved === 'id') return saved;
   } catch {
-    /* follow the browser */
+    /* use the admin's preset */
   }
-  return (navigator.language || 'id').toLowerCase().startsWith('en') ? 'en' : 'id';
+  const m = /(?:^|;\s*)pc_dl=(en|id)(?:;|$)/.exec(document.cookie || '');
+  return m ? m[1] : 'id';
 }
 
 const lang = pick();

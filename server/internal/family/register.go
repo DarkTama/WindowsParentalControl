@@ -34,6 +34,7 @@ func Register(mux *http.ServeMux, d app.Deps, core *chat.Core) {
 	if d.Now == nil {
 		d.Now = time.Now
 	}
+	LoadLanguage(d.DB)
 	env := core.Env()
 	pol := NewFamilyPolicy(d.DB, env.Limits.DeleteWindow)
 	env.Policy = pol

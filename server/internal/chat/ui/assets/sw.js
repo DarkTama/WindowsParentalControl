@@ -19,9 +19,13 @@ const OFFLINE_PAGE = '/v/assets/chat/offline.html';
 const sw = self;
 
 sw.addEventListener('install', (event) => {
-  // No skipWaiting here: the page shows "Perbarui" and asks for it.
+  // A new worker takes over at once (the page reloads itself once): asking first left phones on
+  // broken code for as long as nobody pressed the button.
   event.waitUntil(
-    sw.caches.open(CACHE_NAME).then((cache) => (PRECACHE.length ? cache.addAll(PRECACHE) : undefined)),
+    sw.caches
+      .open(CACHE_NAME)
+      .then((cache) => (PRECACHE.length ? cache.addAll(PRECACHE) : undefined))
+      .then(() => sw.skipWaiting()),
   );
 });
 

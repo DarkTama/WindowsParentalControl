@@ -17,7 +17,14 @@ export function backoffDelay(failures, { base = 1000, max = 30000, jitter = 0.2,
 export function createSocket({
   url,
   WebSocketCtor,
-  timers = { setTimeout, clearTimeout, setInterval, clearInterval },
+  // Wrapped, not the bare functions: called as timers.setTimeout(...) a browser throws
+  // "Illegal invocation" (this !== window), which killed the socket before it ever opened.
+  timers = {
+    setTimeout: (fn, ms) => setTimeout(fn, ms),
+    clearTimeout: (id) => clearTimeout(id),
+    setInterval: (fn, ms) => setInterval(fn, ms),
+    clearInterval: (id) => clearInterval(id),
+  },
   random = Math.random,
   onFrame = () => {},
   onState = () => {},

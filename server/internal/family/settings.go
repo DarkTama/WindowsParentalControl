@@ -17,11 +17,24 @@ import (
 type settingsArgs struct {
 	ChatEnabled    *bool           `json:"chatEnabled"`
 	DayoffTemplate *dayOffTemplate `json:"dayoffTemplate"`
+	Language       *string         `json:"language"`
 }
 
 var hhmm = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
 
 const kvChatEnabled = "chat_enabled"
+const kvLanguage = "language"
+
+// LoadLanguage puts the stored admin language into app.DefaultLang (at start).
+func LoadLanguage(db *store.DB) {
+	if db == nil {
+		return
+	}
+	var v string
+	if err := db.QueryRow(`SELECT v FROM server_kv WHERE k=?`, kvLanguage).Scan(&v); err == nil {
+		app.SetDefaultLang(v)
+	}
+}
 
 // ChatEnabled reports the admin's chat switch. Off until the PC says otherwise.
 func ChatEnabled(db *store.DB) bool {
@@ -48,6 +61,9 @@ func (f *familyService) handleSettingsOp(ctx context.Context, _ string, raw json
 		}
 		tmpl, _ = json.Marshal(t)
 	}
+	if a.Language != nil && *a.Language != "id" && *a.Language != "en" {
+		return nil, errors.New("bad_args")
+	}
 	const upsert = `INSERT INTO server_kv(k, v) VALUES(?, ?) ON CONFLICT(k) DO UPDATE SET v=excluded.v`
 	tx, err := f.d.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -68,8 +84,16 @@ func (f *familyService) handleSettingsOp(ctx context.Context, _ string, raw json
 			return nil, errors.New("server")
 		}
 	}
+	if a.Language != nil {
+		if _, err := tx.ExecContext(ctx, upsert, kvLanguage, *a.Language); err != nil {
+			return nil, errors.New("server")
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return nil, errors.New("server")
+	}
+	if a.Language != nil {
+		app.SetDefaultLang(*a.Language)
 	}
 	return map[string]bool{"ok": true}, nil
 }

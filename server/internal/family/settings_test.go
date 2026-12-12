@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -109,5 +110,38 @@ func TestAdminSettingsRouteForwardsToThePCAndKeepsItsAnswer(t *testing.T) {
 	w = fr.do(adm, "POST", "/api/fam/settings", `{"chatEnabled":false}`)
 	if w.Code != http.StatusServiceUnavailable || !strings.Contains(w.Body.String(), `"pc_offline"`) || !ChatEnabled(fr.db) {
 		t.Fatalf("offline: %d %s", w.Code, w.Body)
+	}
+}
+
+func TestSettingsOpStoresTheAdminLanguageAndPagesGetIt(t *testing.T) {
+	fr := newFamRig(t)
+	ctx := context.Background()
+	t.Cleanup(func() { app.SetDefaultLang("id") })
+	if _, err := fr.svc.handleSettingsOp(ctx, "pc", json.RawMessage(`{"language":"fr"}`)); err == nil {
+		t.Fatal("an unknown language was accepted")
+	}
+	if _, err := fr.svc.handleSettingsOp(ctx, "pc", json.RawMessage(`{"language":"en"}`)); err != nil {
+		t.Fatal(err)
+	}
+	app.SetDefaultLang("id")
+	LoadLanguage(fr.db) // as at start: the stored value comes back
+	if app.DefaultLang() != "en" {
+		t.Fatalf("stored language not loaded: %q", app.DefaultLang())
+	}
+	h := app.SecurityHeaders(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("GET", "/chat", nil))
+	if c := w.Header().Get("Set-Cookie"); !strings.Contains(c, app.LangCookie+"=en") || strings.Contains(strings.ToLower(c), "httponly") {
+		t.Fatalf("pages must get a script-readable language cookie, got %q", c)
+	}
+	if w.Header().Get("Cloudflare-CDN-Cache-Control") != "no-store" {
+		t.Fatal("a CDN must not keep copies")
+	}
+	r := httptest.NewRequest("GET", "/chat", nil)
+	r.AddCookie(&http.Cookie{Name: app.LangCookie, Value: "en"})
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if w.Header().Get("Set-Cookie") != "" {
+		t.Fatal("the cookie is not resent when the browser already has it")
 	}
 }

@@ -177,13 +177,12 @@ test('a push without a usable payload still shows one notification with the app 
   assert.equal(sw.shown[0].options.data.url, '/');
 });
 
-test('a new worker waits until the page asks for it', async () => {
+test('a new worker takes over as soon as it is installed', async () => {
+  // Waiting for a button press kept phones on broken code (project 5 field test).
   const sw = await importWorker();
   const install = fire(sw, 'install');
   await install.settled();
-  assert.equal(sw.log.skipWaiting, 0, 'install does not skip waiting by itself');
-  for (const fn of sw.listeners.message ?? []) fn({ data: { type: 'SKIP_WAITING' } });
-  assert.equal(sw.log.skipWaiting, 1);
+  assert.equal(sw.log.skipWaiting, 1, 'install skips waiting by itself');
 });
 
 test('network answers never reach the cache', async () => {

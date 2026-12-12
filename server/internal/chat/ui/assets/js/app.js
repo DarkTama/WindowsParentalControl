@@ -27,7 +27,7 @@ const CHAT_I18N = '/v/assets/chat/i18n';
 const FAM_I18N = '/v/assets/fam/i18n';
 const FAM_MODULE = '/v/assets/fam/js/main.js';
 
-const lang = pickLang(localStorage, navigator);
+const lang = pickLang(localStorage, document);
 document.documentElement.lang = lang;
 await loadStrings(lang, (...a) => fetch(...a), [CHAT_I18N, FAM_I18N]);
 document.title = BRAND.appName;
@@ -379,6 +379,7 @@ store.subscribe(() => {
 document.addEventListener('visibilitychange', () => {
   sendFocus();
   if (document.visibilityState === 'visible') {
+    if (workerReg) workerReg.update().catch(() => {});
     if (socket) socket.reconnectNow();
     syncAll().then(flush);
   }
@@ -393,25 +394,21 @@ setInterval(() => {
 
 // ---- service worker ----
 
+let workerReg = null;
+
 async function startWorker() {
   if (!('serviceWorker' in navigator)) return;
   try {
-    const reg = await navigator.serviceWorker.register('/sw.js', { type: 'module', scope: '/' });
-    const offer = (worker) => toast(t('chat.update.available'), { ms: 0, action: { label: t('chat.update.apply'), run: () => worker.postMessage({ type: 'SKIP_WAITING' }) } });
-    if (reg.waiting && navigator.serviceWorker.controller) offer(reg.waiting);
-    reg.addEventListener('updatefound', () => {
-      const w = reg.installing;
-      if (!w) return;
-      w.addEventListener('statechange', () => {
-        if (w.state === 'installed' && navigator.serviceWorker.controller) offer(w);
-      });
-    });
+    // Only a page that already had a worker reloads when a new one takes over; the first install
+    // (clients.claim) must not reload a page the user just opened.
+    const hadController = Boolean(navigator.serviceWorker.controller);
     let reloading = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (reloading) return;
+      if (!hadController || reloading) return;
       reloading = true;
       location.reload();
     });
+    workerReg = await navigator.serviceWorker.register('/sw.js', { type: 'module', scope: '/', updateViaCache: 'none' });
   } catch {
     /* no worker: the chat works, just without the offline page and push */
   }

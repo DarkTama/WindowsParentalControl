@@ -1508,6 +1508,8 @@ public sealed class WebServerHost : BackgroundService
                 linkFreeMinutes = SettingsRepository.GetLinkFreeMinutes(),
                 linkCoverIdleMinutes = SettingsRepository.GetLinkCoverIdleMinutes(),
                 chatEnabled = SettingsRepository.Get("chat_enabled", "false") == "true",
+                // The VPS pages (chat, link, sign-in) default to the admin's language unless a visitor picked one.
+                language = SettingsRepository.Get(SettingsRepository.KeyLanguagePreset, "id") == "en" ? "en" : "id",
                 dayoffTemplate = new { minutes = dayoff.Minutes, start = dayoff.Start, end = dayoff.End },
                 vpsAlertMinutes = SettingsInput.GetVpsAlertMinutes(),
                 viaVps = ctx.TunnelIdentity() is { Role: "admin" }
@@ -1529,7 +1531,8 @@ public sealed class WebServerHost : BackgroundService
                     return Results.BadRequest(new { error });
                 }
 
-                if ((doc.RootElement.TryGetProperty("chatEnabled", out _) || doc.RootElement.TryGetProperty("dayoffTemplate", out _))
+                if ((doc.RootElement.TryGetProperty("chatEnabled", out _) || doc.RootElement.TryGetProperty("dayoffTemplate", out _)
+                     || doc.RootElement.TryGetProperty("languagePreset", out _))
                     && TunnelWorker.Current is { Connected: true } rpc)
                 {
                     _ = ForwardChatSettingsAsync(rpc);
@@ -1554,7 +1557,7 @@ public sealed class WebServerHost : BackgroundService
         await app.RunAsync(stoppingToken);
     }
 
-    /// <summary>Sends chat_enabled and the day-off template to the VPS: after a save, and on every tunnel welcome (a redeployed or
+    /// <summary>Sends chat_enabled, the language preset and the day-off template to the VPS: after a save, and on every tunnel welcome (a redeployed or
     /// offline VPS would otherwise keep a stale copy). Best effort.</summary>
     internal static async Task ForwardChatSettingsAsync(ITunnelRpc rpc)
     {
@@ -1565,6 +1568,8 @@ public sealed class WebServerHost : BackgroundService
             await rpc.CallAsync("fam.settings.set", new
             {
                 chatEnabled = SettingsRepository.Get("chat_enabled", "false") == "true",
+                // The VPS pages (chat, link, sign-in) default to the admin's language unless a visitor picked one.
+                language = SettingsRepository.Get(SettingsRepository.KeyLanguagePreset, "id") == "en" ? "en" : "id",
                 dayoffTemplate = new { minutes = dayoff.Minutes, start = dayoff.Start, end = dayoff.End }
             }, cts.Token);
         }

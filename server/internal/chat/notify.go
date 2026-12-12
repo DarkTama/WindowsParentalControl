@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -329,6 +330,7 @@ func init() {
 		mux.HandleFunc("POST /api/chat/push/subscribe", c.pushSubscribe)
 		mux.HandleFunc("DELETE /api/chat/push/subscribe", c.pushUnsubscribe)
 		mux.HandleFunc("POST /api/chat/push/prefs", c.pushPrefs)
+		mux.HandleFunc("POST /api/chat/push/test", c.pushTest)
 	})
 }
 
@@ -429,4 +431,53 @@ func (c *Core) pushPrefs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// pushTest sends one notification to this browser's own subscription, now, and
+// says what the push service answered, so "notifications don't arrive" can be
+// told apart from "the phone hides them". Only the caller's own subscription.
+func (c *Core) pushTest(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Endpoint string `json:"endpoint"`
+		Title    string `json:"title"`
+		Body     string `json:"body"`
+	}
+	p, ok := c.pushCaller(w, r, &in)
+	if !ok {
+		return
+	}
+	subs, err := c.notifier.svc.Subscriptions(r.Context(), p.PersonID)
+	if err != nil {
+		http.Error(w, "error", http.StatusInternalServerError)
+		return
+	}
+	var sub *push.Subscription
+	for i := range subs {
+		if subs[i].Endpoint == in.Endpoint {
+			sub = &subs[i]
+		}
+	}
+	if sub == nil {
+		writeJSON(w, http.StatusOK, map[string]string{"result": "not_subscribed"})
+		return
+	}
+	clip := func(s string, n int) string {
+		if r := []rune(s); len(r) > n {
+			return string(r[:n])
+		}
+		return s
+	}
+	payload := pushPayload(PushMessage{Title: clip(in.Title, 80), Body: clip(in.Body, 200), Tag: "pcchat-test", URL: "/"})
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
+	result := "sent"
+	switch err := c.notifier.svc.Send(ctx, *sub, payload); {
+	case err == nil:
+	case errors.Is(err, push.ErrGone):
+		result = "gone"
+		c.notifier.svc.Unsubscribe(r.Context(), p.PersonID, sub.Endpoint)
+	default:
+		result = "failed"
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"result": result})
 }

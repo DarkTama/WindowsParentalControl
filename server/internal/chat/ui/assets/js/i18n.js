@@ -1,17 +1,19 @@
-// Tiny i18n for the chat page. Indonesian is the default; English when the
-// browser or the saved choice (same key as the other VPS pages) says so.
+// Tiny i18n for the chat page. A choice saved on this device (pc.lang, shared
+// with the other VPS pages) wins; otherwise the admin's language preset, which
+// the server sends as the pc_dl cookie; otherwise Indonesian. Never the
+// browser's language: a phone set to English showed English to an Indonesian family.
 // Other folders (the family UI) add their own strings with addStrings().
 let dict = {};
 
-export function pickLang(storage, nav) {
+export function pickLang(storage, doc) {
   try {
     const saved = storage && storage.getItem('pc.lang');
     if (saved === 'en' || saved === 'id') return saved;
   } catch {
-    /* no storage: follow the browser */
+    /* no storage: use the admin's preset */
   }
-  const l = ((nav && nav.language) || 'id').toLowerCase();
-  return l.startsWith('en') ? 'en' : 'id';
+  const m = doc && typeof doc.cookie === 'string' && /(?:^|;\s*)pc_dl=(en|id)(?:;|$)/.exec(doc.cookie);
+  return m ? m[1] : 'id';
 }
 
 export function t(key, vars) {
