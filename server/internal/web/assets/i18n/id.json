@@ -84,5 +84,16 @@
   "unlinked.camUnsupported": "Browser ini tidak bisa memindai di halaman. Ketik kode 6 angka dari PC.",
   "unlinked.notOurs": "QR ini bukan kode Hubungkan HP dari PC. Coba lagi.",
   "unlinked.parent": "Saya orang tua, masuk",
-  "unlinked.note": "Kalau HP ini tadi sudah ditautkan lewat aplikasi kamera, tautannya tersimpan di browser lain. Pindai lagi dari halaman ini."
+  "unlinked.note": "Kalau HP ini tadi sudah ditautkan lewat aplikasi kamera, tautannya tersimpan di browser lain. Pindai lagi dari halaman ini.",
+  "unlinked.iosLead": "Di iPhone, pasang dulu aplikasinya ke layar utama:",
+  "unlinked.iosStep1": "Ketuk tombol Bagikan di Safari.",
+  "unlinked.iosStep2": "Pilih Tambah ke Layar Utama.",
+  "unlinked.iosStep3": "Buka aplikasi dari layar utama.",
+  "unlinked.iosNote": "Menghubungkan HP dilanjutkan di dalam aplikasi yang sudah dipasang, bukan di tab Safari ini.",
+  "link.install": "Pasang aplikasi",
+  "pc.title": "Membuka obrolan",
+  "pc.opening": "Membuka obrolan...",
+  "pc.invalid": "Tautan ini sudah kedaluwarsa. Buka lagi dari PC.",
+  "pc.tooMany": "Terlalu banyak percobaan. Coba lagi beberapa menit lagi.",
+  "pc.failed": "Gagal membuka obrolan. Coba lagi dari PC."
 }

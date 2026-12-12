@@ -5,6 +5,10 @@
 
 import { loadI18n, t } from "/v/assets/js/i18n.js";
 import { peek, redeem, REDIRECT_MS } from "/v/assets/js/linkflow.js";
+import { installButtonAfterLink } from "/v/assets/js/unlinkedlayout.js";
+import { captureInstallPrompt, isStandalone, isIOSDevice } from "/v/assets/chat/js/install.js";
+
+const installer = captureInstallPrompt(window);
 
 async function main() {
   await loadI18n();
@@ -43,7 +47,13 @@ async function main() {
       status.textContent = out.pending ? t("link.pending") : t("link.done", { name: childName });
       if (!out.pending) {
         document.getElementById("next").hidden = false;
-        setTimeout(() => location.replace("/request"), REDIRECT_MS);
+        const btn = document.getElementById("installBtn");
+        const env = { standalone: isStandalone(window), isIOS: isIOSDevice(navigator) };
+        const offer = () => { btn.hidden = !installButtonAfterLink({ hasPrompt: installer.has(), ...env }); };
+        offer();
+        window.addEventListener("beforeinstallprompt", () => setTimeout(offer, 0));
+        btn.addEventListener("click", async () => { await installer.prompt(); offer(); });
+        setTimeout(() => location.replace("/"), installer.has() ? REDIRECT_MS * 4 : REDIRECT_MS);
       }
       return;
     }

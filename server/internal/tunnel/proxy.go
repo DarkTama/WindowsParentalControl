@@ -110,11 +110,18 @@ func (s *Server) proxy(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		to := "/v/unlinked.html"
+		chat := chatOn()
 		switch id := identify(r); {
 		case id.Role == RoleAdmin:
 			to = "/admin"
+			if chat {
+				to = chatTarget(r, "/chat")
+			}
 		case id.Role == RoleChild && id.ChildSid != "":
 			to = "/request"
+			if chat {
+				to = chatTarget(r, "/chat")
+			}
 		}
 		redirect(w, r, to)
 		return
@@ -159,6 +166,12 @@ func (s *Server) proxy(w http.ResponseWriter, r *http.Request) {
 			} else {
 				redirect(w, r, "/v/unlinked.html")
 			}
+			return
+		}
+		// With chat on, the request page is the chat. Its API routes keep forwarding
+		// (the chat and the offline queue use them).
+		if path == "/request" && (r.Method == http.MethodGet || r.Method == http.MethodHead) && chatOn() {
+			redirect(w, r, chatTarget(r, "/chat"))
 			return
 		}
 	}
