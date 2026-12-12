@@ -66,6 +66,7 @@ db.prepare(`INSERT INTO admin_user(user_handle,created_at) VALUES(x'01',?)`).run
 db.prepare(`INSERT INTO admin_sessions(token_hash,created_at,expires_at) VALUES(?,?,?)`).run(H('ADMINTOKEN'), now(), now() + 86400);
 db.prepare(`INSERT INTO devices(device_id,pc_id,child_sid,key_hash,name,status,created_at,kind) VALUES('dev-kakak','pc1','S-KAKAK',?,'HP Kakak','active',?,'phone')`).run(H('KAKAKTOKEN'), now());
 db.exec(`INSERT INTO server_kv(k,v) VALUES('language','id') ON CONFLICT(k) DO UPDATE SET v='id'`);
+db.exec(`INSERT INTO server_kv(k,v) VALUES('admin_name','Bunda Rina') ON CONFLICT(k) DO UPDATE SET v='Bunda Rina'`);
 // The admin language is loaded at start: restart once so the seeded preset applies.
 server.kill(); await sleep(400); startServer();
 if (!(await healthy())) { console.error('FAIL: pcserver did not restart'); process.exit(1); }
@@ -104,6 +105,9 @@ try {
   const direct = me.convs.find((c) => c.kind === 'direct').id;
   await admin.goto(O + '/chat#/c/' + direct, 3000);
   await kid.goto(O + '/chat#/c/' + direct, 3000);
+  check('the child sees the admin by name with an Admin badge, never "Orang tua"',
+    Boolean(await kid.until(`document.body.innerText.includes('Bunda Rina') && [...document.querySelectorAll('.name-badge')].some(b => /admin/i.test(b.textContent))`, 5000))
+      && !/orang tua/i.test(await kid.evalJs('document.body.innerText')));
   check('admin socket upgrades (101)', admin.events.some((e) => e.method === 'Network.webSocketHandshakeResponseReceived' && e.params.response.status === 101));
   const live = 'halo live ' + randomBytes(3).toString('hex');
   await say(kid, live);

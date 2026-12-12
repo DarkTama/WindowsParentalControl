@@ -84,7 +84,13 @@ export async function launch(name, { lang = 'id-ID', mobile = true } = {}) {
     // Uncaught exceptions and console/CSP errors, minus expected network refusals.
     problems(mark = 0) {
       return events.slice(mark).flatMap((e) => {
-        if (e.method === 'Runtime.exceptionThrown') return ['exception: ' + (e.params.exceptionDetails.exception?.description || e.params.exceptionDetails.text)];
+        if (e.method === 'Runtime.exceptionThrown') {
+          const d = e.params.exceptionDetails;
+          const msg = d.exception?.description || d.text || '';
+          // Edge's own components message their extension pages; that is not the app.
+          if (/Receiving end does not exist/.test(msg)) return [];
+          return ['exception: ' + msg];
+        }
         if (e.method === 'Log.entryAdded' && e.params.entry.level === 'error') {
           const txt = e.params.entry.text + ' ' + (e.params.entry.url || '');
           if (/Failed to load resource/.test(txt)) return []; // refusals the test provokes (403, 404, 429)
