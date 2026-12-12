@@ -23,6 +23,9 @@ public static class SettingsRepository
     public const string KeyVpsSecret = "vps_secret";
     public const string KeyVpsNotifyNewSession = "vps_notify_new_session"; // default: true
     public const string KeyLinkRequiresApproval = "link_requires_approval"; // default: false
+    public const string KeyVpsAlertMinutes = "vps_alert_minutes"; // default: 5, 0 = off
+    public const string KeyVpsOutageSince = "vps_outage_since"; // ISO local time; empty when no outage
+    public const string KeyVpsOutageAlerted = "vps_outage_alerted"; // "true" once an outage alert was sent
 
     // Mandatory phone link (project 5). link_mode_<sid> is required|remind|off, default required.
     public const string KeyLinkModePrefix = "link_mode_";
@@ -85,6 +88,9 @@ public static class SettingsRepository
     public static bool IsVpsNotifyNewSessionEnabled() => Get(KeyVpsNotifyNewSession, "true") == "true";
 
     public static bool IsLinkApprovalRequired() => Get(KeyLinkRequiresApproval, "false") == "true";
+
+    public static int GetVpsAlertMinutes() =>
+        int.TryParse(Get(KeyVpsAlertMinutes), out var v) ? Math.Clamp(v, 0, 120) : 5;
 
     public static bool IsTelegramNotifySignInEnabled()
     {

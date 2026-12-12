@@ -21,6 +21,7 @@ builder.Services.AddHostedService<UsageMonitorWorker>();
 builder.Services.AddHostedService<TurnWorker>();
 builder.Services.AddHostedService<TelegramWorker>();
 builder.Services.AddHostedService<ParentalControl.Service.Tunnel.TunnelWorker>();
+builder.Services.AddHostedService<ParentalControl.Service.Tunnel.VpsHealthMonitor>();
 builder.Services.AddHostedService<WebServerHost>();
 if (WindowsServiceHelpers.IsWindowsService())
 {
