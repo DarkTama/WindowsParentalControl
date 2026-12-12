@@ -401,7 +401,6 @@
   "admin.apps.fail": "Daftar aplikasi belum bisa dimuat.",
   "request.turn.tab": "Minta giliran",
   "request.turn.me": "Saya:",
-  "request.turn.choose": "Pilih namamu dulu.",
   "request.turn.holder": "Sekarang dipakai: {user}",
   "request.turn.holder_none": "Tidak ada anak yang sedang memakai PC.",
   "request.turn.next": "Berikutnya: {user}",

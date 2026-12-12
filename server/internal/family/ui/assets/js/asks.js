@@ -87,6 +87,26 @@ export function queuedAnswer(resp) {
   return Boolean(resp && resp.queued === true);
 }
 
+// directConvId finds the child's chat with the admin, where an ask's pending card sits.
+// 0 when the chat list has none yet.
+export function directConvId(convs) {
+  const c = (convs || []).find((x) => x && x.kind === 'direct');
+  return c ? c.id : 0;
+}
+
+// makeAskSender is the outbox sender for kind 'ask'. The outbox item carries the form in
+// `payload`; its own clientId becomes the ask's clientId, so a retry after a lost answer
+// is the same ask. Throws what the shell's wrapSend understands: { network: true } holds
+// the line, anything else is final for that item.
+export function makeAskSender(api) {
+  return async (item) => {
+    const res = await api.ask({ ...item.payload, clientId: item.clientId });
+    if (res.ok) return { ask: res.body };
+    if (res.status === 0) throw { network: true, code: 'network' };
+    throw { status: res.status, code: res.body && res.body.code };
+  };
+}
+
 // Keys the family UI needs for the codes above; the i18n parity test checks them.
 export const ERROR_KEYS = Object.freeze(
   [...KNOWN_CODES.map((c) => 'error.' + c.replace(/\./g, '_')), 'error.generic'],

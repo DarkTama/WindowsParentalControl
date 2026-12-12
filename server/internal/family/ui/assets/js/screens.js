@@ -234,7 +234,10 @@ export function register(api) {
 
 // mountChildTime renders "Waktu & jadwal" for the child. It counts down on the phone only
 // while the PC is online and the snapshot is fresh; otherwise it shows "per HH:mm".
-export async function mountChildTime(root, { api = makeApi(), nowFn = () => new Date() } = {}) {
+// send/convId (optional): the chat shell's outbox. With both, an ask goes through the outbox, so
+// offline it shows one pending card in the chat that the real card replaces; without them it
+// is posted directly.
+export async function mountChildTime(root, { api = makeApi(), nowFn = () => new Date(), send: outboxSend, convId } = {}) {
   await loadI18n();
   const view = h('div', { className: 'time-view' });
   root.replaceChildren(view);
@@ -333,6 +336,18 @@ export async function mountChildTime(root, { api = makeApi(), nowFn = () => new 
           minutes: minutes.value, start: start.value, end: end.value, targetDate: date.value, reason: reason.value,
         }, clientId);
         if (!built.ok) return showError(built.key);
+        const conv = outboxSend && convId ? convId() : 0;
+        if (conv) {
+          const { clientId: _own, ...payload } = built.body; // the outbox assigns the id
+          try {
+            await outboxSend({ conv, kind: 'ask', payload });
+          } catch (e) {
+            return showError(errorKey(e && e.code));
+          }
+          sh.close();
+          askHost.replaceChildren(h('p', { className: 'notice', text: t('fam.ask.sent') }));
+          return;
+        }
         const res = await api.ask(built.body);
         if (res.ok) {
           sh.close();

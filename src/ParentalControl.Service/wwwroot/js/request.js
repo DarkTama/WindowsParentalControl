@@ -532,7 +532,6 @@ function startTurns(children) {
   turn = initTurn($('turnPanel'), {
     children,
     initialUser: state?.username ?? new URLSearchParams(location.search).get('user'),
-    onChoose: () => {},
     // A reloaded phone goes straight back to the request it is waiting on.
     onFirstLive: () => {
       activeTab = 'turn';
