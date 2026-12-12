@@ -354,12 +354,6 @@ func (c *Core) pushCaller(w http.ResponseWriter, r *http.Request, body any) (Pri
 	return p, true
 }
 
-func writeJSON(w http.ResponseWriter, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", "no-store")
-	json.NewEncoder(w).Encode(v)
-}
-
 func (c *Core) pushKey(w http.ResponseWriter, r *http.Request) {
 	p, ok := c.pushCaller(w, r, nil)
 	if !ok {
@@ -370,7 +364,7 @@ func (c *Core) pushKey(w http.ResponseWriter, r *http.Request) {
 	if ep := r.URL.Query().Get("endpoint"); ep != "" {
 		out["needsResubscribe"] = svc.NeedsResubscribe(r.Context(), p.PersonID, ep)
 	}
-	writeJSON(w, out)
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (c *Core) pushSubscribe(w http.ResponseWriter, r *http.Request) {
