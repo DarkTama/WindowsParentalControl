@@ -336,7 +336,7 @@ func TestRouteDecisions(t *testing.T) {
 	pc.serve(t, okRes)
 
 	// anon: admin html -> login, admin api -> 401, child routes -> unlinked
-	if r, _ := e.get("/admin", nil); r.StatusCode != 302 || r.Header.Get("Location") != "/v/login.html" {
+	if r, _ := e.get("/admin", nil); r.StatusCode != 302 || r.Header.Get("Location") != "/v/login.html?next=%2Fadmin" {
 		t.Fatalf("admin html: %d %s", r.StatusCode, r.Header.Get("Location"))
 	}
 	if r, _ := e.get("/api/admin/x", nil); r.StatusCode != 401 {

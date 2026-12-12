@@ -90,6 +90,7 @@ func Register(mux *http.ServeMux, d app.Deps) {
 func (s *Service) Mount(mux *http.ServeMux) {
 	s.wireTunnel()
 	web.Mount(mux)
+	mux.HandleFunc("GET /v/login.html", s.serveLogin)
 	mux.HandleFunc("GET /enroll", web.Page("enroll.html"))
 
 	lim := ratelimit.New(ratelimit.PerMinute(10), 10)
