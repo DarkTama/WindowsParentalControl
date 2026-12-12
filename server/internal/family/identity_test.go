@@ -50,8 +50,10 @@ func newRig(t *testing.T) *rig {
 		Cfg: config.Config{Origin: testOrigin, DeviceIdleDays: 180}, DB: db, Log: nil,
 		Limits: app.DefaultLimits(), Now: func() time.Time { return time.Unix(r.now.Load(), 0) },
 	}
-	prevHello, prevDefault, prevEnrol := tunnel.OnHello, devices.Default, auth.OnAdminEnrolled
-	t.Cleanup(func() { tunnel.OnHello, devices.Default, auth.OnAdminEnrolled = prevHello, prevDefault, prevEnrol })
+	prevHello, prevDefault, prevEnrol, prevCredGone := tunnel.OnHello, devices.Default, auth.OnAdminEnrolled, auth.OnCredentialGone
+	t.Cleanup(func() {
+		tunnel.OnHello, devices.Default, auth.OnAdminEnrolled, auth.OnCredentialGone = prevHello, prevDefault, prevEnrol, prevCredGone
+	})
 	devices.Default = devices.New(r.d)
 	r.mux = http.NewServeMux()
 	r.core = chat.Register(r.mux, &chat.Env{DB: db, Now: r.d.Now})

@@ -43,3 +43,7 @@ func (s *Service) AdminSession(r *http.Request) bool {
 // admin exist). The family layer sets it to create the admin's chat person.
 // Nil is fine.
 var OnAdminEnrolled func(ctx context.Context)
+
+// OnCredentialGone runs when an admin session or passkey is removed, so the
+// chat layer can drop its push subscriptions and close live sockets.
+var OnCredentialGone func(credentialID string)

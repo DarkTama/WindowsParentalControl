@@ -69,14 +69,15 @@ type UnreadArgs struct {
 
 // DeviceEntry is one entry of the devices.list reply.
 type DeviceEntry struct {
-	ID         string `json:"id"`
-	ChildSid   string `json:"childSid"`
-	ChildName  string `json:"childName"`
-	Name       string `json:"name"`
-	Kind       string `json:"kind"`   // phone | pc
-	Status     string `json:"status"` // active | pending | revoked
-	PersonID   *int64 `json:"personId"`
-	CreatedAt  int64  `json:"createdAt"`
-	LastSeenAt *int64 `json:"lastSeenAt"`
-	Revoked    bool   `json:"revoked"`
+	ID           string `json:"id"`
+	ChildSid     string `json:"childSid"`
+	ChildName    string `json:"childName"`
+	Name         string `json:"name"`
+	Kind         string `json:"kind"`   // phone | pc
+	Status       string `json:"status"` // active | pending | revoked
+	PersonID     *int64 `json:"personId"`
+	PendingSince *int64 `json:"pendingSince,omitempty"`
+	CreatedAt    int64  `json:"createdAt"`
+	LastSeenAt   *int64 `json:"lastSeenAt"`
+	Revoked      bool   `json:"revoked"`
 }

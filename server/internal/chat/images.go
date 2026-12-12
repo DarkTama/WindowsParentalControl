@@ -183,6 +183,10 @@ func (c *Core) handleImageUpload(w http.ResponseWriter, r *http.Request) {
 		imgErr(w, http.StatusUnauthorized, "unauthorized")
 		return
 	}
+	if p.NeedsPin {
+		imgErr(w, http.StatusLocked, "pin_required")
+		return
+	}
 	s := c.images()
 	select {
 	case s.sem <- struct{}{}:
@@ -388,6 +392,10 @@ func (c *Core) handleImageServe(w http.ResponseWriter, r *http.Request) {
 	p, ok := c.env.Authenticate(r)
 	if !ok {
 		imgErr(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+	if p.NeedsPin {
+		imgErr(w, http.StatusLocked, "pin_required")
 		return
 	}
 	id := r.PathValue("id")

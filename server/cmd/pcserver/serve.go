@@ -84,6 +84,11 @@ func serve(getenv func(string) string, stderr *os.File) int {
 
 	d := app.Deps{Cfg: cfg, DB: db, Log: log, Limits: app.DefaultLimits(), Now: time.Now}
 	handler := buildHandler(d)
+	sweepCtx, sweepCancel := context.WithCancel(context.Background())
+	defer sweepCancel()
+	if devices.Default != nil {
+		devices.Default.StartSweeper(sweepCtx)
+	}
 	if cfg.TLSMode == "proxy" {
 		trusted, err := parseTrustedProxies(getenv("PCS_TRUSTED_PROXIES"))
 		if err != nil {

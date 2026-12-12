@@ -27,7 +27,6 @@ const (
 // The core is built first with a default policy and no identity; the adapter
 // then fills those two fields of its Env, which the core reads on every call.
 func Register(mux *http.ServeMux, d app.Deps, core *chat.Core) {
-	_ = mux
 	if d.DB == nil {
 		return // a handler built without a database (a smoke test) has no chat to wire
 	}
@@ -46,4 +45,8 @@ func Register(mux *http.ServeMux, d app.Deps, core *chat.Core) {
 	// Backfill covers an install that already has an admin and children; this
 	// just makes sure the policy knows the admin and nothing is missing.
 	p.syncAll(context.Background())
+
+	registerLinks(mux, d, core)
+	registerPCSession(mux, d)
+	registerPIN(mux, d, core)
 }

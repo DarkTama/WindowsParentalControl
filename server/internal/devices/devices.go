@@ -35,6 +35,15 @@ const (
 	StatusRevoked = "revoked"
 )
 
+// Device kinds.
+const (
+	KindPhone = "phone"
+	KindPC    = "pc"
+)
+
+// PendingDeviceTTL is how long a pending phone waits for approval before expiring.
+const PendingDeviceTTL = 7 * 24 * time.Hour
+
 // RPC error codes (the text of the error the PC receives).
 const (
 	CodeDeviceCap  = "device_cap"
@@ -61,6 +70,21 @@ var RequireAdmin = func(next http.Handler) http.Handler {
 // Identify and for the tunnel's RPC dispatch (Handlers).
 var Default *Service
 
+// OnCredentialGone runs when a device is revoked or expires.
+var OnCredentialGone func(credentialID string)
+
+// PendingEvent describes a newly redeemed device awaiting parent approval.
+type PendingEvent struct {
+	DeviceID      string
+	PCID          string
+	ChildSid      string
+	ChildName     string
+	DeviceName    string
+	OldDeviceName string
+	PersonID      int64
+	ReplacesOld   bool
+}
+
 // Service is the linking and device logic.
 type Service struct {
 	d         app.Deps
@@ -69,6 +93,13 @@ type Service struct {
 
 	codeMu    sync.Mutex
 	codeFails map[string][]time.Time // failed code lookups per IP, within codeFailWindow
+
+	OnCredentialGone        func(credentialID string)
+	OnPending               func(ctx context.Context, ev PendingEvent)
+	OnApproved              func(ctx context.Context, deviceID string)
+	OnRevoked               func(ctx context.Context, deviceID string)
+	OnPendingExpired        func(ctx context.Context, deviceID string)
+	BeforeApproveRevokeHook func() error
 }
 
 // At most this many wrong codes per IP per window, then 429. Guessing 6 digits
@@ -168,87 +199,101 @@ func (s *Service) rpcLinkCreate(ctx context.Context, pcID string, raw json.RawMe
 	if err := json.Unmarshal(raw, &a); err != nil || a.ChildSid == "" {
 		return nil, &Error{CodeBadArgs}
 	}
+	return s.CreateLink(ctx, pcID, a.ChildSid, a.ChildName, a.RequireApproval, s.d.Limits.LinkToken)
+}
+
+// CreateLink generates a single-use link token and 6-digit code with lifetime ttl.
+func (s *Service) CreateLink(ctx context.Context, pcID, childSid, childName string, requireApproval bool, ttl time.Duration) (LinkCreateResult, error) {
+	if pcID == "" || childSid == "" {
+		return LinkCreateResult{}, &Error{CodeBadArgs}
+	}
+	if ttl <= 0 {
+		ttl = s.d.Limits.LinkToken
+	}
 	now := s.now().Unix()
 	tx, err := s.d.DB.BeginTx(ctx, nil)
 	if err != nil {
-		return nil, err
+		return LinkCreateResult{}, err
 	}
 	defer tx.Rollback()
 
-	if a.ChildName != "" {
+	if childName != "" {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO children(pc_id, sid, name) VALUES(?,?,?)
-			ON CONFLICT(pc_id, sid) DO UPDATE SET name=excluded.name`, pcID, a.ChildSid, a.ChildName); err != nil {
-			return nil, err
+			ON CONFLICT(pc_id, sid) DO UPDATE SET name=excluded.name`, pcID, childSid, childName); err != nil {
+			return LinkCreateResult{}, err
 		}
 	}
 	var n int
-	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM devices WHERE pc_id=? AND child_sid=? AND status IN ('active','pending')`,
-		pcID, a.ChildSid).Scan(&n); err != nil {
-		return nil, err
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM devices WHERE pc_id=? AND child_sid=? AND kind='phone' AND status IN ('active','pending')`,
+		pcID, childSid).Scan(&n); err != nil {
+		return LinkCreateResult{}, err
 	}
 	if n >= s.d.Limits.DevicesPerChild {
-		return nil, &Error{CodeDeviceCap}
+		return LinkCreateResult{}, &Error{CodeDeviceCap}
 	}
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM link_tokens WHERE pc_id=? AND child_sid=? AND created_at>?`,
-		pcID, a.ChildSid, now-3600).Scan(&n); err != nil {
-		return nil, err
+		pcID, childSid, now-3600).Scan(&n); err != nil {
+		return LinkCreateResult{}, err
 	}
 	if n >= s.d.Limits.LinkTokensPerHr {
-		return nil, &Error{CodeLinkRate}
+		return LinkCreateResult{}, &Error{CodeLinkRate}
 	}
 	// A new token replaces any older open one for this child.
 	if _, err := tx.ExecContext(ctx, `UPDATE link_tokens SET used_at=? WHERE pc_id=? AND child_sid=? AND used_at IS NULL`,
-		now, pcID, a.ChildSid); err != nil {
-		return nil, err
+		now, pcID, childSid); err != nil {
+		return LinkCreateResult{}, err
 	}
 	tok := newLinkToken()
-	exp := now + int64(s.d.Limits.LinkToken/time.Second)
+	exp := now + int64(ttl/time.Second)
 	// Unique among live tokens, so a code names exactly one of them.
 	var code, codeHash string
 	for i := 0; ; i++ {
 		if i == 50 {
-			return nil, &Error{CodeLinkRate}
+			return LinkCreateResult{}, &Error{CodeLinkRate}
 		}
 		code = newLinkCode()
 		codeHash = store.Hash(code)
 		var live int
 		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM link_tokens WHERE code_hash=? AND used_at IS NULL AND expires_at>?`,
 			codeHash, now).Scan(&live); err != nil {
-			return nil, err
+			return LinkCreateResult{}, err
 		}
 		if live == 0 {
 			break
 		}
 	}
 	appr := 0
-	if a.RequireApproval {
+	if requireApproval {
 		appr = 1
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO link_tokens(token_hash, pc_id, child_sid, created_at, expires_at, require_approval, code_hash)
-		VALUES(?,?,?,?,?,?,?)`, store.Hash(tok), pcID, a.ChildSid, now, exp, appr, codeHash); err != nil {
-		return nil, err
+		VALUES(?,?,?,?,?,?,?)`, store.Hash(tok), pcID, childSid, now, exp, appr, codeHash); err != nil {
+		return LinkCreateResult{}, err
 	}
 	if err := tx.Commit(); err != nil {
-		return nil, err
+		return LinkCreateResult{}, err
 	}
 	return LinkCreateResult{URL: s.d.Cfg.Origin + "/link#" + tok, Code: code, ExpiresAt: exp}, nil
 }
 
 // DeviceInfo is one entry of devices.list.
 type DeviceInfo struct {
-	ID         string `json:"id"`
-	ChildSid   string `json:"childSid"`
-	ChildName  string `json:"childName"`
-	Name       string `json:"name"`
-	Status     string `json:"status"`
-	CreatedAt  int64  `json:"createdAt"`
-	LastSeenAt *int64 `json:"lastSeenAt"`
-	Revoked    bool   `json:"revoked"`
+	ID           string `json:"id"`
+	ChildSid     string `json:"childSid"`
+	ChildName    string `json:"childName"`
+	Name         string `json:"name"`
+	Kind         string `json:"kind"`
+	Status       string `json:"status"`
+	PersonID     *int64 `json:"personId"`
+	PendingSince *int64 `json:"pendingSince,omitempty"`
+	CreatedAt    int64  `json:"createdAt"`
+	LastSeenAt   *int64 `json:"lastSeenAt"`
+	Revoked      bool   `json:"revoked"`
 }
 
 // List returns devices, newest first; pcID "" means every PC.
 func (s *Service) List(ctx context.Context, pcID string) ([]DeviceInfo, error) {
-	rows, err := s.d.DB.QueryContext(ctx, `SELECT d.device_id, d.child_sid, COALESCE(c.name,''), d.name, d.status, d.created_at, d.last_seen_at
+	rows, err := s.d.DB.QueryContext(ctx, `SELECT d.device_id, d.child_sid, COALESCE(c.name,''), d.name, d.kind, d.status, d.person_id, d.created_at, d.last_seen_at
 		FROM devices d LEFT JOIN children c ON c.pc_id=d.pc_id AND c.sid=d.child_sid
 		WHERE (?1='' OR d.pc_id=?1) ORDER BY d.created_at DESC, d.device_id`, pcID)
 	if err != nil {
@@ -258,9 +303,17 @@ func (s *Service) List(ctx context.Context, pcID string) ([]DeviceInfo, error) {
 	out := []DeviceInfo{}
 	for rows.Next() {
 		var di DeviceInfo
-		var seen sql.NullInt64
-		if err := rows.Scan(&di.ID, &di.ChildSid, &di.ChildName, &di.Name, &di.Status, &di.CreatedAt, &seen); err != nil {
+		var seen, person sql.NullInt64
+		if err := rows.Scan(&di.ID, &di.ChildSid, &di.ChildName, &di.Name, &di.Kind, &di.Status, &person, &di.CreatedAt, &seen); err != nil {
 			return nil, err
+		}
+		if person.Valid {
+			p := person.Int64
+			di.PersonID = &p
+		}
+		if di.Status == StatusPending {
+			ps := di.CreatedAt
+			di.PendingSince = &ps
 		}
 		if seen.Valid {
 			v := seen.Int64
@@ -293,15 +346,91 @@ func (s *Service) rpcDevicesApprove(ctx context.Context, _ string, raw json.RawM
 	if json.Unmarshal(raw, &a) != nil || a.ID == "" {
 		return nil, &Error{CodeBadArgs}
 	}
-	res, err := s.d.DB.ExecContext(ctx, `UPDATE devices SET status='active' WHERE device_id=? AND status='pending'`, a.ID)
-	if err != nil {
+	if err := s.Approve(ctx, a.ID); err != nil {
 		return nil, err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return nil, &Error{CodeNotFound}
-	}
-	s.audit("devices", "device.approved", a.ID)
 	return map[string]bool{"ok": true}, nil
+}
+
+// Approve activates a pending device and revokes any existing active phone for
+// the same child in a single transaction, then notifies the PC and drops the
+// old credential's push subscriptions and live sockets.
+func (s *Service) Approve(ctx context.Context, id string) error {
+	now := s.now().Unix()
+	tx, err := s.d.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	var pcID, sid, name, kind string
+	err = tx.QueryRowContext(ctx, `SELECT pc_id, child_sid, name, kind FROM devices WHERE device_id=? AND status='pending'`, id).
+		Scan(&pcID, &sid, &name, &kind)
+	if errors.Is(err, sql.ErrNoRows) {
+		return &Error{CodeNotFound}
+	}
+	if err != nil {
+		return err
+	}
+	res, err := tx.ExecContext(ctx, `UPDATE devices SET status='active' WHERE device_id=? AND status='pending'`, id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return &Error{CodeNotFound}
+	}
+	if s.BeforeApproveRevokeHook != nil {
+		if err := s.BeforeApproveRevokeHook(); err != nil {
+			return err
+		}
+	}
+	type revokedDev struct {
+		id, name string
+	}
+	var oldDevs []revokedDev
+	if kind == KindPhone {
+		rows, err := tx.QueryContext(ctx, `SELECT device_id, name FROM devices WHERE pc_id=? AND child_sid=? AND kind='phone' AND status='active' AND device_id!=?`,
+			pcID, sid, id)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var od revokedDev
+			if err := rows.Scan(&od.id, &od.name); err != nil {
+				rows.Close()
+				return err
+			}
+			oldDevs = append(oldDevs, od)
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return err
+		}
+		rows.Close()
+		if len(oldDevs) > 0 {
+			if _, err := tx.ExecContext(ctx, `UPDATE devices SET status='revoked', revoked_at=? WHERE pc_id=? AND child_sid=? AND kind='phone' AND status='active' AND device_id!=?`,
+				now, pcID, sid, id); err != nil {
+				return err
+			}
+		}
+	}
+	var childName string
+	_ = tx.QueryRowContext(ctx, `SELECT name FROM children WHERE pc_id=? AND sid=?`, pcID, sid).Scan(&childName)
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+
+	s.audit("devices", "device.approved", id)
+	s.notify("device.linked", map[string]any{"childSid": sid, "childName": childName, "deviceId": id, "deviceName": name, "pending": false})
+	for _, od := range oldDevs {
+		s.audit("devices", "device.revoked", od.id)
+		s.fireCredentialGone(od.id)
+		s.notify("device.revoked", map[string]string{"childSid": sid, "deviceId": od.id, "deviceName": od.name})
+	}
+	if s.OnApproved != nil {
+		s.OnApproved(ctx, id)
+	}
+	return nil
 }
 
 // Revoke ends a device at once. It works with the PC off; the PC is told
@@ -317,8 +446,23 @@ func (s *Service) Revoke(ctx context.Context, id string) error {
 		return err
 	}
 	s.audit("devices", "device.revoked", id)
+	s.fireCredentialGone(id)
 	s.notify("device.revoked", map[string]string{"childSid": sid, "deviceId": id, "deviceName": name})
+	if s.OnRevoked != nil {
+		s.OnRevoked(ctx, id)
+	}
 	return nil
+}
+
+func (s *Service) fireCredentialGone(id string) {
+	if id == "" {
+		return
+	}
+	if s.OnCredentialGone != nil {
+		s.OnCredentialGone(id)
+	} else if OnCredentialGone != nil {
+		OnCredentialGone(id)
+	}
 }
 
 func (s *Service) audit(actor, action, detail string) {
@@ -347,20 +491,43 @@ func (s *Service) Identify(w http.ResponseWriter, r *http.Request) (childSid, de
 		return "", "", false
 	}
 	now := s.now()
-	var status string
+	var status, kind string
 	var created int64
-	var seen sql.NullInt64
-	err = s.d.DB.QueryRowContext(r.Context(), `SELECT device_id, child_sid, status, created_at, last_seen_at FROM devices WHERE key_hash=?`,
-		store.Hash(c.Value)).Scan(&deviceID, &childSid, &status, &created, &seen)
+	var seen, expires sql.NullInt64
+	err = s.d.DB.QueryRowContext(r.Context(), `SELECT device_id, child_sid, status, created_at, last_seen_at, kind, expires_at FROM devices WHERE key_hash=?`,
+		store.Hash(c.Value)).Scan(&deviceID, &childSid, &status, &created, &seen, &kind, &expires)
 	if err != nil {
 		s.clearCookie(w)
 		return "", "", false
 	}
 	switch status {
 	case StatusPending:
+		if kind == KindPhone && now.Unix()-created >= int64(PendingDeviceTTL/time.Second) {
+			res, err := s.d.DB.ExecContext(r.Context(), `UPDATE devices SET status='revoked', revoked_at=? WHERE device_id=? AND status='pending'`, now.Unix(), deviceID)
+			if err == nil {
+				if n, _ := res.RowsAffected(); n > 0 {
+					s.audit("devices", "device.pending_expired", deviceID)
+					s.fireCredentialGone(deviceID)
+					if s.OnPendingExpired != nil {
+						s.OnPendingExpired(r.Context(), deviceID)
+					}
+				}
+			}
+			s.clearCookie(w)
+		}
 		return "", "", false
 	case StatusActive:
 	default:
+		s.clearCookie(w)
+		return "", "", false
+	}
+	if expires.Valid && now.Unix() >= expires.Int64 {
+		res, err := s.d.DB.ExecContext(r.Context(), `UPDATE devices SET status='revoked', revoked_at=? WHERE device_id=? AND status='active'`, now.Unix(), deviceID)
+		if err == nil {
+			if n, _ := res.RowsAffected(); n > 0 {
+				s.fireCredentialGone(deviceID)
+			}
+		}
 		s.clearCookie(w)
 		return "", "", false
 	}
@@ -371,6 +538,7 @@ func (s *Service) Identify(w http.ResponseWriter, r *http.Request) (childSid, de
 	idle := time.Duration(s.d.Cfg.DeviceIdleDays) * 24 * time.Hour
 	if idle > 0 && now.Sub(time.Unix(last, 0)) > idle {
 		_, _ = s.d.DB.Exec(`UPDATE devices SET status='revoked', revoked_at=? WHERE device_id=? AND status='active'`, now.Unix(), deviceID)
+		s.fireCredentialGone(deviceID)
 		s.clearCookie(w)
 		return "", "", false
 	}
@@ -385,14 +553,30 @@ func (s *Service) Identify(w http.ResponseWriter, r *http.Request) (childSid, de
 		}
 	}
 	if w != nil {
-		s.setCookie(w, c.Value)
+		if expires.Valid {
+			left := time.Unix(expires.Int64, 0).Sub(now)
+			if left > 0 {
+				s.SetDeviceCookie(w, c.Value, left)
+			}
+		} else {
+			s.setCookie(w, c.Value)
+		}
 	}
 	return childSid, deviceID, true
 }
 
-func (s *Service) setCookie(w http.ResponseWriter, value string) {
+// SetDeviceCookie writes the device cookie with the given max-age.
+func (s *Service) SetDeviceCookie(w http.ResponseWriter, value string, maxAge time.Duration) {
+	sec := int(maxAge / time.Second)
+	if sec < 1 {
+		sec = 1
+	}
 	http.SetCookie(w, &http.Cookie{Name: CookieName, Value: value, Path: "/", Secure: true, HttpOnly: true,
-		SameSite: http.SameSiteStrictMode, MaxAge: int(s.d.Limits.DeviceCookie / time.Second)})
+		SameSite: http.SameSiteStrictMode, MaxAge: sec})
+}
+
+func (s *Service) setCookie(w http.ResponseWriter, value string) {
+	s.SetDeviceCookie(w, value, s.d.Limits.DeviceCookie)
 }
 
 func (s *Service) clearCookie(w http.ResponseWriter) {
@@ -401,6 +585,106 @@ func (s *Service) clearCookie(w http.ResponseWriter) {
 	}
 	http.SetCookie(w, &http.Cookie{Name: CookieName, Value: "", Path: "/", Secure: true, HttpOnly: true,
 		SameSite: http.SameSiteStrictMode, MaxAge: -1})
+}
+
+// SweepPending expires pending phone links older than 7 days.
+func (s *Service) SweepPending(ctx context.Context) (int, error) {
+	now := s.now().Unix()
+	cut := now - int64(PendingDeviceTTL/time.Second)
+	rows, err := s.d.DB.QueryContext(ctx, `SELECT device_id, pc_id, child_sid, name FROM devices WHERE kind='phone' AND status='pending' AND created_at<=?`, cut)
+	if err != nil {
+		return 0, err
+	}
+	type item struct{ id, pcID, sid, name string }
+	var items []item
+	for rows.Next() {
+		var it item
+		if err := rows.Scan(&it.id, &it.pcID, &it.sid, &it.name); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		items = append(items, it)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return 0, err
+	}
+	rows.Close()
+
+	count := 0
+	for _, it := range items {
+		res, err := s.d.DB.ExecContext(ctx, `UPDATE devices SET status='revoked', revoked_at=? WHERE device_id=? AND status='pending'`, now, it.id)
+		if err != nil {
+			return count, err
+		}
+		if n, _ := res.RowsAffected(); n > 0 {
+			count++
+			s.audit("devices", "device.pending_expired", it.id)
+			s.fireCredentialGone(it.id)
+			s.notify("device.revoked", map[string]string{"childSid": it.sid, "deviceId": it.id, "deviceName": it.name})
+			if s.OnPendingExpired != nil {
+				s.OnPendingExpired(ctx, it.id)
+			}
+		}
+	}
+	return count, nil
+}
+
+// SweepExpiredPC revokes expired PC-session devices.
+func (s *Service) SweepExpiredPC(ctx context.Context) (int, error) {
+	now := s.now().Unix()
+	rows, err := s.d.DB.QueryContext(ctx, `SELECT device_id FROM devices WHERE kind='pc' AND status='active' AND expires_at IS NOT NULL AND expires_at<=?`, now)
+	if err != nil {
+		return 0, err
+	}
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return 0, err
+	}
+	rows.Close()
+
+	count := 0
+	for _, id := range ids {
+		res, err := s.d.DB.ExecContext(ctx, `UPDATE devices SET status='revoked', revoked_at=? WHERE device_id=? AND status='active'`, now, id)
+		if err != nil {
+			return count, err
+		}
+		if n, _ := res.RowsAffected(); n > 0 {
+			count++
+			s.fireCredentialGone(id)
+		}
+	}
+	return count, nil
+}
+
+// StartSweeper runs the hourly pending-device expiry sweep and daily PC-session
+// expiry sweep until ctx is cancelled.
+func (s *Service) StartSweeper(ctx context.Context) {
+	go func() {
+		hourly := time.NewTicker(time.Hour)
+		daily := time.NewTicker(24 * time.Hour)
+		defer hourly.Stop()
+		defer daily.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-hourly.C:
+				_, _ = s.SweepPending(ctx)
+			case <-daily.C:
+				_, _ = s.SweepExpiredPC(ctx)
+			}
+		}
+	}()
 }
 
 // ---- HTTP ----
@@ -442,6 +726,7 @@ func (s *Service) Mount(mux *http.ServeMux) {
 	}
 	mux.HandleFunc("POST /api/vps/link/peek", s.handlePeek)
 	mux.HandleFunc("POST /api/vps/link/redeem", s.handleRedeem)
+	mux.HandleFunc("GET /api/vps/link/status", s.handleLinkStatus)
 	mux.Handle("GET /api/vps/devices", RequireAdmin(http.HandlerFunc(s.handleList)))
 	mux.Handle("POST /api/vps/devices/revoke", RequireAdmin(http.HandlerFunc(s.handleRevoke)))
 }
@@ -721,7 +1006,7 @@ func (s *Service) handleRedeem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var n int
-	if err := tx.QueryRowContext(r.Context(), `SELECT COUNT(*) FROM devices WHERE pc_id=? AND child_sid=? AND status IN ('active','pending')`,
+	if err := tx.QueryRowContext(r.Context(), `SELECT COUNT(*) FROM devices WHERE pc_id=? AND child_sid=? AND kind='phone' AND status IN ('active','pending')`,
 		pcID, sid).Scan(&n); err != nil {
 		fail(w)
 		return
@@ -731,15 +1016,32 @@ func (s *Service) handleRedeem(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusConflict, map[string]string{"code": CodeDeviceCap})
 		return
 	}
+	var activePhoneCount int
+	var oldDeviceName string
+	if err := tx.QueryRowContext(r.Context(), `SELECT COUNT(*) FROM devices WHERE pc_id=? AND child_sid=? AND kind='phone' AND status='active'`,
+		pcID, sid).Scan(&activePhoneCount); err != nil {
+		fail(w)
+		return
+	}
+	if activePhoneCount > 0 {
+		_ = tx.QueryRowContext(r.Context(), `SELECT name FROM devices WHERE pc_id=? AND child_sid=? AND kind='phone' AND status='active' ORDER BY created_at DESC LIMIT 1`,
+			pcID, sid).Scan(&oldDeviceName)
+	}
 	key := store.Token(32)
 	id := store.Token(12)
 	status := StatusActive
-	if approval == 1 {
+	if approval == 1 || activePhoneCount > 0 {
 		status = StatusPending
 	}
+	var personID sql.NullInt64
+	_ = tx.QueryRowContext(r.Context(), `SELECT id FROM chat_person WHERE role='child' AND ref=? AND disabled_at IS NULL`, sid).Scan(&personID)
+	var personVal any
+	if personID.Valid {
+		personVal = personID.Int64
+	}
 	name := cleanDeviceName(b.DeviceName, r.UserAgent())
-	if _, err := tx.ExecContext(r.Context(), `INSERT INTO devices(device_id, pc_id, child_sid, key_hash, name, status, created_at, last_seen_at)
-		VALUES(?,?,?,?,?,?,?,?)`, id, pcID, sid, store.Hash(key), name, status, now, now); err != nil {
+	if _, err := tx.ExecContext(r.Context(), `INSERT INTO devices(device_id, pc_id, child_sid, key_hash, name, status, created_at, last_seen_at, kind, person_id)
+		VALUES(?,?,?,?,?,?,?,?,?,?)`, id, pcID, sid, store.Hash(key), name, status, now, now, KindPhone, personVal); err != nil {
 		fail(w)
 		return
 	}
@@ -752,7 +1054,49 @@ func (s *Service) handleRedeem(w http.ResponseWriter, r *http.Request) {
 	s.audit("link", "device.linked", id)
 	s.setCookie(w, key)
 	s.notify("device.linked", map[string]any{"childSid": sid, "childName": childName, "deviceId": id, "deviceName": name, "pending": status == StatusPending})
+	if status == StatusPending && s.OnPending != nil {
+		s.OnPending(r.Context(), PendingEvent{
+			DeviceID: id, PCID: pcID, ChildSid: sid, ChildName: childName,
+			DeviceName: name, OldDeviceName: oldDeviceName, PersonID: personID.Int64,
+			ReplacesOld: activePhoneCount > 0,
+		})
+	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": status, "childName": childName})
+}
+
+func (s *Service) handleLinkStatus(w http.ResponseWriter, r *http.Request) {
+	c, err := r.Cookie(CookieName)
+	if err != nil || c.Value == "" {
+		writeJSON(w, http.StatusOK, map[string]string{"status": "unlinked"})
+		return
+	}
+	var status, sid, pcID string
+	var created int64
+	err = s.d.DB.QueryRowContext(r.Context(), `SELECT status, child_sid, pc_id, created_at FROM devices WHERE key_hash=?`,
+		store.Hash(c.Value)).Scan(&status, &sid, &pcID, &created)
+	if err != nil {
+		writeJSON(w, http.StatusOK, map[string]string{"status": "unlinked"})
+		return
+	}
+	if status == StatusPending {
+		if s.now().Unix()-created >= int64(PendingDeviceTTL/time.Second) {
+			writeJSON(w, http.StatusOK, map[string]string{"status": "unlinked"})
+			return
+		}
+		var childName string
+		_ = s.d.DB.QueryRowContext(r.Context(), `SELECT name FROM children WHERE pc_id=? AND sid=?`, pcID, sid).Scan(&childName)
+		writeJSON(w, http.StatusOK, map[string]string{
+			"status":    StatusPending,
+			"childName": childName,
+			"message":   "Menunggu persetujuan",
+		})
+		return
+	}
+	if _, _, ok := s.Identify(nil, r); ok {
+		writeJSON(w, http.StatusOK, map[string]string{"status": StatusActive})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "unlinked"})
 }
 
 func (s *Service) handleList(w http.ResponseWriter, r *http.Request) {

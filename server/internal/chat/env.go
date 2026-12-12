@@ -18,6 +18,7 @@ type Principal struct {
 	Role         string
 	Method       string
 	CredentialID string
+	NeedsPin     bool
 }
 
 // Limits are the size and rate values of the plan. They are values, not
