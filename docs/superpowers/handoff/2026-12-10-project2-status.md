@@ -312,7 +312,23 @@ Tes `Phase4/EndToEndChecks.cs` membangun server Go, menjalankannya di `localhost
 - Service terpasang, installer, ACL folder data, akun anak standar Windows asli (Agent, widget, popup tetap jalan), Telegram asli.
 - Wi-Fi PC dimatikan beneran (hanya diuji dengan mematikan proses).
 
-### V. Pasang VPS (detail di `server/deploy/README.md`)
+### D. Pasang lewat Dokploy (cara yang dipakai; detail di bagian "Deploy dengan Dokploy" di `server/deploy/README.md`)
+
+Gate otomatis tidak menjalankan Docker di PC ini. Image baru terbukti jalan setelah workflow GitHub Actions dan Dokploy dicoba sungguhan, jadi D1 sampai D3 adalah ujian pertamanya.
+
+- [ ] D1. Setelah branch di-merge ke `main`: tab Actions, workflow **Server image** hijau (`go vet`, `go test`, build amd64 dan arm64, push). Package `ghcr.io/darktama/parentalcontrol-server` punya tag `latest` dan SHA pendek. Package dijadikan **public** (atau Dokploy diberi token `read:packages`).
+- [ ] D2. Di Dokploy: aplikasi baru, provider **Docker**, image `ghcr.io/darktama/parentalcontrol-server:latest`. Env: `PCS_DOMAIN`, `PCS_ORIGIN=https://pc.example.com`, `PCS_TZ=Asia/Jakarta`, `PCS_TRUSTED_PROXIES=10.0.0.0/8,172.16.0.0/12,192.168.0.0/16`. Volume Mount `parentalcontrol-data` ke `/data`. Domain `pc.example.com`, port container **8080**, HTTPS Let's Encrypt. DNS catatan A sudah mengarah ke VPS.
+- [ ] D3. Deploy: log menampilkan `pcserver started` dengan `tls: proxy`; container berstatus sehat; `curl https://pc.example.com/healthz` menjawab `ok` dengan gembok valid; `http://pc.example.com` dialihkan ke https oleh Traefik.
+- [ ] D4. Terminal Dokploy (di dalam container): `pcserver admin-invite`, `pcserver pair --name "PC Rumah"`, `pcserver backup --out /data/backups/manual.db`, dan `pcserver sessions revoke --all` semuanya jalan (tanpa `sudo`). Lalu langkah A1 sampai A3 di bawah dengan perintah itu.
+- [ ] D5. Alamat klien di belakang Traefik: salah login passkey berkali-kali dari satu HP tidak mengunci HP lain atau jaringan seluler yang berbeda (batas per alamat, bukan satu alamat bersama). Cek `docker logs` atau tab Logs: alamat di log `enrol verify failed` bukan alamat Traefik (172.x).
+- [ ] D6. Tunnel lewat Traefik: PC tersambung dan tetap tersambung lebih dari 10 menit tanpa lalu lintas (ping tiap 20 detik). Tidak ada pengaturan Traefik tambahan.
+- [ ] D7. Deploy ulang di Dokploy (tanpa mengubah apa pun): data, passkey, dan HP yang tertaut tetap ada, tunnel tersambung sendiri.
+- [ ] D8. Folder `/data/backups` di volume berisi `pcserver-AAAAMMDD.db` pada pagi berikutnya (setelah 03:10 waktu Jakarta). Salin ke PC dengan `docker cp` + `scp` (Bagian D.10 panduan), lalu simpan di luar VPS.
+- [ ] D9. Memori container di Dokploy (tab Monitoring) jauh di bawah 100 MB.
+
+Jika memakai Dokploy, lewati V2 sampai V5 di bawah. V1 (DNS), V6 (keamanan VPS) tetap berlaku; V7 diganti D5.
+
+### V. Pasang VPS dengan systemd (cara alternatif, tanpa Dokploy; detail di `server/deploy/README.md`, Bagian 1 sampai 13)
 
 - [ ] V1. DNS: catatan A untuk domain Anda mengarah ke IP VPS (`nslookup pc.example.com`). Di VPS: `sudo ufw allow 22/tcp`, `80/tcp`, `443/tcp`, lalu `sudo ufw enable`. Port 80 dan 443 kosong (`sudo ss -ltnp | grep -E ':(80|443) '`); kalau terpakai, pakai `PCS_TLS_MODE=proxy` dan Caddy atau nginx (Bagian 8 panduan).
 - [ ] V2. Di PC ini: `pwsh server\scripts\build.ps1` (gagal kalau lebih dari 25 MB), lalu `scp server\dist\pcserver admin@203.0.113.10:/home/admin/pcserver.new` dan `scp -r server\deploy admin@203.0.113.10:/home/admin/`.
@@ -320,7 +336,7 @@ Tes `Phase4/EndToEndChecks.cs` membangun server Go, menjalankannya di `localhost
 - [ ] V4. `journalctl -u pcserver -f` menunjukkan sertifikat diambil. `https://pc.example.com/healthz` menjawab `ok` dengan gembok valid. `http://pc.example.com` dialihkan ke https.
 - [ ] V5. `ps` atau `htop`: proses `pcserver` memakai jauh di bawah 100 MB.
 - [ ] V6. Keamanan VPS (Bagian 9 panduan): login SSH hanya dengan kunci, pembaruan otomatis, tidak ada layanan lain.
-- [ ] V7. Mode proxy (hanya kalau dipakai): di belakang Caddy atau nginx, `X-Forwarded-For` hanya dipercaya dari 127.0.0.1; batas percobaan login dan tautan tetap per alamat klien (bukan satu alamat bersama).
+- [ ] V7. Mode proxy (hanya kalau dipakai): di belakang Caddy atau nginx, `X-Forwarded-For` hanya dipercaya dari proxy di `PCS_TRUSTED_PROXIES` (default hanya 127.0.0.1); batas percobaan login dan tautan tetap per alamat klien (bukan satu alamat bersama).
 
 ### A. Admin pertama dan pairing PC
 

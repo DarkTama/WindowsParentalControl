@@ -72,7 +72,12 @@ func serve(getenv func(string) string, stderr *os.File) int {
 	d := app.Deps{Cfg: cfg, DB: db, Log: log, Limits: app.DefaultLimits(), Now: time.Now}
 	handler := buildHandler(d)
 	if cfg.TLSMode == "proxy" {
-		handler = trustProxy(handler)
+		trusted, err := parseTrustedProxies(getenv("PCS_TRUSTED_PROXIES"))
+		if err != nil {
+			fmt.Fprintln(stderr, "pcserver:", err)
+			return 2
+		}
+		handler = trustProxy(handler, trusted)
 	}
 
 	srv := &http.Server{Addr: cfg.HTTPSAddr, Handler: handler, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
