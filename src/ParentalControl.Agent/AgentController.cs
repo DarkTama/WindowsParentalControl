@@ -87,8 +87,7 @@ internal static class ServiceUrl
     {
         try
         {
-            var username = Uri.EscapeDataString(Environment.UserName);
-            Process.Start(new ProcessStartInfo($"http://localhost:{Port}/request?user={username}") { UseShellExecute = true });
+            Process.Start(new ProcessStartInfo($"http://localhost:{Port}/request") { UseShellExecute = true });
         }
         catch { }
     }

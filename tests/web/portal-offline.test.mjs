@@ -6,13 +6,14 @@ const source = await readFile(new URL('../../src/ParentalControl.Service/wwwroot
 const { portalMode } = await import('data:text/javascript,' + encodeURIComponent(source));
 
 const kids = ['Kakak', 'Adik'];
-assert.equal(portalMode({ availableUsers: kids }), 'lan-picker', 'no viaVps, several children');
-assert.equal(portalMode({ username: '', availableUsers: kids, viaVps: false }), 'lan-picker');
+assert.equal(portalMode({ availableUsers: kids }), 'unidentified', 'no viaVps, no username');
+assert.equal(portalMode({ username: '', availableUsers: kids, viaVps: false }), 'unidentified');
+assert.equal(portalMode({ username: 'Kakak', viaVps: false }), 'local');
 assert.equal(portalMode({ username: 'Kakak', viaVps: true }), 'linked');
 assert.equal(portalMode({ viaVps: true, pcOffline: true }), 'offline', 'pcOffline wins over viaVps');
 assert.equal(portalMode({ pcOffline: true }), 'offline');
-assert.equal(portalMode({}), 'lan-picker', 'missing fields');
-assert.equal(portalMode({ pcOffline: 'yes', viaVps: 1 }), 'lan-picker', 'only true counts');
+assert.equal(portalMode({}), 'unidentified', 'missing fields');
+assert.equal(portalMode({ pcOffline: 'yes', viaVps: 1 }), 'unidentified', 'only true counts');
 assert.equal(portalMode(null), 'unlinked');
 assert.equal(portalMode(undefined), 'unlinked');
 console.log('portal-offline: ALL ASSERTIONS PASSED');

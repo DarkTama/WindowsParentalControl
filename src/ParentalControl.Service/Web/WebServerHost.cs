@@ -185,19 +185,21 @@ public sealed class WebServerHost : BackgroundService
 
         app.MapGet("/api/request/state", async (HttpContext ctx) =>
         {
-            var (user, isAdminTesting) = RequestState.ResolveRequestUser(ctx, _sessionTracker);
+            var isAdmin = IsAdminAuthenticated(ctx);
+            var (user, isAdminTesting) = RequestState.ResolveRequestUser(ctx, _sessionTracker, isAdmin);
             ctx.Response.Headers.CacheControl = "no-store";
             if (user != null) return Results.Json(await RequestState.BuildAsync(user, isAdminTesting, _sessionTracker, ctx.TunnelIdentity() is { Role: "child" }));
 
-            // Nobody to show: the page asks which child is holding it.
+            // Unidentified caller: never reveal the list of family names unless this is a valid admin session.
             return Results.Json(new
             {
                 username = (string?)null,
-                // A tunnelled caller who is not the admin gets no list of the family's names.
-                availableUsers = ctx.TunnelIdentity() is { Role: not "admin" }
-                    ? Array.Empty<string>()
-                    : UserRepository.GetAll().Where(u => u.IsRestricted).Select(u => u.Username).ToArray(),
-                languagePreset = SettingsRepository.Get(SettingsRepository.KeyLanguagePreset, "id")
+                availableUsers = isAdmin
+                    ? UserRepository.GetAll().Where(u => u.IsRestricted).Select(u => u.Username).ToArray()
+                    : Array.Empty<string>(),
+                languagePreset = SettingsRepository.Get(SettingsRepository.KeyLanguagePreset, "id"),
+                vpsPaired = SettingsRepository.IsVpsEnabled(),
+                viaVps = ctx.TunnelIdentity() is { Role: "child" }
             });
         });
 
@@ -1478,6 +1480,8 @@ public sealed class WebServerHost : BackgroundService
         app.MapGet("/api/admin/settings", (HttpContext ctx) =>
         {
             if (!CheckAuth(ctx)) return Results.Unauthorized();
+            var children = UserRepository.GetAll().Where(u => u.IsRestricted).ToList();
+            var dayoff = SettingsInput.GetDayoffTemplate();
             return Results.Ok(new
             {
                 telegramConfigured = !string.IsNullOrWhiteSpace(SettingsRepository.Get(SettingsRepository.KeyTelegramBotToken)) &&
@@ -1491,7 +1495,20 @@ public sealed class WebServerHost : BackgroundService
                 maxDailyRequests = SettingsRepository.GetMaxDailyRequests(),
                 turnWrapUpMinutes = SettingsRepository.GetTurnWrapUpMinutes(),
                 messages = SettingsInput.MessageNames.ToDictionary(m => m.Key, m => SettingsRepository.GetMessage(m.Value)),
-                messageDefaults = ChildMessageDefaults()
+                messageDefaults = ChildMessageDefaults(),
+                linkModes = children.ToDictionary(u => u.Sid, u => SettingsRepository.GetLinkMode(u.Sid).ToString().ToLowerInvariant()),
+                linkChildren = children.Select(u => new
+                {
+                    sid = u.Sid,
+                    username = u.Username,
+                    mode = SettingsRepository.GetLinkMode(u.Sid).ToString().ToLowerInvariant()
+                }),
+                linkFreeMinutes = SettingsRepository.GetLinkFreeMinutes(),
+                linkCoverIdleMinutes = SettingsRepository.GetLinkCoverIdleMinutes(),
+                chatEnabled = SettingsRepository.Get("chat_enabled", "false") == "true",
+                dayoffTemplate = new { minutes = dayoff.Minutes, start = dayoff.Start, end = dayoff.End },
+                vpsAlertMinutes = SettingsInput.GetVpsAlertMinutes(),
+                viaVps = ctx.TunnelIdentity() is { Role: "admin" }
             });
         });
 
@@ -1510,6 +1527,12 @@ public sealed class WebServerHost : BackgroundService
                     return Results.BadRequest(new { error });
                 }
 
+                if ((doc.RootElement.TryGetProperty("chatEnabled", out _) || doc.RootElement.TryGetProperty("dayoffTemplate", out _))
+                    && TunnelWorker.Current is { Connected: true } rpc)
+                {
+                    _ = ForwardChatSettingsAsync(rpc);
+                }
+
                 return Results.Ok(new { success = true });
             }
             catch
@@ -1526,6 +1549,24 @@ public sealed class WebServerHost : BackgroundService
 
         _logger.Information("Starting embedded WebServer on http://0.0.0.0:{Port}", port);
         await app.RunAsync(stoppingToken);
+    }
+
+    private static async Task ForwardChatSettingsAsync(ITunnelRpc rpc)
+    {
+        try
+        {
+            var dayoff = SettingsInput.GetDayoffTemplate();
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            await rpc.CallAsync("fam.settings.set", new
+            {
+                chatEnabled = SettingsRepository.Get("chat_enabled", "false") == "true",
+                dayoffTemplate = new { minutes = dayoff.Minutes, start = dayoff.Start, end = dayoff.End }
+            }, cts.Token);
+        }
+        catch
+        {
+            // Best-effort RPC forward; local settings are already persisted.
+        }
     }
 
     private static Dictionary<string, string> ChildMessageDefaults()

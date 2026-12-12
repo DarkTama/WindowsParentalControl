@@ -15,32 +15,25 @@ internal static class PortalChecks
         var adik = new User { Id = 3, Sid = "S-adik", Username = "Adik", IsRestricted = true };
         User[] two = [kakak, adik], one = [kakak];
 
-        // Parent on the console
-        Debug.Assert(PortalUser.Resolve(null, parent, false, two) == (null, false), "Parent at the PC: a phone is asked who it is");
-        Debug.Assert(PortalUser.Resolve(null, parent, true, two) == (null, false), "Parent at the PC, browsing there: asked too");
-        Debug.Assert(PortalUser.Resolve(null, parent, false, one) == (kakak, false), "Only child: shown to a phone, no test banner");
-        Debug.Assert(PortalUser.Resolve(null, parent, true, one) == (kakak, true), "Only child, parent on the PC: test banner");
+        // Non-admin caller: only TCP owner SID resolves to a restricted user; ?user= and console guesses are ignored.
+        Debug.Assert(PortalUser.Resolve(null, null, false, two) == (null, false), "No SID: unidentified");
+        Debug.Assert(PortalUser.Resolve(null, null, false, one) == (null, false), "Only child, no SID: still unidentified");
+        Debug.Assert(PortalUser.Resolve(parent.Sid, null, false, two) == (null, false), "Parent SID: not a child");
+        Debug.Assert(PortalUser.Resolve(adik.Sid, null, false, two) == (adik, false), "Child SID on PC resolves to that child");
+        Debug.Assert(PortalUser.Resolve(adik.Sid, "Kakak", false, two) == (adik, false), "Non-admin ?user= cannot override SID");
+        Debug.Assert(PortalUser.Resolve(null, "Kakak", false, two) == (null, false), "Non-admin ?user= without SID is ignored");
 
-        // Child on the console
-        Debug.Assert(PortalUser.Resolve(null, adik, true, two) == (adik, false), "The child's own browser on the PC");
-        Debug.Assert(PortalUser.Resolve(null, adik, false, two) == (null, false), "A phone may be the sibling's");
-
-        // Nobody signed in
-        Debug.Assert(PortalUser.Resolve(null, null, false, two) == (null, false), "Nobody signed in: asked");
-        Debug.Assert(PortalUser.Resolve("", null, true, one) == (kakak, false), "Nobody signed in, only child");
-        Debug.Assert(PortalUser.Resolve(null, null, false, []) == (null, false), "No child accounts: still no redirect");
-
-        // Explicit ?user=
-        foreach (var console in new[] { parent, adik, null })
-            Debug.Assert(PortalUser.Resolve("kakak", console, true, two) == (kakak, false), "?user= wins, any case");
-        Debug.Assert(PortalUser.Resolve("Ibu", parent, false, two) == (null, false), "?user= cannot name a parent");
+        // Valid admin session: ?user= testing mode works.
+        Debug.Assert(PortalUser.Resolve(null, "kakak", true, two) == (kakak, true), "Admin ?user= wins, any case");
+        Debug.Assert(PortalUser.Resolve(null, "Ibu", true, two) == (null, false), "Admin ?user= cannot name a parent");
+        Debug.Assert(PortalUser.Resolve(null, null, true, two) == (null, false), "Admin with no ?user= has no target");
 
         var src = TestPaths.RepoRoot() + "/src/ParentalControl.Service/";
         var state = File.ReadAllText(src + "Web/RequestState.cs");
         Debug.Assert(state.Contains("PortalUser.Resolve") && !state.Contains("/admin"), "The portal has no redirect to the admin pages");
         Debug.Assert(File.ReadAllText(src + "Web/WebServerHost.cs").Contains("app.MapGet(\"/request\", () => WebAssets.Html(\"request/index.html\"))"), "/request always serves the portal");
         var portal = File.ReadAllText(src + "wwwroot/js/request.js");
-        Debug.Assert(!portal.Contains("redirect") && portal.Contains("readMe()"), "The portal asks instead, and remembers");
+        Debug.Assert(!portal.Contains("redirect") && !portal.Contains("pc.me"), "The portal has no redirect and no pc.me");
         Console.WriteLine("✅ Child Portal Account Passed.");
     }
 }

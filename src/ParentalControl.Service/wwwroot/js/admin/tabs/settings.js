@@ -30,6 +30,13 @@ const TOGGLES = [
 ];
 const BUSY_LANG = 'set:languagePreset';
 const BUSY_LIMITS = 'set:limits';
+const BUSY_LINK = 'set:link';
+const BUSY_VPS_ALERT = 'set:vpsAlert';
+const LINK_MODES = [
+  { value: 'required', key: 'admin.settings.link.mode_required' },
+  { value: 'remind', key: 'admin.settings.link.mode_remind' },
+  { value: 'off', key: 'admin.settings.link.mode_off' }
+];
 
 // Same rules as SettingsInput: digits only, 1 to 1440, comma separated. Stored distinct and descending.
 // Returns null when invalid.
@@ -308,6 +315,114 @@ function serverSection() {
     }
   }
 
+  // ─ Hubungkan HP (per-child link mode, grace/free/cover minutes, chat & day-off template)
+  const linkChildren = Array.isArray(first?.linkChildren) ? first.linkChildren : [];
+  const linkRows = linkChildren.map(child => {
+    const modeChoices = choices(child.username, LINK_MODES, async mode => {
+      const key = `set:linkMode:${child.sid}`;
+      if (isBusy(key) || store.settings?.linkModes?.[child.sid] === mode) return;
+      modeChoices.set(mode);
+      await runAction({
+        key,
+        failMessage: t('admin.settings.save_failed'),
+        doneMessage: ok => (ok ? t('admin.set.saved') : null),
+        run: async () => {
+          if (!await save({ linkModes: { [child.sid]: mode } })) return false;
+          store.settings = {
+            ...store.settings,
+            linkModes: { ...(store.settings?.linkModes ?? {}), [child.sid]: mode }
+          };
+          return true;
+        }
+      });
+    }, { 'data-needs-pc': true });
+    modeChoices.set(first?.linkModes?.[child.sid] ?? child.mode ?? 'required');
+    return { sid: child.sid, modeChoices, group: el('div', { class: 'settings-group' }, el('span', { class: 'field-label' }, child.username), modeChoices.group) };
+  });
+
+  const linkFree = el('input', {
+    id: 'set-link-free', class: 'field', type: 'number', min: 1, max: 240, inputmode: 'numeric',
+    value: String(first?.linkFreeMinutes ?? 15)
+  });
+  const linkIdle = el('input', {
+    id: 'set-link-idle', class: 'field', type: 'number', min: 1, max: 60, inputmode: 'numeric',
+    value: String(first?.linkCoverIdleMinutes ?? 3)
+  });
+  const chatSwitch = el('button', {
+    type: 'button', role: 'switch', class: 'switch', 'aria-labelledby': 'set-chat-enabled-label',
+    'aria-checked': String(Boolean(first?.chatEnabled)), 'data-needs-pc': true,
+    onClick: () => flipToggle({ field: 'chatEnabled' }, chatSwitch)
+  });
+  const dayoffMinutes = el('input', {
+    id: 'set-dayoff-mins', class: 'field', type: 'number', min: 1, max: 1440, inputmode: 'numeric',
+    value: String(first?.dayoffTemplate?.minutes ?? 480)
+  });
+  const dayoffStart = el('input', {
+    id: 'set-dayoff-start', class: 'field', type: 'time',
+    value: String(first?.dayoffTemplate?.start ?? '07:00')
+  });
+  const dayoffEnd = el('input', {
+    id: 'set-dayoff-end', class: 'field', type: 'time',
+    value: String(first?.dayoffTemplate?.end ?? '22:00')
+  });
+  const linkError = el('p', { class: 'field-error', hidden: true }, t('admin.settings.link.invalid'));
+
+  async function saveLinkSettings() {
+    if (isBusy(BUSY_LINK)) return;
+    const freeVal = Number(linkFree.value);
+    const idleVal = Number(linkIdle.value);
+    const minsVal = Number(dayoffMinutes.value);
+    const startVal = dayoffStart.value;
+    const endVal = dayoffEnd.value;
+    const valid = Number.isInteger(freeVal) && freeVal >= 1 && freeVal <= 240
+      && Number.isInteger(idleVal) && idleVal >= 1 && idleVal <= 60
+      && Number.isInteger(minsVal) && minsVal >= 1 && minsVal <= 1440
+      && /^\d{2}:\d{2}$/.test(startVal) && /^\d{2}:\d{2}$/.test(endVal) && startVal < endVal;
+    linkError.hidden = valid;
+    if (!valid) return;
+    const body = {
+      linkFreeMinutes: freeVal,
+      linkCoverIdleMinutes: idleVal,
+      dayoffTemplate: { minutes: minsVal, start: startVal, end: endVal }
+    };
+    await runAction({
+      key: BUSY_LINK,
+      failMessage: t('admin.settings.save_failed'),
+      doneMessage: ok => (ok ? t('admin.set.saved') : null),
+      run: async () => {
+        if (!await save(body)) return false;
+        store.settings = { ...store.settings, ...body };
+        return true;
+      }
+    });
+  }
+  const linkSave = el('button', { type: 'button', class: 'btn btn-primary btn-block', 'data-needs-pc': true, onClick: saveLinkSettings }, t('common.save'));
+
+  // ─ Hubungkan VPS (outage alert threshold for Task 19)
+  const vpsAlert = el('input', {
+    id: 'set-vps-alert', class: 'field', type: 'number', min: 0, max: 120, inputmode: 'numeric',
+    value: String(first?.vpsAlertMinutes ?? 5)
+  });
+  const vpsAlertError = el('p', { class: 'field-error', hidden: true }, t('admin.settings.vps_alert.invalid'));
+  async function saveVpsAlert() {
+    if (isBusy(BUSY_VPS_ALERT)) return;
+    const val = Number(vpsAlert.value);
+    const valid = Number.isInteger(val) && val >= 0 && val <= 120;
+    vpsAlertError.hidden = valid;
+    if (!valid) return;
+    await runAction({
+      key: BUSY_VPS_ALERT,
+      failMessage: t('admin.settings.save_failed'),
+      doneMessage: ok => (ok ? t('admin.set.saved') : null),
+      run: async () => {
+        if (!await save({ vpsAlertMinutes: val })) return false;
+        store.settings = { ...store.settings, vpsAlertMinutes: val };
+        return true;
+      }
+    });
+  }
+  const vpsAlertSave = el('button', { type: 'button', class: 'btn btn-primary btn-block', 'data-needs-pc': true, onClick: saveVpsAlert }, t('common.save'));
+
   // ─ Sign out
   const signOut = el('a', { class: 'btn btn-danger settings-signout', href: '/api/admin/logout', 'data-needs-pc': true }, t('admin.set.sign_out'));
 
@@ -342,6 +457,37 @@ function serverSection() {
         el('label', { class: 'field-label', for: 'set-presets' }, t('admin.set.presets')),
         presets),
       limitsSave),
+    el('section', { class: 'card stack', 'aria-labelledby': 'set-link-title' },
+      el('h3', { class: 'section-title', id: 'set-link-title' }, t('admin.settings.link.title')),
+      linkRows.length ? linkRows.map(r => r.group) : el('p', { class: 'hint' }, t('admin.settings.link.no_children')),
+      el('div', { class: 'settings-group' },
+        el('label', { class: 'field-label', for: 'set-link-free' }, t('admin.settings.link.free_minutes')),
+        linkFree),
+      el('div', { class: 'settings-group' },
+        el('label', { class: 'field-label', for: 'set-link-idle' }, t('admin.settings.link.cover_idle_minutes')),
+        linkIdle),
+      el('div', { class: 'setting-row' },
+        el('span', { class: 'setting-label', id: 'set-chat-enabled-label' }, t('admin.settings.link.chat_enabled')),
+        chatSwitch),
+      el('div', { class: 'settings-group' },
+        el('label', { class: 'field-label', for: 'set-dayoff-mins' }, t('admin.settings.link.dayoff_minutes')),
+        dayoffMinutes),
+      el('div', { class: 'settings-group' },
+        el('label', { class: 'field-label', for: 'set-dayoff-start' }, t('admin.settings.link.dayoff_start')),
+        dayoffStart),
+      el('div', { class: 'settings-group' },
+        el('label', { class: 'field-label', for: 'set-dayoff-end' }, t('admin.settings.link.dayoff_end')),
+        dayoffEnd),
+      linkError,
+      linkSave),
+    el('section', { class: 'card stack', 'aria-labelledby': 'set-vps-alert-title' },
+      el('h3', { class: 'section-title', id: 'set-vps-alert-title' }, t('admin.settings.vps_alert.section')),
+      el('div', { class: 'settings-group' },
+        el('label', { class: 'field-label', for: 'set-vps-alert' }, t('admin.settings.vps_alert.label')),
+        vpsAlert,
+        el('p', { class: 'hint' }, t('admin.settings.vps_alert.hint')),
+        vpsAlertError),
+      vpsAlertSave),
     el('section', { class: 'card stack', 'aria-labelledby': 'set-updates-title' },
       el('h3', { class: 'section-title', id: 'set-updates-title' }, t('admin.set.updates')),
       el('div', { class: 'update-row' }, updateStatus, checkButton)),
@@ -355,6 +501,10 @@ function serverSection() {
       if (!isBusy(`set:${item.field}`)) sw.setAttribute('aria-checked', String(Boolean(s[item.field])));
     }
     if (!isBusy(BUSY_LANG)) childLanguage.set(s.languagePreset);
+    if (!isBusy('set:chatEnabled')) chatSwitch.setAttribute('aria-checked', String(Boolean(s.chatEnabled)));
+    for (const r of linkRows) {
+      if (!isBusy(`set:linkMode:${r.sid}`) && s.linkModes?.[r.sid]) r.modeChoices.set(s.linkModes[r.sid]);
+    }
     messages.sync();
   }
 
