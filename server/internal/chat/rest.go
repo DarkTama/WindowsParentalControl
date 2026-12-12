@@ -49,7 +49,7 @@ func (c *Core) handleMe(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"personId": p.PersonID, "role": p.Role, "name": name, "method": p.Method, "convs": convs,
-		"chatEnabled": !c.disabled(),
+		"chatEnabled": !c.disabled(), "meta": c.Hub().ReadyMeta(p),
 	})
 }
 

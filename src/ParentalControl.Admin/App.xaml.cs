@@ -14,7 +14,9 @@ public partial class App : Application
         base.OnStartup(e);
         DatabaseManager.Initialize();
         ThemeManager.Init(this);
-        L.Load(this, SettingsRepository.Get(SettingsRepository.KeyLanguagePreset, "id"));
+        // The admin's name defaults to this Windows account (set once; changed later in the settings).
+        try { AdminNameDetector.SeedIfEmpty(); } catch { /* the name stays empty and falls back to "admin" */ }
+        L.Load(this, SettingsRepository.Get(SettingsRepository.KeyLanguagePreset, "id"), SettingsRepository.GetAdminName());
 
         string? loadError = null;
         try

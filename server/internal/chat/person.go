@@ -115,6 +115,23 @@ func (c *Core) EnsurePerson(ctx context.Context, role, ref, name string) (Person
 	return Person{ID: id, Role: role, DisplayName: name, Ref: ref}, nil
 }
 
+// RenamePerson changes a person's display name and tells every open chat, so
+// the new name shows without a reload.
+func (c *Core) RenamePerson(ctx context.Context, id int64, name string) error {
+	name = strings.TrimSpace(name)
+	if id <= 0 || name == "" {
+		return errors.New("chat: id and name are required")
+	}
+	res, err := c.env.DB.ExecContext(ctx, `UPDATE chat_person SET display_name=? WHERE id=? AND display_name<>?`, name, id, name)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n > 0 {
+		c.Hub().BroadcastAll(map[string]any{"t": framePerson, "personId": id, "name": name})
+	}
+	return nil
+}
+
 // EnsureDirect returns the direct conversation between a and b, creating it
 // (with both as participants) when missing. EnsureDirect(a,b) == EnsureDirect(b,a).
 func (c *Core) EnsureDirect(ctx context.Context, a, b int64) (int64, error) {

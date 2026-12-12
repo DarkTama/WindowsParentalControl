@@ -9,15 +9,16 @@ const wsVersion = 1
 
 // WebSocket frame types (spec "Real-time transport: WebSocket").
 const (
-	frameReady = "ready"
-	frameSend  = "send"
-	frameAck   = "ack"
-	frameMsg   = "msg"
-	frameRead  = "read"
-	frameCard  = "card"
-	frameFocus = "focus"
-	framePing  = "ping"
-	framePong  = "pong"
+	frameReady  = "ready"
+	frameSend   = "send"
+	frameAck    = "ack"
+	frameMsg    = "msg"
+	frameRead   = "read"
+	frameCard   = "card"
+	frameFocus  = "focus"
+	framePing   = "ping"
+	framePong   = "pong"
+	framePerson = "person"
 )
 
 var (

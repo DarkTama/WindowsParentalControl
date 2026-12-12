@@ -59,7 +59,8 @@ public sealed record AgentStatusResponse(
     TurnDto? turn = null,
     TurnBoardDto? turnBoard = null,
     bool vpsConnected = false,
-    LinkDto? link = null);
+    LinkDto? link = null,
+    string? adminName = null);
 
 /// <summary>Seconds since the last keyboard or mouse input of this session.</summary>
 internal static class InputIdle
@@ -452,6 +453,18 @@ public sealed class AgentController : IDisposable
         _widgetWindow.RefreshUnreadTooltip();
     }
 
+    /// <summary>Follows the admin's name from the PC, so popups and the widget name the admin instead of "parent".</summary>
+    private void ApplyAdminName(string? name)
+    {
+        var clean = (name ?? "").Trim();
+        if (clean.Length == 0 || clean == L.AdminName) return;
+
+        L.Load(_app, L.Lang, clean);
+        (UiPreferences.Load() with { AdminName = clean }).Save();
+        BuildContextMenu();
+        _widgetWindow.RefreshUnreadTooltip();
+    }
+
     private async Task PollStatusAsync()
     {
         try
@@ -463,6 +476,7 @@ public sealed class AgentController : IDisposable
             if (status == null) return;
 
             ApplyLanguage(status.language);
+            ApplyAdminName(status.adminName);
             SetVpsConnected(status.vpsConnected);
             ApplyLink(status.link);
             if (status.isRestricted && status.vpsConnected)

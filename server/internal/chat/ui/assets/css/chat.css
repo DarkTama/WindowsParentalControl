@@ -87,6 +87,10 @@ button, input, textarea { font-family: inherit; }
   flex: none; min-width: 22px; padding: 2px 7px; box-sizing: border-box; border-radius: 11px; text-align: center;
   background-color: var(--accent); color: var(--on-accent); font-size: 12px; font-weight: 700;
 }
+.name-badge {
+  margin-inline-start: 6px; padding: 1px 6px; border-radius: 8px; vertical-align: middle;
+  background-color: var(--accent-soft); color: var(--accent-text); font-size: 11px; font-weight: 700;
+}
 .conv-list .empty { padding: 24px 16px; }
 
 .banner-slot:empty { display: none; }

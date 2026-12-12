@@ -4,7 +4,7 @@
 // card and system renderers, the PC online state from socket frames, a header button
 // that opens "Waktu & jadwal" (child) or "Anak-anak" (admin), and the admin settings.
 
-import { loadI18n, t } from './i18n.js';
+import { loadI18n, setVars, t } from './i18n.js';
 import { makeApi } from './api.js';
 import { makeAskSender, directConvId } from './asks.js';
 import { renderCard, renderSystem, mountChildTime, mountAdminChildren, mountAdminSettings, h } from './screens.js';
@@ -32,6 +32,17 @@ export async function init(ctx) {
     document.head.append(link);
   }
   await loadI18n();
+  // The admin's name comes from the server once the page is signed in (ready frame or /api/chat/me).
+  let seenAdmin = '';
+  const applyAdmin = () => {
+    const name = ((ctx.meta && ctx.meta()) || {}).adminName;
+    if (typeof name !== 'string' || !name || name === seenAdmin) return;
+    seenAdmin = name;
+    setVars({ admin: name });
+    if (ctx.setVars) ctx.setVars({ admin: name });
+  };
+  applyAdmin();
+  if (ctx.store && ctx.store.subscribe) ctx.store.subscribe(applyAdmin);
   const api = makeApi();
   const reg = ctx.registry;
   const role = () => ((ctx.me && ctx.me()) || {}).role;
@@ -45,6 +56,9 @@ export async function init(ctx) {
   reg.registerFrameHook('snapshot', (f) => {
     pcOnline = Boolean(f.pcOnline);
   });
+
+  // The admin's name carries a small badge wherever the chat shows it.
+  reg.registerNameBadge((p) => (p.role === 'admin' ? t('fam.adminBadge') : null));
 
   reg.registerKindRenderer('card', (k) =>
     renderCard({ payload: payloadOf(k.msg), message: k.msg, role: role(), pcOnline, api }),

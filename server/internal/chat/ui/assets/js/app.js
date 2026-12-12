@@ -10,7 +10,7 @@ import { createSocket } from './socket.js';
 import { createStore, syncAfter } from './store.js';
 import { createOutbox, idbStorage } from './outbox.js';
 import { el, clear } from './dom.js';
-import { t, addStrings, loadStrings, pickLang, errorText } from './i18n.js';
+import { t, addStrings, setVars, loadStrings, pickLang, errorText } from './i18n.js';
 import { CHAT } from './config.js';
 import { BRAND } from './brand.js';
 import { captureInstallPrompt, isStandalone, isIOSDevice } from './install.js';
@@ -136,6 +136,7 @@ ctx.kindCtx = {
   navigate: ctx.navigate,
   send: ctx.send,
   addStrings,
+  setVars,
   socket: () => socket,
   registry,
   meta: () => store.meta(),
@@ -273,6 +274,9 @@ function onFrame(f) {
       break;
     case 'card':
       store.applyCard(f);
+      break;
+    case 'person':
+      store.applyPerson(f);
       break;
     case 'ack':
     case 'ping':

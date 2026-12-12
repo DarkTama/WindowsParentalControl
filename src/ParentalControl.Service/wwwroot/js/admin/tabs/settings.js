@@ -4,7 +4,7 @@
 // Device options work offline. Server options render only after the first successful GET, so a
 // save can never write blank values over stored ones. Polls update switches and chips in place and
 // never rebuild the form, so text typed in a field survives the 10 s refresh.
-import { t, getLang } from '/assets/js/i18n.js';
+import { t, getLang, setAdminName } from '/assets/js/i18n.js';
 import { el } from '/assets/js/components/dom.js';
 import { openSheet } from '/assets/js/components/sheet.js';
 import { api } from '/assets/js/admin/api.js';
@@ -28,6 +28,7 @@ const TOGGLES = [
   { field: 'telegramNotifySignOut', key: 'admin.set.notify_signout' },
   { field: 'telegramNotifyAdminLogon', key: 'admin.set.notify_admin' }
 ];
+const BUSY_NAME = 'set:adminName';
 const BUSY_LANG = 'set:languagePreset';
 const BUSY_LIMITS = 'set:limits';
 const BUSY_LINK = 'set:link';
@@ -118,6 +119,33 @@ function deviceSection() {
 // Builds the server-side controls from store.settings. Called once; sync() follows the store.
 function serverSection() {
   const first = store.settings;
+
+  // ─ The admin's own name: the child sees it instead of "parent"; chat shows it with an Admin badge.
+  const adminNameInput = el('input', {
+    id: 'set-admin-name', class: 'field', type: 'text', maxlength: 40, autocomplete: 'name',
+    value: String(first?.adminName ?? '')
+  });
+  const adminNameError = el('p', { class: 'field-error', hidden: true }, t('admin.set.admin_name_invalid'));
+  async function saveAdminName() {
+    if (isBusy(BUSY_NAME)) return;
+    const name = adminNameInput.value.trim();
+    const valid = name.length >= 1 && [...name].length <= 40 && ![...name].some((c) => c.charCodeAt(0) < 32 || (c.charCodeAt(0) > 126 && c.charCodeAt(0) < 160));
+    adminNameError.hidden = valid;
+    if (!valid) return;
+    await runAction({
+      key: BUSY_NAME,
+      failMessage: t('admin.settings.save_failed'),
+      doneMessage: ok => (ok ? t('admin.set.saved') : null),
+      run: async () => {
+        if (!await save({ adminName: name })) return false;
+        store.settings = { ...store.settings, adminName: name };
+        adminNameInput.value = name;
+        setAdminName(name);
+        return true;
+      }
+    });
+  }
+  const adminNameSave = el('button', { type: 'button', class: 'btn btn-primary btn-block', 'data-needs-pc': true, onClick: saveAdminName }, t('common.save'));
 
   // ─ Child language
   const childLanguage = choices(t('admin.set.child_language'), LANG_OPTIONS, pickChildLanguage, { 'data-needs-pc': true });
@@ -427,6 +455,14 @@ function serverSection() {
   const signOut = el('a', { class: 'btn btn-danger settings-signout', href: '/api/admin/logout', 'data-needs-pc': true }, t('admin.set.sign_out'));
 
   const root = el('div', { class: 'stack' },
+    el('section', { class: 'card stack', 'aria-labelledby': 'set-admin-name-title' },
+      el('h3', { class: 'section-title', id: 'set-admin-name-title' }, t('admin.set.admin_name')),
+      el('div', { class: 'settings-group' },
+        el('label', { class: 'field-label', for: 'set-admin-name' }, t('admin.set.admin_name_label')),
+        adminNameInput,
+        el('p', { class: 'hint' }, t('admin.set.admin_name_hint')),
+        adminNameError),
+      adminNameSave),
     el('section', { class: 'card stack', 'aria-labelledby': 'set-child-title' },
       el('h3', { class: 'section-title', id: 'set-child-title' }, t('admin.set.child_language')),
       el('p', { class: 'hint' }, t('admin.set.child_language_hint')),

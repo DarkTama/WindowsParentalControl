@@ -6,24 +6,59 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
+	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/darktama/parentalcontrol/server/internal/app"
 	"github.com/darktama/parentalcontrol/server/internal/store"
 )
 
-// fam.settings.set (PC → VPS) carries the two admin settings the VPS needs:
-// whether chat is on for the family, and the day-off template. Both live in
-// server_kv. Both fields are optional so a later field is only an addition.
+// fam.settings.set (PC → VPS) carries the admin settings the VPS needs: whether
+// chat is on for the family, the day-off template, the page language and the
+// admin's display name. All of them live in server_kv. Both fields are optional so a later field is only an addition.
 type settingsArgs struct {
-	ChatEnabled    *bool           `json:"chatEnabled"`
-	DayoffTemplate *dayOffTemplate `json:"dayoffTemplate"`
-	Language       *string         `json:"language"`
+	ChatEnabled    *bool           `json:"chatEnabled,omitempty"`
+	DayoffTemplate *dayOffTemplate `json:"dayoffTemplate,omitempty"`
+	Language       *string         `json:"language,omitempty"`
+	AdminName      *string         `json:"adminName,omitempty"`
 }
 
 var hhmm = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
 
 const kvChatEnabled = "chat_enabled"
 const kvLanguage = "language"
+const kvAdminName = "admin_name"
+
+// defaultAdminName is shown until the PC has told the VPS the admin's name.
+const defaultAdminName = "Admin"
+
+// AdminName is the admin's display name as the PC last sent it.
+func AdminName(db *store.DB) string {
+	if db == nil {
+		return defaultAdminName
+	}
+	var v string
+	if err := db.QueryRow(`SELECT v FROM server_kv WHERE k=?`, kvAdminName).Scan(&v); err != nil || strings.TrimSpace(v) == "" {
+		return defaultAdminName
+	}
+	return v
+}
+
+// cleanAdminName trims the name and checks it: 1 to 40 characters, no control characters.
+func cleanAdminName(s string) (string, bool) {
+	s = strings.TrimSpace(s)
+	n := utf8.RuneCountInString(s)
+	if n < 1 || n > 40 {
+		return "", false
+	}
+	for _, r := range s {
+		if unicode.IsControl(r) {
+			return "", false
+		}
+	}
+	return s, true
+}
 
 // LoadLanguage puts the stored admin language into app.DefaultLang (at start).
 func LoadLanguage(db *store.DB) {
@@ -68,6 +103,14 @@ func (f *familyService) handleSettingsOp(ctx context.Context, _ string, raw json
 	if a.Language != nil && *a.Language != "id" && *a.Language != "en" {
 		return nil, errors.New("bad_args")
 	}
+	adminName := ""
+	if a.AdminName != nil {
+		n, ok := cleanAdminName(*a.AdminName)
+		if !ok {
+			return nil, errors.New("bad_args")
+		}
+		adminName = n
+	}
 	const upsert = `INSERT INTO server_kv(k, v) VALUES(?, ?) ON CONFLICT(k) DO UPDATE SET v=excluded.v`
 	tx, err := f.d.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -93,8 +136,19 @@ func (f *familyService) handleSettingsOp(ctx context.Context, _ string, raw json
 			return nil, errors.New("server")
 		}
 	}
+	if a.AdminName != nil {
+		if _, err := tx.ExecContext(ctx, upsert, kvAdminName, adminName); err != nil {
+			return nil, errors.New("server")
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return nil, errors.New("server")
+	}
+	if a.AdminName != nil {
+		// Open chats get a person frame, so the new name shows at once.
+		if id := f.adminPersonID(ctx); id > 0 {
+			_ = f.core.RenamePerson(ctx, id, adminName)
+		}
 	}
 	if a.Language != nil {
 		app.SetDefaultLang(*a.Language)
@@ -109,10 +163,11 @@ func (f *familyService) handleSettingsOp(ctx context.Context, _ string, raw json
 type settingsView struct {
 	ChatEnabled    bool           `json:"chatEnabled"`
 	DayoffTemplate dayOffTemplate `json:"dayoffTemplate"`
+	AdminName      string         `json:"adminName"`
 }
 
 func (f *familyService) currentSettings(ctx context.Context) settingsView {
-	return settingsView{ChatEnabled: ChatEnabled(f.d.DB), DayoffTemplate: f.dayOffTemplate(ctx)}
+	return settingsView{ChatEnabled: ChatEnabled(f.d.DB), DayoffTemplate: f.dayOffTemplate(ctx), AdminName: AdminName(f.d.DB)}
 }
 
 func (f *familyService) adminOnly(w http.ResponseWriter, r *http.Request) bool {
@@ -127,7 +182,7 @@ func (f *familyService) adminOnly(w http.ResponseWriter, r *http.Request) bool {
 	return true
 }
 
-// GET /api/fam/settings (admin): the two values as the VPS last heard them from the PC.
+// GET /api/fam/settings (admin): the values as the VPS last heard them from the PC.
 func (f *familyService) handleGetSettings(w http.ResponseWriter, r *http.Request) {
 	if !f.adminOnly(w, r) {
 		return
@@ -135,7 +190,7 @@ func (f *familyService) handleGetSettings(w http.ResponseWriter, r *http.Request
 	writeFamJSON(w, http.StatusOK, f.currentSettings(r.Context()))
 }
 
-// POST /api/fam/settings (admin): chatEnabled and/or dayoffTemplate. The PC owns both, so the
+// POST /api/fam/settings (admin): chatEnabled, dayoffTemplate and/or adminName. The PC owns both, so the
 // change goes to the PC's own settings API first and is kept here only once the PC took it.
 // With the tunnel down it answers pc_offline and changes nothing.
 func (f *familyService) handleSetSettings(w http.ResponseWriter, r *http.Request) {
@@ -146,13 +201,19 @@ func (f *familyService) handleSetSettings(w http.ResponseWriter, r *http.Request
 	if !decodeSmallJSON(w, r, &a) {
 		return
 	}
-	if a.ChatEnabled == nil && a.DayoffTemplate == nil {
+	if a.ChatEnabled == nil && a.DayoffTemplate == nil && a.AdminName == nil {
 		writeFamErr(w, http.StatusBadRequest, "bad_request")
 		return
 	}
 	if t := a.DayoffTemplate; t != nil && !validDayoff(t) {
 		writeFamErr(w, http.StatusBadRequest, "bad_request")
 		return
+	}
+	if a.AdminName != nil {
+		if _, ok := cleanAdminName(*a.AdminName); !ok {
+			writeFamErr(w, http.StatusBadRequest, "bad_request")
+			return
+		}
 	}
 	if !f.pcOnline() {
 		writeFamErr(w, http.StatusServiceUnavailable, "pc_offline")

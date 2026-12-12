@@ -208,11 +208,11 @@ public static class TurnEndpoints
     private static string RefusalText(string code) => code switch
     {
         ErrorCodes.TurnNoHolder => "PC sedang tidak dipakai. Silakan langsung masuk.",
-        ErrorCodes.TurnHolderNotChild => "PC sedang dipakai orang tua.",
+        ErrorCodes.TurnHolderNotChild => $"PC sedang dipakai {SettingsRepository.GetAdminName()}.",
         ErrorCodes.TurnSameChild => "Sekarang memang giliran Anda.",
         ErrorCodes.TurnNotYourTime => "Saat ini bukan jam Anda atau waktu Anda sudah habis.",
         ErrorCodes.TurnAlreadyOpen => "Masih ada permintaan giliran yang belum selesai.",
-        ErrorCodes.TurnCooldown => "Orang tua baru saja menolak. Coba lagi beberapa menit lagi.",
+        ErrorCodes.TurnCooldown => $"{SettingsRepository.GetAdminName()} baru saja menolak. Coba lagi beberapa menit lagi.",
         ErrorCodes.TurnGone => "Permintaan giliran ini sudah tidak berlaku.",
         _ => "Anak tidak ditemukan."
     };

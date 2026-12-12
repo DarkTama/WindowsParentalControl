@@ -540,13 +540,14 @@ export async function mountAdminSettings(root, { api = makeApi() } = {}) {
     status,
     h('section', { className: 'panel' }, h('h3', { text: t('fam.set.famTitle') }),
       h('p', { className: 'muted small', text: t('fam.set.famHint') }),
+      h('label', { className: 'field' }, t('fam.set.adminNameLabel'), adminName),
+      h('p', { className: 'muted small', text: t('fam.set.adminNameHint') }),
       h('label', { className: 'field' }, chatOn, ' ', t('fam.set.chatEnabled')),
       dayoffMinutes, dayoffStart, dayoffEnd,
       h('button', { className: 'primary', text: t('fam.set.famSave'), on: { click: saveFam } }),
       famStatus),
     h('section', { className: 'panel' }, h('h3', { text: t('fam.set.storage') }), storageHost),
     h('section', { className: 'panel' }, h('h3', { text: t('fam.set.retentionTitle') }), h('label', { className: 'field' }, t('fam.set.retention'), retention), retentionPreviewLine),
-    h('section', { className: 'panel' }, h('h3', { text: t('fam.set.adminName') }), h('label', { className: 'field' }, t('fam.set.adminNameLabel'), adminName)),
     h('section', { className: 'panel' }, h('h3', { text: t('fam.set.quiet') }), h('p', { className: 'muted small', text: t('fam.set.quietHint') }), quietRows),
     h('button', { className: 'primary', text: t('fam.set.save'), on: { click: save } }),
     h('section', { className: 'panel' }, h('h3', { text: t('fam.set.pin') }), pinHost),
@@ -564,6 +565,7 @@ export async function mountAdminSettings(root, { api = makeApi() } = {}) {
     if (!res.ok) return;
     const s = res.body || {};
     chatOn.checked = Boolean(s.chatEnabled);
+    adminName.value = s.adminName || '';
     const d = s.dayoffTemplate || {};
     dayoffMinutes.querySelector('input').value = d.minutes ?? '';
     dayoffStart.querySelector('input').value = d.start ?? '';
@@ -574,6 +576,7 @@ export async function mountAdminSettings(root, { api = makeApi() } = {}) {
   async function saveFam() {
     const built = famSettingsPayload({
       chatEnabled: chatOn.checked,
+      adminName: adminName.value,
       minutes: dayoffMinutes.querySelector('input').value,
       start: dayoffStart.querySelector('input').value,
       end: dayoffEnd.querySelector('input').value,
@@ -618,7 +621,6 @@ export async function mountAdminSettings(root, { api = makeApi() } = {}) {
     if (!res.ok) return say(errorKey(res.body && res.body.code), true);
     const s = res.body;
     retention.value = String(s.retentionMonths || 3);
-    adminName.value = s.adminName || '';
     quiet = Array.isArray(s.quietDefaults) ? s.quietDefaults : [];
     quietRows.replaceChildren(...quiet.map((q, i) => {
       const from = h('input', { attrs: { type: 'time', 'aria-label': t('fam.set.quietFrom', { name: q.name }) }, value: q.from || '' });
@@ -637,7 +639,6 @@ export async function mountAdminSettings(root, { api = makeApi() } = {}) {
     if (!quietRes.ok) return say(quietRes.key, true);
     const res = await api.saveChatSettings({
       retentionMonths: Number(retention.value),
-      adminName: adminName.value.trim(),
       quietDefaults: quietRes.value,
     });
     if (!res.ok) return say(errorKey(res.body && res.body.code), true);

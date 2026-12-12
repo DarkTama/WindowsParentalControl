@@ -4,7 +4,7 @@ import { CHAT } from '../config.js';
 import { imageUrl } from '../api.js';
 import { buildItems } from '../grouping.js';
 import { receipt } from '../ticks.js';
-import { kindRenderer } from '../registry.js';
+import { kindRenderer, nameBadge } from '../registry.js';
 import { loadOlder } from '../store.js';
 import { openSheet, toast } from './sheet.js';
 import { openImage } from './image-viewer.js';
@@ -20,6 +20,23 @@ export function convTitle(conv, me) {
 export function memberName(conv, personId) {
   const m = (conv.members || []).find((x) => x.personId === personId);
   return m ? m.name : '';
+}
+
+// The badge label for one member (null when no layer registered one for them).
+export function memberBadge(conv, personId) {
+  return nameBadge((conv.members || []).find((x) => x.personId === personId));
+}
+
+// A direct chat is named after the other person, so it carries that person's badge too.
+export function titleBadge(conv, me) {
+  if (conv.title || conv.kind !== 'direct') return null;
+  const other = (conv.members || []).find((m) => !me || m.personId !== me.personId);
+  return other ? nameBadge(other) : null;
+}
+
+// A name with its badge, as DOM children.
+export function nameNodes(name, label) {
+  return label ? [name, el('span', { class: 'name-badge', text: label })] : [name];
 }
 
 // The fixed line for the viewer who is not the one reading everything.
@@ -83,7 +100,7 @@ export function createThread(ctx) {
       return el('div', { class: 'quote quote-gone' }, el('span', { class: 'muted', text: t('chat.unavailable') }));
     }
     const text = q.kind === 'image' ? t('chat.image.label') : q.body || t('chat.unavailable');
-    return el('button', { type: 'button', class: 'quote', onclick: () => scrollToMsg(q.id) }, el('strong', { text: memberName(conv, q.sender) || t('chat.system') }), el('span', { text: text.slice(0, 120) }));
+    return el('button', { type: 'button', class: 'quote', onclick: () => scrollToMsg(q.id) }, el('strong', {}, ...nameNodes(memberName(conv, q.sender) || t('chat.system'), memberBadge(conv, q.sender))), el('span', { text: text.slice(0, 120) }));
   }
 
   function scrollToMsg(id) {
@@ -165,7 +182,7 @@ export function createThread(ctx) {
     const row = el('div', { class: cls, 'data-id': m.local ? undefined : m.id, 'data-client': m.local ? m.clientId : undefined });
     const showName = !mine && entry.first && conv.kind !== 'direct' && m.sender !== 0;
     const inner = el('div', { class: 'bubble' });
-    if (showName) inner.append(el('div', { class: 'sender', text: memberName(conv, m.sender) || t('chat.system') }));
+    if (showName) inner.append(el('div', { class: 'sender' }, ...nameNodes(memberName(conv, m.sender) || t('chat.system'), memberBadge(conv, m.sender))));
     const q = replyQuote(m, conv);
     if (q) inner.append(q);
     inner.append(bodyOf(m, conv, me, mine));
@@ -228,8 +245,8 @@ export function createThread(ctx) {
       }
     }
     empty.hidden = items.length > 0 || conv.more !== false || !conv.loaded;
-    title.textContent = convTitle(conv, me);
-    sub.textContent = (conv.members || []).filter((m) => m.mode !== 'observer').map((m) => m.name).join(', ');
+    title.replaceChildren(...nameNodes(convTitle(conv, me), titleBadge(conv, me)));
+    sub.textContent = (conv.members || []).filter((m) => m.mode !== 'observer').map((m) => { const b = nameBadge(m); return b ? `${m.name} (${b})` : m.name; }).join(', ');
     notice.hidden = !showsReaderNotice(conv, me);
     const last = items[items.length - 1];
     if (stick || nearBottom || (last && last.msg && last.msg.local)) scroller.scrollTop = scroller.scrollHeight;

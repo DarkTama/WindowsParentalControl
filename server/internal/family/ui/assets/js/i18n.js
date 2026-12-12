@@ -13,9 +13,18 @@ export function pickLang(doc = globalThis.document, storage = globalThis.localSt
   return m ? m[1] : 'id';
 }
 
+// Values every string may use, set once the page knows them ({admin}: the admin's name).
+// A string that asks for {admin} before the name is known says the plain word "admin".
+let shared = {};
+
+export function setVars(map) {
+  shared = { ...shared, ...map };
+}
+
 export function t(key, vars) {
   let s = Object.prototype.hasOwnProperty.call(dict, key) ? dict[key] : key;
-  if (vars) for (const k of Object.keys(vars)) s = s.split('{' + k + '}').join(String(vars[k]));
+  const all = { admin: 'admin', ...shared, ...(vars || {}) };
+  for (const k of Object.keys(all)) s = s.split('{' + k + '}').join(String(all[k]));
   return s;
 }
 

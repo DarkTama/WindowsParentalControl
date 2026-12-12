@@ -11,7 +11,7 @@ test('payloadOf reads objects, JSON strings and junk', () => {
 });
 
 test('init plugs the family layer into every chat hook', async () => {
-  const got = { kinds: [], frames: [], routes: [], headers: 0, settings: 0, senders: 0 };
+  const got = { kinds: [], frames: [], routes: [], headers: 0, settings: 0, senders: 0, badges: 0 };
   const registry = {
     registerKindRenderer: (k) => got.kinds.push(k),
     registerFrameHook: (f) => got.frames.push(f),
@@ -19,6 +19,7 @@ test('init plugs the family layer into every chat hook', async () => {
     registerHeaderAction: () => got.headers++,
     registerSettingsSection: () => got.settings++,
     registerSender: () => got.senders++,
+    registerNameBadge: () => got.badges++,
   };
   await init({ registry, me: () => ({ role: 'child' }), meta: () => ({ pcOnline: true }) });
   assert.deepEqual(got.kinds.sort(), ['card', 'system']);
@@ -27,6 +28,7 @@ test('init plugs the family layer into every chat hook', async () => {
   assert.equal(got.headers, 1);
   assert.equal(got.settings, 1);
   assert.equal(got.senders, 1);
+  assert.equal(got.badges, 1);
 });
 
 test('asks go through the outbox: sender registered, retries reuse the outbox client id', async () => {
@@ -36,7 +38,7 @@ test('asks go through the outbox: sender registered, retries reuse the outbox cl
   const senders = {};
   const registry = {
     registerKindRenderer() {}, registerFrameHook() {}, registerRoute() {},
-    registerHeaderAction() {}, registerSettingsSection() {},
+    registerHeaderAction() {}, registerSettingsSection() {}, registerNameBadge() {},
     registerSender: (kind, fn) => (senders[kind] = fn),
   };
   await init({ registry, me: () => ({ role: 'child' }), meta: () => ({}) });

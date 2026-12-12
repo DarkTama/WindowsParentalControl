@@ -1,7 +1,7 @@
 // Child portal: renders GET /api/request/state and posts requests to /api/request.
 // The turn tab is request-turn.js.
 import { initTheme, setTheme, getTheme } from '/assets/js/theme.js';
-import { initI18n, t, tn, setLang, applyI18n } from '/assets/js/i18n.js';
+import { initI18n, t, tn, setLang, applyI18n, setAdminName } from '/assets/js/i18n.js';
 import { initTurn } from '/assets/js/request-turn.js';
 import { el } from '/assets/js/components/dom.js';
 import { portalMode, elsewhereFor } from '/assets/js/request-mode.js';
@@ -405,6 +405,7 @@ async function fetchState() {
 }
 
 function useState(next) {
+  setAdminName(next.adminName);
   const mode = portalMode(next);
   offline = mode === 'offline' ? next : null;
   if (offline) return;
@@ -515,6 +516,7 @@ async function load() {
   $('loadError').hidden = true;
   try {
     const next = await fetchState();
+    setAdminName(next.adminName);
     await initI18n(next.languagePreset ?? readLangFallback());
     useState(next);
     $('portal').hidden = false;
