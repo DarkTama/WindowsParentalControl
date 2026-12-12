@@ -15,6 +15,9 @@ import (
 // start and kept in the database), starts its workers and plugs it into the
 // chat core. The workers end with the process.
 func startPush(core *chat.Core, d app.Deps) (*push.Service, error) {
+	if d.DB == nil { // a bare Deps in a handler test: nothing to push with
+		return nil, nil
+	}
 	svc, err := push.New(push.Options{DB: d.DB, Log: d.Log, Now: d.Now, Subscriber: d.Cfg.Origin})
 	if err != nil {
 		return nil, err
