@@ -1,9 +1,12 @@
 package family
 
 import (
+	"context"
 	"net/http"
+	"time"
 
 	"github.com/darktama/parentalcontrol/server/internal/app"
+	"github.com/darktama/parentalcontrol/server/internal/auth"
 	"github.com/darktama/parentalcontrol/server/internal/chat"
 )
 
@@ -16,8 +19,28 @@ const (
 	AppIconFile = "icon.ico"
 )
 
-// Register wires the parental layer onto the chat core. Later tasks add the
-// policy, the identity, the cards and the routes here.
+// Register wires the parental layer onto the chat core: identity (admin
+// session or device cookie), the admin-reads-all policy, and persons and
+// conversations kept in step with the PC's children. Later tasks add the
+// cards, the snapshot and the routes here.
+//
+// The core is built first with a default policy and no identity; the adapter
+// then fills those two fields of its Env, which the core reads on every call.
 func Register(mux *http.ServeMux, d app.Deps, core *chat.Core) {
-	_, _, _ = mux, d, core
+	_ = mux
+	env := core.Env()
+	pol := NewFamilyPolicy(d.DB, env.Limits.DeleteWindow)
+	env.Policy = pol
+	env.Authenticate = newIdentity(d, core).authenticate
+	env.CheckOrigin = func(r *http.Request) bool { return auth.CheckOrigin(d.Cfg, r) }
+
+	p := &persons{db: d.DB, core: core, policy: pol, now: d.Now}
+	if p.now == nil {
+		p.now = time.Now
+	}
+	auth.OnAdminEnrolled = p.onAdminEnrolled
+	chainHello(p.onHello)
+	// Backfill covers an install that already has an admin and children; this
+	// just makes sure the policy knows the admin and nothing is missing.
+	p.syncAll(context.Background())
 }
