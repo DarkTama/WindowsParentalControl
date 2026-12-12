@@ -30,11 +30,13 @@ func run(args []string, getenv func(string) string, stdout, stderr *os.File) int
 		return sessionsCmd(args, getenv, stdout, stderr)
 	case "backup":
 		return backupCmd(args, getenv, stdout, stderr)
+	case "push":
+		return pushCmd(args, getenv, stdout, stderr)
 	case "pc":
 		fmt.Fprintf(stderr, "pcserver %s: not implemented\n", cmd)
 		return 2
 	default:
-		fmt.Fprintf(stderr, "pcserver: unknown command %q (serve, pair, admin-invite, backup, sessions, pc)\n", cmd)
+		fmt.Fprintf(stderr, "pcserver: unknown command %q (serve, pair, admin-invite, backup, sessions, push, pc)\n", cmd)
 		return 2
 	}
 }

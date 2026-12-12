@@ -12,7 +12,8 @@ import (
 
 // Core is the chat service. Register builds it; routes and workers hang off it.
 type Core struct {
-	env *Env
+	env      *Env
+	notifier *Notifier
 }
 
 // Env returns the environment the core runs with (defaults filled in).
