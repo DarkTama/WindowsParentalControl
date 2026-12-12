@@ -773,6 +773,7 @@ public sealed class WebServerHost : BackgroundService
                 totalMinutes,
                 availableUsers,
                 newDevices = VpsEndpoints.NewDevices(DateTime.Now),
+                vpsOutage = ParentalControl.Service.Tunnel.VpsHealthMonitor.CurrentOutage(),
                 selectedUser = string.IsNullOrWhiteSpace(filterUser) ? "all" : filterUser,
                 selectedDate = targetDate.ToString("yyyy-MM-dd"),
                 selectedRange = string.Equals(filterRange, "week", StringComparison.OrdinalIgnoreCase) ? "week" : "day"
