@@ -21,6 +21,13 @@ public sealed class TunnelReplay
         _send = send;
     }
 
+    /// <summary>
+    /// The client that reaches Kestrel. It never follows a redirect (a 302 must go back to the browser, because the VPS
+    /// decides what a visitor may see) and keeps no cookies, so nothing leaks from one visitor to the next.
+    /// </summary>
+    public static HttpClient CreateLoopbackClient() =>
+        new(new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false }) { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
+
     public static TunnelReplay ForPort(int port, HttpClient client) =>
         new($"http://127.0.0.1:{port}", (message, ct) => client.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, ct));
 

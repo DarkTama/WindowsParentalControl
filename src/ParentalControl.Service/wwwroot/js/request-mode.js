@@ -12,3 +12,13 @@ export function portalMode(state) {
   if (state.viaVps === true) return 'linked';
   return 'lan-picker';
 }
+
+// elsewhereFor(status, body) -> where the page must go instead of showing an error, or null.
+//   401 { code: 'unlinked' }       the VPS does not know this phone: go and link it.
+//   403 { code: 'admin_not_child' } an admin session on the child portal: the dashboard is the right place.
+export function elsewhereFor(status, body) {
+  const code = body && typeof body === 'object' ? body.code : null;
+  if (status === 401 && code === 'unlinked') return '/v/unlinked.html';
+  if (status === 403 && code === 'admin_not_child') return '/admin';
+  return null;
+}

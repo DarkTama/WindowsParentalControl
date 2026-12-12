@@ -10,7 +10,7 @@ using ParentalControl.Shared;
 namespace ParentalControl.Agent;
 
 /// <summary>What starting a link gave: a code to show, or the key of the message that says why not.</summary>
-public sealed record LinkStart(string? Url, DateTime ExpiresAt, string? ErrorKey);
+public sealed record LinkStart(string? Url, DateTime ExpiresAt, string? ErrorKey, string? Code = null);
 
 /// <summary>"waiting", "linked" or "expired".</summary>
 public sealed record LinkStatus(string State, string? DeviceName);
@@ -30,7 +30,7 @@ public sealed class LinkApi(Func<Task<LinkStart>> start, Func<Task<LinkStatus?>>
                 if (response.IsSuccessStatusCode)
                 {
                     var ok = await response.Content.ReadFromJsonAsync<StartDto>();
-                    if (ok?.url is { Length: > 0 } url) return new LinkStart(url, ok.expiresAt ?? DateTime.Now.AddMinutes(2), null);
+                    if (ok?.url is { Length: > 0 } url) return new LinkStart(url, ok.expiresAt ?? DateTime.Now.AddMinutes(2), null, ok.code);
                     return new LinkStart(null, default, "agent.link.err_generic");
                 }
                 var code = (await response.Content.ReadFromJsonAsync<CodeDto>())?.code;
@@ -59,7 +59,7 @@ public sealed class LinkApi(Func<Task<LinkStart>> start, Func<Task<LinkStatus?>>
             catch { return null; }
         });
 
-    private sealed record StartDto(string? url, DateTime? expiresAt);
+    private sealed record StartDto(string? url, DateTime? expiresAt, string? code);
     private sealed record CodeDto(string? code);
     private sealed record StatusDto(string? state, string? deviceName);
 }
@@ -100,6 +100,7 @@ public partial class LinkWindow : Window
         _timer.Stop();
         _waiting = false;
         RegenerateButton.Visibility = Visibility.Collapsed;
+        CodePanel.Visibility = Visibility.Collapsed;
         QrImage.Source = null;
         QrPlaceholder.Visibility = Visibility.Visible;
         StatusText.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, "--fg-strong");
@@ -108,11 +109,17 @@ public partial class LinkWindow : Window
 
         var start = await _api.StartAsync();
         if (start.Url == null) { ShowError(start.ErrorKey ?? "agent.link.err_generic"); return; }
-        ShowCode(start.Url, start.ExpiresAt);
+        ShowCode(start.Url, start.ExpiresAt, start.Code);
     }
 
-    public void ShowCode(string url, DateTime expiresAt)
+    /// <summary>"123456" as "123 456"; anything that is not six digits is shown as it is.</summary>
+    public static string GroupCode(string code) =>
+        code.Length == 6 && code.All(char.IsAsciiDigit) ? code[..3] + " " + code[3..] : code;
+
+    public void ShowCode(string url, DateTime expiresAt, string? code = null)
     {
+        CodePanel.Visibility = string.IsNullOrEmpty(code) ? Visibility.Collapsed : Visibility.Visible;
+        CodeText.Text = string.IsNullOrEmpty(code) ? "" : GroupCode(code);
         HintText.Visibility = Visibility.Visible;
         QrImage.Source = LinkQr.Render(url, 280);
         QrPlaceholder.Visibility = Visibility.Collapsed;
@@ -129,6 +136,7 @@ public partial class LinkWindow : Window
 
     public void ShowLinked(string deviceName)
     {
+        CodePanel.Visibility = Visibility.Collapsed;
         _waiting = false;
         _timer.Stop();
         QrImage.Source = null;
@@ -143,6 +151,7 @@ public partial class LinkWindow : Window
 
     public void ShowExpired()
     {
+        CodePanel.Visibility = Visibility.Collapsed;
         _waiting = false;
         _timer.Stop();
         QrImage.Source = null;
@@ -154,6 +163,7 @@ public partial class LinkWindow : Window
 
     public void ShowError(string key)
     {
+        CodePanel.Visibility = Visibility.Collapsed;
         _waiting = false;
         _timer.Stop();
         QrImage.Source = null;

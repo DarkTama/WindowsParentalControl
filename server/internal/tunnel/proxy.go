@@ -64,7 +64,7 @@ type routeKind int
 const (
 	routePublic routeKind = iota // "/" and /assets/: anon identity forwarded
 	routeAdmin                   // /admin, /api/admin/: admin session only
-	routeChild                   // /request, /api/request, /api/turn: child device or admin
+	routeChild                   // /request, /api/request, /api/turn: linked child device only
 )
 
 func kindOf(path string) routeKind {
@@ -100,6 +100,24 @@ func (s *Server) proxy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// "/" is never forwarded: the VPS decides where each visitor goes. (Forwarding it let the PC's own
+	// redirect answer for a visitor the VPS had not checked.)
+	if path == "/" {
+		if isUnsafe(r.Method) {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		to := "/v/unlinked.html"
+		switch id := identify(r); {
+		case id.Role == RoleAdmin:
+			to = "/admin"
+		case id.Role == RoleChild && id.ChildSid != "":
+			to = "/request"
+		}
+		redirect(w, r, to)
+		return
+	}
+
 	kind := kindOf(path)
 	id := app.Identity{Role: RoleAnon}
 	switch kind {
@@ -118,7 +136,14 @@ func (s *Server) proxy(w http.ResponseWriter, r *http.Request) {
 		id = identify(r)
 		switch id.Role {
 		case RoleAdmin:
-			id = app.Identity{Role: RoleAdmin}
+			// The child portal (and its picker) is for a linked phone only. An admin has the dashboard,
+			// which has its own APIs.
+			if isAPI(path) {
+				jsonErr(w, http.StatusForbidden, "admin_not_child")
+			} else {
+				redirect(w, r, "/admin")
+			}
+			return
 		case RoleChild:
 			if id.ChildSid == "" {
 				id = app.Identity{Role: RoleAnon}

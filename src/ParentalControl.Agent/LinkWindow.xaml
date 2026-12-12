@@ -32,6 +32,13 @@
                     </Grid>
                 </Border>
 
+                <StackPanel x:Name="CodePanel" Visibility="Collapsed" Margin="0,0,0,14">
+                    <TextBlock Style="{DynamicResource Text.Hint}" TextAlignment="Center"
+                               Text="{DynamicResource agent.link.code_label}" />
+                    <TextBlock x:Name="CodeText" Style="{DynamicResource Text.Title}" FontSize="30" TextAlignment="Center"
+                               Typography.NumeralAlignment="Tabular" Margin="0,2,0,0" />
+                </StackPanel>
+
                 <TextBlock x:Name="StatusText" Style="{DynamicResource Text.Label}" FontSize="15" TextAlignment="Center"
                            Foreground="{DynamicResource --fg-strong}" />
                 <TextBlock x:Name="DetailText" Style="{DynamicResource Text.Hint}" TextAlignment="Center"

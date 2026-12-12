@@ -97,3 +97,64 @@ func TestMountServesPagesAndAssets(t *testing.T) {
 		t.Errorf("js content type %q", w.Header().Get("Content-Type"))
 	}
 }
+
+// The link pages live in LinkPages, outside the walk above: every key they use must exist in both languages.
+func TestLinkPagesUseKnownKeys(t *testing.T) {
+	load := func(l string) map[string]string {
+		b, _ := files.ReadFile("assets/i18n/" + l + ".json")
+		m := map[string]string{}
+		if err := json.Unmarshal(b, &m); err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+	id, en := load("id"), load("en")
+	re := regexp.MustCompile(`data-i18n(?:-placeholder)?="([^"]+)"|\bt\("((?:link|unlinked)\.[A-Za-z_]+)"`)
+	keyRe := regexp.MustCompile(`"((?:link|unlinked)\.[A-Za-z]+)"`)
+	for _, name := range []string{"link.html", "unlinked.html", "link.js", "unlinked.js"} {
+		b, err := LinkPages.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		keys := []string{}
+		for _, m := range re.FindAllStringSubmatch(string(b), -1) {
+			keys = append(keys, m[1]+m[2])
+		}
+		if strings.HasSuffix(name, ".js") {
+			for _, m := range keyRe.FindAllStringSubmatch(string(b), -1) {
+				keys = append(keys, m[1])
+			}
+		}
+		for _, k := range keys {
+			if _, ok := id[k]; !ok {
+				t.Errorf("%s: key %q missing in id.json", name, k)
+			}
+			if _, ok := en[k]; !ok {
+				t.Errorf("%s: key %q missing in en.json", name, k)
+			}
+		}
+	}
+	// linkflow.js returns keys too.
+	b, _ := files.ReadFile("assets/js/linkflow.js")
+	for _, m := range keyRe.FindAllStringSubmatch(string(b), -1) {
+		if _, ok := id[m[1]]; !ok {
+			t.Errorf("linkflow.js: key %q missing", m[1])
+		}
+	}
+}
+
+func TestScannerAssetsServed(t *testing.T) {
+	mux := http.NewServeMux()
+	Mount(mux)
+	for _, p := range []string{"linkcore.js", "linkflow.js", "scanner.js", "jsQR.min.js", "jsQR.LICENSE.txt"} {
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequest("GET", "/v/assets/js/"+p, nil))
+		if w.Code != 200 {
+			t.Errorf("%s: %d", p, w.Code)
+		}
+	}
+	b, _ := files.ReadFile("assets/js/jsQR.min.js")
+	if !strings.Contains(string(b[:400]), "Apache License") {
+		t.Error("jsQR.min.js lost its licence header")
+	}
+}

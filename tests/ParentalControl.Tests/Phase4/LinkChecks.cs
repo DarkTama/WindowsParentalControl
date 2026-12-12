@@ -25,7 +25,7 @@ internal static class LinkChecks
             Calls.Add((op, JsonSerializer.Serialize(args)));
             if (Error != null) throw new VpsCallException(Error);
             return Task.FromResult<JsonElement?>(JsonSerializer.SerializeToElement(
-                new { url = "https://pc.example.com/link#TOKEN", expiresAt = new DateTimeOffset(LinkEndpoints.Now().AddMinutes(2)).ToUnixTimeSeconds() }));
+                new { url = "https://pc.example.com/link#TOKEN", code = "123456", expiresAt = new DateTimeOffset(LinkEndpoints.Now().AddMinutes(2)).ToUnixTimeSeconds() }));
         }
     }
 
@@ -73,7 +73,7 @@ internal static class LinkChecks
         try
         {
             var ok = Send(HttpMethod.Post, "/api/agent/link/start", """{"username":"LinkAdik","childSid":"S-1-5-21-999999999-999999999-999999999-8202"}""");
-            Debug.Assert(ok.Status == 200 && Str(ok.Body, "url").EndsWith("#TOKEN"), "A restricted child gets a link");
+            Debug.Assert(ok.Status == 200 && Str(ok.Body, "url").EndsWith("#TOKEN") && Str(ok.Body, "code") == "123456", "A restricted child gets a link and its 6-digit code");
             Debug.Assert(rpc.Calls.Count == 1 && rpc.Calls[0].Op == "link.create" && rpc.Calls[0].Args.Contains("LinkKakak") && rpc.Calls[0].Args.Contains("8201") && !rpc.Calls[0].Args.Contains("8202"),
                 "Body username is ignored: the link is for the caller");
 

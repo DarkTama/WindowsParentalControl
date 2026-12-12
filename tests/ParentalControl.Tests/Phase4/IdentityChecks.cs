@@ -24,7 +24,7 @@ internal static class IdentityChecks
         var kakak = UserRepository.Upsert("S-1-5-21-999999999-999999999-999999999-8101", "Kakak", true);
         var adik = UserRepository.Upsert("S-1-5-21-999999999-999999999-999999999-8102", "Adik", true);
         var admin = UserRepository.Upsert("S-1-5-21-999999999-999999999-999999999-8103", "Parent", false);
-        var replay = TunnelReplay.ForPort(Phase4Host.Port, new HttpClient());
+        var replay = TunnelReplay.ForPort(Phase4Host.Port, TunnelReplay.CreateLoopbackClient());
         TunnelIdentity Child(string sid) => new("child", sid, "d1");
         Res Tunnelled(string method, string path, TunnelIdentity id, string query = "", string? body = null) =>
             replay.HandleAsync(new Req("t", method, path, query, body == null ? null : new() { ["content-type"] = "application/json" },
@@ -51,6 +51,10 @@ internal static class IdentityChecks
             Debug.Assert(Tunnelled("GET", "/api/admin/dashboard", Anon).Status == 401, "anon is refused although TOTP is off");
             Debug.Assert(Tunnelled("GET", "/api/admin/dashboard", Child(kakak.Sid)).Status == 401, "child is refused on admin");
             Debug.Assert(Tunnelled("GET", "/api/admin/dashboard", Admin).Status == 200, "admin identity accepted");
+            // A redirect from Kestrel goes back to the browser untouched: the replay client must not follow it.
+            var root = Tunnelled("GET", "/", Anon);
+            Debug.Assert(root.Status is 301 or 302 or 307 or 308 && root.Headers != null && root.Headers.TryGetValue("location", out var loc) && loc.Contains("/request"),
+                $"A 302 from Kestrel comes back as a redirect with its location, not followed (got {root.Status})");
             Debug.Assert(Tunnelled("GET", "/admin", Anon).Status == 401 && Tunnelled("GET", "/admin", Child(kakak.Sid)).Status == 401, "The admin page is refused to anon and child");
             Debug.Assert(Tunnelled("GET", "/admin", Admin).Status == 200, "The admin page is served to the admin");
             Debug.Assert(Tunnelled("POST", "/api/admin/grant", Child(kakak.Sid), body: "{}").Status == 401, "A child cannot grant time");

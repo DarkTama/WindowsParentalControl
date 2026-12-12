@@ -168,7 +168,7 @@ internal static class TunnelChecks
 
     internal static Res ViaTunnel(string method, string path, TunnelIdentity id, string? body)
     {
-        var replay = TunnelReplay.ForPort(Phase4Host.Port, new HttpClient());
+        var replay = TunnelReplay.ForPort(Phase4Host.Port, TunnelReplay.CreateLoopbackClient());
         return replay.HandleAsync(new Req("t", method, path, "", body == null ? null : new() { ["content-type"] = "application/json" },
             body == null ? null : Encoding.UTF8.GetBytes(body), id), CancellationToken.None).GetAwaiter().GetResult();
     }

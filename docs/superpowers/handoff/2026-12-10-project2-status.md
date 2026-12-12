@@ -312,6 +312,20 @@ Tes `Phase4/EndToEndChecks.cs` membangun server Go, menjalankannya di `localhost
 - Service terpasang, installer, ACL folder data, akun anak standar Windows asli (Agent, widget, popup tetap jalan), Telegram asli.
 - Wi-Fi PC dimatikan beneran (hanya diuji dengan mematikan proses).
 
+### E. Perbaikan dari uji ponsel asli (rute `/`, tautan di browser HP sendiri, kode 6 angka)
+
+Belum diuji di ponsel asli; centang setelah versi baru ter-deploy dan PC tersambung.
+
+- [ ] E1. Rute `/`: buka `https://pc.example.com/` di tiga keadaan: (a) HP yang belum tertaut → langsung ke `/v/unlinked.html` (bukan portal anak dan bukan "Gagal terhubung ke layanan parental control"); (b) HP anak yang sudah tertaut → `/request`; (c) browser yang masuk sebagai orang tua → `/admin`.
+- [ ] E2. Orang tua tidak pernah melihat pilihan "Saya:" lewat VPS: saat masuk sebagai orang tua, buka `https://pc.example.com/request` → dialihkan ke `/admin`. `https://pc.example.com/api/request/state` menjawab 403 `admin_not_child`. Di jaringan rumah (`http://<ip-pc>:5050/request`) pilihan "Saya:" tetap muncul seperti biasa (itu pensiun di project 5).
+- [ ] E3. Pindai QR dalam halaman, **Android Chrome**: di Agent, "Hubungkan HP". Di HP buka `https://pc.example.com/` → ketuk "Pindai QR dari PC", izinkan kamera, arahkan ke QR di layar PC. Kamera mati begitu QR terbaca; muncul "Hubungkan HP ini ke akun ...?"; ketuk Hubungkan → "HP terhubung ...", teks "Simpan halaman ini: ...", dan setelah sekitar 2 detik pindah ke `/request`. Agent di PC menampilkan "Terhubung: ...". Lalu buka `pc.example.com` di tab baru Chrome: langsung portal anak (kuki ada di Chrome ini).
+- [ ] E4. Pindai QR dalam halaman, **iPhone Safari** (BarcodeDetector tidak ada di Safari, jadi ini memakai jsQR): sama seperti E3. Periksa: kamera belakang yang menyala, gambar tidak hitam, QR terbaca dalam beberapa detik, kamera mati setelahnya (titik hijau hilang).
+- [ ] E5. Kamera ditolak: ketuk "Pindai QR dari PC", pilih Jangan izinkan → satu baris penjelasan dan kolom kode terisi fokus. QR lain (misalnya QR Wi-Fi atau alamat web lain) dipindai → "QR ini bukan kode Hubungkan HP dari PC", kamera tetap jalan.
+- [ ] E6. Masukkan kode: Agent menampilkan kode 6 angka di bawah QR ("atau ketik kode ini di HP", contoh `123 456`). Di HP ketuk "Masukkan kode", ketik kode (dengan atau tanpa spasi) → sampai "Hubungkan HP ini ke akun ...?" lalu terhubung. Kode yang sudah dipakai, kedaluwarsa (lewat 2 menit), atau salah semuanya hanya "Kode kedaluwarsa, buat lagi di PC." Lima kode salah dari satu jaringan dalam 10 menit → "Terlalu banyak percobaan". Memakai QR menghanguskan kodenya, begitu pula sebaliknya.
+- [ ] E7. Kamera aplikasi (QR dipindai lewat aplikasi kamera bawaan, browser dalam aplikasi): tautan masih berhasil, tetapi kuki ada di browser dalam aplikasi itu. Buka `pc.example.com` di Chrome → halaman "belum terhubung" dengan catatan "Kalau HP ini tadi sudah ditautkan lewat aplikasi kamera ..."; pindai lagi dari halaman ini → terhubung di Chrome.
+- [ ] E8. Tautan "Saya orang tua, masuk" di halaman belum-terhubung membuka `/v/login.html`.
+- [ ] E9. Portal anak yang kukinya dicabut: biarkan `/request` terbuka, cabut HP dari dasbor orang tua, tunggu pembaruan otomatis → halaman pindah ke `/v/unlinked.html` (bukan "Gagal terhubung").
+
 ### D. Pasang lewat Dokploy (cara yang dipakai; detail di bagian "Deploy dengan Dokploy" di `server/deploy/README.md`)
 
 Gate otomatis tidak menjalankan Docker di PC ini. Image baru terbukti jalan setelah workflow GitHub Actions dan Dokploy dicoba sungguhan, jadi D1 sampai D3 adalah ujian pertamanya.

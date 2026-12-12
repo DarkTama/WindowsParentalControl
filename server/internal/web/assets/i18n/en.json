@@ -67,5 +67,19 @@
   "link.tooMany": "Too many attempts. Try again in a few minutes.",
   "link.failed": "Linking failed. Try again.",
   "unlinked.title": "Phone not linked",
-  "unlinked.body": "Open the Agent on the PC, choose Hubungkan HP, then scan the code with this phone."
+  "unlinked.body": "Open Hubungkan HP on the PC, then scan its code from this page.",
+  "link.saveHint": "Keep this page: browser menu → Add to Home screen.",
+  "link.scanHere": "Scan from this page",
+  "unlinked.scan": "Scan QR from the PC",
+  "unlinked.scanning": "Point the camera at the QR code on the PC screen.",
+  "unlinked.cancel": "Cancel",
+  "unlinked.enterCode": "Enter code",
+  "unlinked.codeLabel": "6-digit code from the PC",
+  "unlinked.codeGo": "Continue",
+  "unlinked.camDenied": "Camera not allowed. Type the 6-digit code from the PC.",
+  "unlinked.camNone": "This phone has no usable camera. Type the 6-digit code from the PC.",
+  "unlinked.camUnsupported": "This browser cannot scan inside the page. Type the 6-digit code from the PC.",
+  "unlinked.notOurs": "This QR is not a Hubungkan HP code from the PC. Try again.",
+  "unlinked.parent": "I'm a parent, sign in",
+  "unlinked.note": "If this phone was linked through the camera app a moment ago, the link is saved in a different browser. Scan again from this page."
 }

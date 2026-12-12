@@ -11,9 +11,11 @@ import (
 	"encoding/base32"
 	"encoding/json"
 	"errors"
+	"math/big"
 	"net"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -64,7 +66,18 @@ type Service struct {
 	d         app.Deps
 	redeemLim *ratelimit.Limiter // 5 redeems per 10 minutes per IP
 	peekLim   *ratelimit.Limiter
+
+	codeMu    sync.Mutex
+	codeFails map[string][]time.Time // failed code lookups per IP, within codeFailWindow
 }
+
+// At most this many wrong codes per IP per window, then 429. Guessing 6 digits
+// inside two minutes must stay hopeless: 5 tries in 10 minutes is 5 in a million
+// per live code, per address.
+const (
+	codeFailMax    = 5
+	codeFailWindow = 10 * time.Minute
+)
 
 // New builds the service.
 func New(d app.Deps) *Service {
@@ -72,6 +85,7 @@ func New(d app.Deps) *Service {
 		d:         d,
 		redeemLim: ratelimit.New(5.0/600.0, 5),
 		peekLim:   ratelimit.New(30.0/600.0, 30),
+		codeFails: map[string][]time.Time{},
 	}
 }
 
@@ -106,6 +120,7 @@ type linkCreateArgs struct {
 // LinkCreateResult is the reply of link.create.
 type LinkCreateResult struct {
 	URL       string `json:"url"`
+	Code      string `json:"code"` // 6 digits, same life and single use as the token in URL
 	ExpiresAt int64  `json:"expiresAt"`
 }
 
@@ -117,6 +132,35 @@ func newLinkToken() string {
 		panic("crypto/rand failed: " + err.Error())
 	}
 	return b32.EncodeToString(b)
+}
+
+// newLinkCode returns six random digits.
+func newLinkCode() string {
+	n, err := rand.Int(rand.Reader, big.NewInt(1000000))
+	if err != nil {
+		panic("crypto/rand failed: " + err.Error())
+	}
+	d := n.String()
+	return strings.Repeat("0", 6-len(d)) + d
+}
+
+// normCode keeps the digits of what a person typed ("123 456"), or "" when it
+// is not exactly six digits.
+func normCode(c string) string {
+	var b strings.Builder
+	for _, r := range c {
+		switch {
+		case r >= '0' && r <= '9':
+			b.WriteRune(r)
+		case r == ' ' || r == '-' || r == ' ':
+		default:
+			return ""
+		}
+	}
+	if b.Len() != 6 {
+		return ""
+	}
+	return b.String()
 }
 
 func (s *Service) rpcLinkCreate(ctx context.Context, pcID string, raw json.RawMessage) (any, error) {
@@ -159,18 +203,35 @@ func (s *Service) rpcLinkCreate(ctx context.Context, pcID string, raw json.RawMe
 	}
 	tok := newLinkToken()
 	exp := now + int64(s.d.Limits.LinkToken/time.Second)
+	// Unique among live tokens, so a code names exactly one of them.
+	var code, codeHash string
+	for i := 0; ; i++ {
+		if i == 50 {
+			return nil, &Error{CodeLinkRate}
+		}
+		code = newLinkCode()
+		codeHash = store.Hash(code)
+		var live int
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM link_tokens WHERE code_hash=? AND used_at IS NULL AND expires_at>?`,
+			codeHash, now).Scan(&live); err != nil {
+			return nil, err
+		}
+		if live == 0 {
+			break
+		}
+	}
 	appr := 0
 	if a.RequireApproval {
 		appr = 1
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO link_tokens(token_hash, pc_id, child_sid, created_at, expires_at, require_approval)
-		VALUES(?,?,?,?,?,?)`, store.Hash(tok), pcID, a.ChildSid, now, exp, appr); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO link_tokens(token_hash, pc_id, child_sid, created_at, expires_at, require_approval, code_hash)
+		VALUES(?,?,?,?,?,?,?)`, store.Hash(tok), pcID, a.ChildSid, now, exp, appr, codeHash); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
-	return LinkCreateResult{URL: s.d.Cfg.Origin + "/link#" + tok, ExpiresAt: exp}, nil
+	return LinkCreateResult{URL: s.d.Cfg.Origin + "/link#" + tok, Code: code, ExpiresAt: exp}, nil
 }
 
 // DeviceInfo is one entry of devices.list.
@@ -458,12 +519,66 @@ func (s *Service) servePage(name string) http.HandlerFunc {
 
 type tokenBody struct {
 	Token      string `json:"token"`
+	Code       string `json:"code"`
 	DeviceName string `json:"deviceName"`
 }
 
 func readBody(w http.ResponseWriter, r *http.Request, v any) bool {
 	r.Body = http.MaxBytesReader(w, r.Body, 4096)
 	return json.NewDecoder(r.Body).Decode(v) == nil
+}
+
+// codeBlocked reports whether this IP used up its wrong-code allowance; it
+// answers 429 itself when so.
+func (s *Service) codeBlocked(w http.ResponseWriter, ip string) bool {
+	s.codeMu.Lock()
+	recent := s.recentFails(ip)
+	s.codeMu.Unlock()
+	if recent < codeFailMax {
+		return false
+	}
+	w.Header().Set("Retry-After", itoa(int(codeFailWindow/time.Second)))
+	writeJSON(w, http.StatusTooManyRequests, map[string]string{"code": "rate_limited"})
+	return true
+}
+
+func (s *Service) recentFails(ip string) int {
+	cut := s.now().Add(-codeFailWindow)
+	kept := s.codeFails[ip][:0]
+	for _, at := range s.codeFails[ip] {
+		if at.After(cut) {
+			kept = append(kept, at)
+		}
+	}
+	if len(kept) == 0 {
+		delete(s.codeFails, ip)
+	} else {
+		s.codeFails[ip] = kept
+	}
+	return len(kept)
+}
+
+func (s *Service) noteCodeFail(ip string) {
+	s.codeMu.Lock()
+	defer s.codeMu.Unlock()
+	s.recentFails(ip) // prune
+	s.codeFails[ip] = append(s.codeFails[ip], s.now())
+}
+
+// lookup returns the column and hash that name the link: the code when one is
+// given, else the token. ok is false when the input cannot name anything.
+func (b tokenBody) lookup() (col, hash string, isCode, ok bool) {
+	if b.Code != "" {
+		c := normCode(b.Code)
+		if c == "" {
+			return "", "", true, false
+		}
+		return "code_hash", store.Hash(c), true, true
+	}
+	if b.Token == "" {
+		return "", "", false, false
+	}
+	return "token_hash", store.Hash(normToken(b.Token)), false, true
 }
 
 func normToken(t string) string { return strings.ToUpper(strings.TrimSpace(t)) }
@@ -486,11 +601,26 @@ func (s *Service) handlePeek(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"code": CodeLinkFailed})
 		return
 	}
+	col, hash, isCode, ok := b.lookup()
+	ip := s.clientIP(r)
+	if isCode && s.codeBlocked(w, ip) {
+		return
+	}
+	if !ok {
+		if isCode {
+			s.noteCodeFail(ip)
+		}
+		writeJSON(w, http.StatusNotFound, map[string]string{"code": CodeLinkFailed})
+		return
+	}
 	var name string
 	err := s.d.DB.QueryRowContext(r.Context(), `SELECT COALESCE(c.name,'') FROM link_tokens t
 		LEFT JOIN children c ON c.pc_id=t.pc_id AND c.sid=t.child_sid
-		WHERE t.token_hash=? AND t.used_at IS NULL AND t.expires_at>?`, store.Hash(normToken(b.Token)), s.now().Unix()).Scan(&name)
+		WHERE t.`+col+`=? AND t.used_at IS NULL AND t.expires_at>?`, hash, s.now().Unix()).Scan(&name)
 	if err != nil {
+		if isCode {
+			s.noteCodeFail(ip)
+		}
 		writeJSON(w, http.StatusNotFound, map[string]string{"code": CodeLinkFailed})
 		return
 	}
@@ -555,7 +685,19 @@ func (s *Service) handleRedeem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var b tokenBody
-	if !readBody(w, r, &b) || b.Token == "" {
+	if !readBody(w, r, &b) {
+		fail(w)
+		return
+	}
+	col, hash, isCode, ok := b.lookup()
+	ip := s.clientIP(r)
+	if isCode && s.codeBlocked(w, ip) {
+		return
+	}
+	if !ok {
+		if isCode {
+			s.noteCodeFail(ip)
+		}
 		fail(w)
 		return
 	}
@@ -569,9 +711,12 @@ func (s *Service) handleRedeem(w http.ResponseWriter, r *http.Request) {
 
 	var pcID, sid string
 	var approval int
-	err = tx.QueryRowContext(r.Context(), `UPDATE link_tokens SET used_at=? WHERE token_hash=? AND used_at IS NULL AND expires_at>?
-		RETURNING pc_id, child_sid, require_approval`, now, store.Hash(normToken(b.Token)), now).Scan(&pcID, &sid, &approval)
+	err = tx.QueryRowContext(r.Context(), `UPDATE link_tokens SET used_at=? WHERE `+col+`=? AND used_at IS NULL AND expires_at>?
+		RETURNING pc_id, child_sid, require_approval`, now, hash, now).Scan(&pcID, &sid, &approval)
 	if err != nil {
+		if isCode {
+			s.noteCodeFail(ip)
+		}
 		fail(w)
 		return
 	}
