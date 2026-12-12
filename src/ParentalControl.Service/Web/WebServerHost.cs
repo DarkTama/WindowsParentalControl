@@ -13,6 +13,7 @@ using ParentalControl.Core.Platform;
 using ParentalControl.Core.Security;
 using ParentalControl.Core.Services;
 using ParentalControl.Core;
+using ParentalControl.Service.Chat;
 using ParentalControl.Service.Tunnel;
 
 namespace ParentalControl.Service.Web;
@@ -1547,6 +1548,7 @@ public sealed class WebServerHost : BackgroundService
         app.MapTurnEndpoints(CheckAuth, _sessionTracker, _telegramBotService, _logger);
         app.MapVpsEndpoints(CheckAuth);
         app.MapLinkEndpoints();
+        app.MapPcSessionEndpoints();
 
         _logger.Information("Starting embedded WebServer on http://0.0.0.0:{Port}", port);
         await app.RunAsync(stoppingToken);

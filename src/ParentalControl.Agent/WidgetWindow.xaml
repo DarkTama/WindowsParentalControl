@@ -124,6 +124,19 @@
                             <TextBlock Text="{DynamicResource agent.widget.request}" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
+
+                    <!-- Chat Button -->
+                    <Button x:Name="ChatBtn" Style="{StaticResource Btn.Secondary}" Height="40" Margin="0,6,0,0"
+                            Padding="8,4" FontSize="12.5" Click="ChatBtn_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Style="{StaticResource Icon.InButton}" Margin="0,0,6,0"
+                                  Data="M21,15 A2,2 0 0 1 19,17 H7 L3,21 V5 A2,2 0 0 1 5,3 H19 A2,2 0 0 1 21,5 Z" />
+                            <TextBlock Text="{DynamicResource agent.chat.button}" VerticalAlignment="Center" />
+                            <Ellipse x:Name="ChatUnreadDot" Width="8" Height="8" Margin="6,0,0,0"
+                                     Fill="{DynamicResource --accent}" Stroke="{DynamicResource --gold-600}" StrokeThickness="0.75"
+                                     VerticalAlignment="Center" Visibility="Collapsed" />
+                        </StackPanel>
+                    </Button>
                 </StackPanel>
             </Border>
 
@@ -142,6 +155,9 @@
                           Data="M3,12 A9,9 0 1 0 21,12 A9,9 0 1 0 3,12 M12,7 V12 L15,14" />
                     <TextBlock x:Name="MiniCountdownText" Text="--:--" FontSize="13" FontWeight="Bold"
                                Foreground="{DynamicResource --info}" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" />
+                    <Ellipse x:Name="MiniUnreadDot" Width="7" Height="7" Margin="6,0,0,0"
+                             Fill="{DynamicResource --accent}" Stroke="{DynamicResource --gold-600}" StrokeThickness="0.75"
+                             VerticalAlignment="Center" Visibility="Collapsed" />
                     <!-- The pill is 36 px high, so this button is as tall as the pill allows. -->
                     <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Width="33" Height="33" MinWidth="33" MinHeight="33"
                             Click="ExpandBtn_Click" ToolTip="{DynamicResource agent.widget.expand_tip}"
