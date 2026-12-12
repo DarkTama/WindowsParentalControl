@@ -35,7 +35,19 @@ export const EVENT_KEYS = {
   declined: 'admin.event.declined',
   turn_requested: 'admin.event.turn_requested',
   turn_escalated: 'admin.event.turn_escalated',
-  turn_passed: 'admin.event.turn_passed'
+  turn_passed: 'admin.event.turn_passed',
+  vps_connected: 'admin.event.vps_connected',
+  vps_disconnected: 'admin.event.vps_disconnected',
+  device_linked: 'admin.event.device_linked',
+  device_revoked: 'admin.event.device_revoked',
+  admin_vps_session: 'admin.event.admin_vps_session',
+  link_cap_started: 'admin.event.link_cap_started',
+  link_cover: 'admin.event.link_cover',
+  link_cover_logoff: 'admin.event.link_cover_logoff',
+  link_skipped_vps_down: 'admin.event.link_skipped_vps_down',
+  link_phone_approved: 'admin.event.link_phone_approved',
+  vps_outage_alerted: 'admin.event.vps_outage_alerted',
+  vps_recovered: 'admin.event.vps_recovered'
 };
 
 // The step last tapped per child, which shows "…" while the grant is in flight.

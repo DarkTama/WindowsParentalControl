@@ -460,7 +460,7 @@ Needs the VPS on Dokploy with the image built by GitHub Actions from `feat/proje
 - [ ] M2. After 15 minutes of use the full-screen QR appears; leave it alone for 3 minutes: the child is logged off. Pull the Agent's process from Task Manager while it shows: the screen locks within a minute.
 - [ ] M3. Scan the QR with the child phone while the cover shows: it closes at once and the rest of the day's quota is available.
 - [ ] M4. Mode Remind: the window has "Nanti" and does not return until tomorrow. Mode Off: nothing opens.
-- [ ] M5. Unplug the PC's network while a Required child is over 15 minutes: the cap lifts and the Beranda shows the event "Batas HP dilewati". Plug it back in: the cover returns if the phone is still unlinked.
+- [ ] M5. Unplug the PC's network while a Required child is over 15 minutes: the cap lifts and the Beranda shows the event "Batas HP dilewati untuk <anak>: VPS tidak terjangkau". Plug it back in: the cover returns if the phone is still unlinked.
 - [ ] M6. Link a second phone for the same child: it waits for approval with a card; approve: the new phone works and the old one is signed out; reject: the old one keeps working.
 - [ ] M7. Admin page → child → "Buat tautan HP" for a child who is logged off: QR and code appear, work once within 10 minutes.
 - [ ] M8. Set a PIN for a child: the phone asks for it after being idle 30 minutes; 5 wrong tries lock it for 15 minutes.
