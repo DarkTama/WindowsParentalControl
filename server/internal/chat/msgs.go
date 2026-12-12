@@ -446,11 +446,16 @@ func (c *Core) handleDelete(w http.ResponseWriter, r *http.Request) {
 		b, _ := json.Marshal(map[string]string{"original": m.Body})
 		keep = string(b)
 	}
-	_, err = c.env.DB.ExecContext(ctx, `UPDATE chat_msg SET body='', payload=?, image_id=NULL, deleted_at=?, deleted_by=? WHERE id=? AND deleted_at IS NULL`,
+	res, err := c.env.DB.ExecContext(ctx, `UPDATE chat_msg SET body='', payload=?, image_id=NULL, deleted_at=?, deleted_by=? WHERE id=? AND deleted_at IS NULL`,
 		keep, now, p.PersonID, m.ID)
 	if err != nil {
 		fail(w, http.StatusInternalServerError, "server")
 		return
+	}
+	if n, _ := res.RowsAffected(); n > 0 && m.ImageID != "" {
+		if err := c.DeleteImageFiles([]string{m.ImageID}); err != nil && c.env.Log != nil {
+			c.env.Log.Warn("chat delete image cleanup failed", "err", err)
+		}
 	}
 	m, _ = c.Message(ctx, m.ID)
 	writeJSON(w, http.StatusOK, map[string]any{"msg": c.View(p, m)})

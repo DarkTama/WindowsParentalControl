@@ -6,7 +6,6 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"image"
 	"image/jpeg"
@@ -35,13 +34,6 @@ func init() {
 		mux.HandleFunc("POST /api/chat/images", c.handleImageUpload)
 		mux.HandleFunc("GET /api/chat/img/{id}", c.handleImageServe)
 	})
-}
-
-func imgErr(w http.ResponseWriter, status int, code string) {
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(map[string]string{"error": code})
 }
 
 func imgExt(mime string) string {
@@ -81,7 +73,7 @@ func (c *Core) readUpload(w http.ResponseWriter, r *http.Request) (*upload, bool
 	r.Body = http.MaxBytesReader(w, r.Body, lim.ImageMaxBytes+lim.ThumbMaxBytes+64<<10)
 	mr, err := r.MultipartReader()
 	if err != nil {
-		imgErr(w, http.StatusBadRequest, "bad_request")
+		fail(w, http.StatusBadRequest, "bad_request")
 		return nil, false
 	}
 	u := &upload{}
@@ -93,9 +85,9 @@ func (c *Core) readUpload(w http.ResponseWriter, r *http.Request) (*upload, bool
 		if err != nil {
 			var mbe *http.MaxBytesError
 			if errors.As(err, &mbe) {
-				imgErr(w, http.StatusRequestEntityTooLarge, "too_large")
+				fail(w, http.StatusRequestEntityTooLarge, "too_large")
 			} else {
-				imgErr(w, http.StatusBadRequest, "bad_request")
+				fail(w, http.StatusBadRequest, "bad_request")
 			}
 			return nil, false
 		}
@@ -109,15 +101,15 @@ func (c *Core) readUpload(w http.ResponseWriter, r *http.Request) (*upload, bool
 		data, over, err := readLimited(part, limit)
 		part.Close()
 		if over {
-			imgErr(w, http.StatusRequestEntityTooLarge, "too_large")
+			fail(w, http.StatusRequestEntityTooLarge, "too_large")
 			return nil, false
 		}
 		if err != nil {
 			var mbe *http.MaxBytesError
 			if errors.As(err, &mbe) {
-				imgErr(w, http.StatusRequestEntityTooLarge, "too_large")
+				fail(w, http.StatusRequestEntityTooLarge, "too_large")
 			} else {
-				imgErr(w, http.StatusBadRequest, "bad_request")
+				fail(w, http.StatusBadRequest, "bad_request")
 			}
 			return nil, false
 		}
@@ -172,15 +164,13 @@ type imageAnswer struct {
 }
 
 func writeImageAnswer(w http.ResponseWriter, a imageAnswer) {
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", "no-store")
-	_ = json.NewEncoder(w).Encode(a)
+	writeJSON(w, http.StatusOK, a)
 }
 
 func (c *Core) handleImageUpload(w http.ResponseWriter, r *http.Request) {
 	p, ok := c.env.Authenticate(r)
 	if !ok {
-		imgErr(w, http.StatusUnauthorized, "unauthorized")
+		fail(w, http.StatusUnauthorized, "unauthorized")
 		return
 	}
 	s := c.images()
@@ -189,7 +179,7 @@ func (c *Core) handleImageUpload(w http.ResponseWriter, r *http.Request) {
 		defer func() { <-s.sem }()
 	default:
 		w.Header().Set("Retry-After", "5")
-		imgErr(w, http.StatusTooManyRequests, "busy")
+		fail(w, http.StatusTooManyRequests, "busy")
 		return
 	}
 	u, ok := c.readUpload(w, r)
@@ -199,21 +189,21 @@ func (c *Core) handleImageUpload(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	convID, err := strconv.ParseInt(u.conv, 10, 64)
 	if err != nil || convID <= 0 || len(u.file) == 0 {
-		imgErr(w, http.StatusBadRequest, "bad_request")
+		fail(w, http.StatusBadRequest, "bad_request")
 		return
 	}
 	if u.clientID != "" && !clientIDRe.MatchString(u.clientID) {
-		imgErr(w, http.StatusBadRequest, "bad_request")
+		fail(w, http.StatusBadRequest, "bad_request")
 		return
 	}
 	if !c.CanRead(ctx, p, convID) {
-		imgErr(w, http.StatusForbidden, "forbidden")
+		fail(w, http.StatusForbidden, "forbidden")
 		return
 	}
 	m, _ := c.Member(ctx, convID, p.PersonID)
 	cv, err := c.Conv(ctx, convID)
 	if err != nil || m == nil || !c.env.Policy.CanPost(p, cv, m) {
-		imgErr(w, http.StatusForbidden, "forbidden")
+		fail(w, http.StatusForbidden, "forbidden")
 		return
 	}
 
@@ -227,13 +217,13 @@ func (c *Core) handleImageUpload(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if status, code := c.uploadAllowed(ctx, p, s); status != 0 {
-		imgErr(w, status, code)
+		fail(w, status, code)
 		return
 	}
 
 	clean, format, iw, ih, status, code := checkImage(u.file, c.env.Limits.ImageMaxSide)
 	if status != 0 {
-		imgErr(w, status, code)
+		fail(w, status, code)
 		return
 	}
 	var cleanThumb []byte
@@ -244,14 +234,14 @@ func (c *Core) handleImageUpload(w http.ResponseWriter, r *http.Request) {
 			status, code = http.StatusUnprocessableEntity, "bad_image"
 		}
 		if status != 0 {
-			imgErr(w, status, code)
+			fail(w, status, code)
 			return
 		}
 	}
 
 	var raw [16]byte
 	if _, err := rand.Read(raw[:]); err != nil {
-		imgErr(w, http.StatusInternalServerError, "internal")
+		fail(w, http.StatusInternalServerError, "internal")
 		return
 	}
 	id := hex.EncodeToString(raw[:])
@@ -264,7 +254,7 @@ func (c *Core) handleImageUpload(w http.ResponseWriter, r *http.Request) {
 		if c.env.Log != nil {
 			c.env.Log.Error("chat: image write failed")
 		}
-		imgErr(w, http.StatusInternalServerError, "internal")
+		fail(w, http.StatusInternalServerError, "internal")
 		return
 	}
 	var cid any
@@ -281,7 +271,7 @@ func (c *Core) handleImageUpload(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		imgErr(w, http.StatusInternalServerError, "internal")
+		fail(w, http.StatusInternalServerError, "internal")
 		return
 	}
 	writeImageAnswer(w, imageAnswer{ImageID: id, W: iw, H: ih})
@@ -380,19 +370,19 @@ func (s *imageState) put(dst string, data []byte) error {
 }
 
 func (s *imageState) remove(id, ext string) {
-	os.Remove(s.path(id, ext, false))
 	os.Remove(s.path(id, ext, true))
+	os.Remove(s.path(id, ext, false))
 }
 
 func (c *Core) handleImageServe(w http.ResponseWriter, r *http.Request) {
 	p, ok := c.env.Authenticate(r)
 	if !ok {
-		imgErr(w, http.StatusUnauthorized, "unauthorized")
+		fail(w, http.StatusUnauthorized, "unauthorized")
 		return
 	}
 	id := r.PathValue("id")
 	if !imageIDRe.MatchString(id) {
-		imgErr(w, http.StatusNotFound, "not_found")
+		fail(w, http.StatusNotFound, "not_found")
 		return
 	}
 	var (
@@ -405,18 +395,18 @@ func (c *Core) handleImageServe(w http.ResponseWriter, r *http.Request) {
 	err := c.env.DB.QueryRowContext(r.Context(), `SELECT conv_id, uploader_id, mime, attached_at, thumb_bytes FROM chat_image WHERE id=?`, id).
 		Scan(&conv, &uploader, &mime, &attached, &thumbN)
 	if err != nil {
-		imgErr(w, http.StatusNotFound, "not_found")
+		fail(w, http.StatusNotFound, "not_found")
 		return
 	}
 	// An unattached image belongs to its uploader alone; an attached one to
 	// whoever may read its conversation.
 	if !attached.Valid {
 		if uploader != p.PersonID {
-			imgErr(w, http.StatusNotFound, "not_found")
+			fail(w, http.StatusNotFound, "not_found")
 			return
 		}
 	} else if !conv.Valid || !c.CanRead(r.Context(), p, conv.Int64) {
-		imgErr(w, http.StatusNotFound, "not_found")
+		fail(w, http.StatusNotFound, "not_found")
 		return
 	}
 	s := c.images()
@@ -424,13 +414,13 @@ func (c *Core) handleImageServe(w http.ResponseWriter, r *http.Request) {
 	thumb := r.URL.Query().Get("t") == "1" && thumbN > 0
 	f, err := os.Open(s.path(id, ext, thumb))
 	if err != nil {
-		imgErr(w, http.StatusNotFound, "not_found")
+		fail(w, http.StatusNotFound, "not_found")
 		return
 	}
 	defer f.Close()
 	st, err := f.Stat()
 	if err != nil {
-		imgErr(w, http.StatusNotFound, "not_found")
+		fail(w, http.StatusNotFound, "not_found")
 		return
 	}
 	h := w.Header()

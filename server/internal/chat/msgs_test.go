@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -489,5 +490,49 @@ func TestDisabledPersonIsSignedOut(t *testing.T) {
 	r.core.env.DB.Exec(`UPDATE chat_person SET disabled_at=1 WHERE id=?`, r.a.ID)
 	if w := r.do(r.a.ID, "GET", "/api/chat/me", ""); w.Code != 401 {
 		t.Fatalf("%d", w.Code)
+	}
+}
+
+func TestDeleteImageMessageRemovesFilesAndRow(t *testing.T) {
+	e := newImgEnv(t, nil)
+	j := jpegBytes(t, 16, 16)
+	id := e.upload(e.kid1.ID, e.group, j)
+	req := httptest.NewRequest("POST", "/api/chat/msgs", strings.NewReader(fmt.Sprintf(`{"conv":%d,"clientId":"client-img1","kind":"image","imageId":%q,"body":"caption"}`, e.group, id)))
+	req.Header.Set("X-Person", strconv.FormatInt(e.kid1.ID, 10))
+	req.Header.Set("Origin", "http://"+req.Host)
+	w := httptest.NewRecorder()
+	e.srv.Config.Handler.ServeHTTP(w, req)
+	if w.Code != 200 {
+		t.Fatalf("send image: %d %s", w.Code, w.Body)
+	}
+	msg := msgOf(t, w)
+	if r, _ := e.get(e.kid2.ID, "/api/chat/img/"+id); r.StatusCode != 200 {
+		t.Fatalf("serve before delete: %d", r.StatusCode)
+	}
+	delReq := httptest.NewRequest("POST", "/api/chat/delete", strings.NewReader(fmt.Sprintf(`{"msgId":%d}`, msg.ID)))
+	delReq.Header.Set("X-Person", strconv.FormatInt(e.kid1.ID, 10))
+	delReq.Header.Set("Origin", "http://"+delReq.Host)
+	dw := httptest.NewRecorder()
+	e.srv.Config.Handler.ServeHTTP(dw, delReq)
+	if dw.Code != 200 {
+		t.Fatalf("delete: %d %s", dw.Code, dw.Body)
+	}
+	got := msgOf(t, dw)
+	if !got.Deleted || got.ImageID != "" || got.Body != "" {
+		t.Fatalf("tombstone: %+v", got)
+	}
+	s := e.c.images()
+	for _, thumb := range []bool{false, true} {
+		if _, err := os.Stat(s.path(id, "jpg", thumb)); !os.IsNotExist(err) {
+			t.Errorf("file thumb=%v still exists", thumb)
+		}
+	}
+	var imgCount int
+	e.c.env.DB.QueryRow(`SELECT COUNT(*) FROM chat_image WHERE id=?`, id).Scan(&imgCount)
+	if imgCount != 0 {
+		t.Errorf("chat_image row still exists: %d", imgCount)
+	}
+	if r, _ := e.get(e.kid2.ID, "/api/chat/img/"+id); r.StatusCode != 404 {
+		t.Errorf("serve after delete: %d, want 404", r.StatusCode)
 	}
 }
