@@ -84,6 +84,7 @@ type Env struct {
 	DB           *store.DB
 	Log          *slog.Logger
 	Now          func() time.Time
+	Location     *time.Location
 	Limits       Limits
 	Authenticate func(*http.Request) (Principal, bool)
 	// CheckOrigin is the CSRF check for unsafe methods; nil means the Origin
@@ -94,6 +95,7 @@ type Env struct {
 
 	OnMessage []func(Message)
 	OnPurge   []func(msgIDs []int64)
+	OnSweep   []func(ctx context.Context, now time.Time)
 	OnRead    []func(personID, convID, upTo int64)
 	// OnCredentialGone runs when a credential is revoked or logged out, after
 	// the core removed what hung off it (its push subscriptions).

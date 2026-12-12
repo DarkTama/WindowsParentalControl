@@ -46,4 +46,5 @@ func Register(mux *http.ServeMux, d app.Deps, core *chat.Core) {
 	// Backfill covers an install that already has an admin and children; this
 	// just makes sure the policy knows the admin and nothing is missing.
 	p.syncAll(context.Background())
+	registerRetention(d, core)
 }

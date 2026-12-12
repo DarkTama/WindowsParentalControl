@@ -1,5 +1,10 @@
 package chat
 
+import (
+	"context"
+	"time"
+)
+
 // The hooks are slices on Env so an adapter can append before or after
 // Register. They run synchronously, in order, after the change is committed;
 // a hook must not block.
@@ -18,6 +23,13 @@ func (c *Core) FirePurge(msgIDs []int64) {
 	}
 	for _, h := range c.env.OnPurge {
 		h(msgIDs)
+	}
+}
+
+// FireSweep calls every OnSweep hook during retention for time-based cleanup.
+func (c *Core) FireSweep(ctx context.Context, now time.Time) {
+	for _, h := range c.env.OnSweep {
+		h(ctx, now)
 	}
 }
 

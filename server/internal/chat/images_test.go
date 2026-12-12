@@ -234,8 +234,8 @@ func TestUploadRejectsSVGPNGGIFAndRenamedFiles(t *testing.T) {
 		"html as jpeg":   []byte("<html>FF D8 FF</html>"),
 	}
 	for name, b := range cases {
-		if st, _ := e.post(form{file: b, conv: e.group, person: e.kid1.ID}); st != 415 {
-			t.Errorf("%s: status %d, want 415", name, st)
+		if st, m := e.post(form{file: b, conv: e.group, person: e.kid1.ID}); st != 415 || m["code"] != "unsupported_type" {
+			t.Errorf("%s: status %d %v, want 415 unsupported_type", name, st, m)
 		}
 	}
 }
@@ -332,8 +332,11 @@ func TestServeUnknownOrMalformedIdIs404(t *testing.T) {
 	e := newImgEnv(t, nil)
 	id := e.upload(e.kid1.ID, e.group, jpegBytes(t, 8, 8))
 	for _, p := range []string{"..%2Fx", "abc", strings.ToUpper(id), id + "0", strings.Repeat("0", 32)} {
-		if r, _ := e.get(e.kid1.ID, "/api/chat/img/"+p); r.StatusCode != 404 {
-			t.Errorf("%q: %d", p, r.StatusCode)
+		r, b := e.get(e.kid1.ID, "/api/chat/img/"+p)
+		var m map[string]any
+		_ = json.Unmarshal(b, &m)
+		if r.StatusCode != 404 || m["code"] != "not_found" {
+			t.Errorf("%q: %d %v", p, r.StatusCode, m)
 		}
 	}
 }
@@ -356,8 +359,8 @@ func TestUploadNeedsMembershipOfTheConversation(t *testing.T) {
 	if st, _ := e.post(form{file: jpegBytes(t, 8, 8), conv: e.direct[e.kid2.ID], person: e.kid1.ID}); st != 403 {
 		t.Errorf("sibling's direct chat: %d", st)
 	}
-	if st, _ := e.post(form{file: jpegBytes(t, 8, 8), conv: e.group, person: 0}); st != 401 {
-		t.Errorf("anonymous: %d", st)
+	if st, m := e.post(form{file: jpegBytes(t, 8, 8), conv: e.group, person: 0}); st != 401 || m["code"] != "unauthorized" {
+		t.Errorf("anonymous: %d %v", st, m)
 	}
 }
 
@@ -392,7 +395,7 @@ func TestRefusedWhenDiskLow(t *testing.T) {
 	e := newImgEnv(t, nil)
 	e.c.SetImageStorage("", fakeFS{total: 100, free: 9})
 	st, m := e.post(form{file: jpegBytes(t, 8, 8), conv: e.group, person: e.kid1.ID})
-	if st != 507 || m["error"] != "storage_low" {
+	if st != 507 || m["code"] != "storage_low" || m["error"] != nil {
 		t.Errorf("%d %v", st, m)
 	}
 	e.c.SetImageStorage("", fakeFS{total: 100, free: 10})
