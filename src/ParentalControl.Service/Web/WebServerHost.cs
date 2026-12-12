@@ -1,3 +1,4 @@
+using ParentalControl.Core.Links;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -90,7 +91,7 @@ public sealed class WebServerHost : BackgroundService
             {
                 var limit = ScheduleRepository.GetEffectiveLimit(u.Id, dayOfWeek, today);
                 var usage = UsageRepository.GetUsage(u.Id, today);
-                var totalAllowed = ChildStatus.Total(limit?.DailyMinutes ?? 120, usage);
+                var totalAllowed = ChildAllowance.Total(u, limit?.DailyMinutes ?? 120, usage).Total;
                 var used = usage?.MinutesUsed ?? 0;
                 var remaining = Math.Max(0, totalAllowed - used);
 
@@ -275,7 +276,7 @@ public sealed class WebServerHost : BackgroundService
             var dayOfWeek = DateTime.Now.DayOfWeek;
             var limit = ScheduleRepository.GetEffectiveLimit(user.Id, dayOfWeek, today);
             var usage = UsageRepository.GetUsage(user.Id, today);
-            var totalAllowed = ChildStatus.Total(limit?.DailyMinutes ?? 120, usage);
+            var totalAllowed = ChildAllowance.Total(user, limit?.DailyMinutes ?? 120, usage).Total;
             var used = usage?.MinutesUsed ?? 0;
             var remMinutes = Math.Max(0, totalAllowed - used);
 
@@ -644,7 +645,8 @@ public sealed class WebServerHost : BackgroundService
                 var isRestricted = user.IsRestricted;
                 var limit = isRestricted ? ScheduleRepository.GetEffectiveLimit(user.Id, dayOfWeek, today) : null;
                 var usage = isRestricted ? UsageRepository.GetUsage(user.Id, today) : null;
-                var status = ChildStatus.Compute(limit, usage);
+                var status = ChildStatus.Compute(limit, usage); // the real allowance; the admin sees the cap as a flag
+                var capped = isRestricted && limit != null && ChildAllowance.Compute(user, limit, usage).Capped;
                 var (currentApp, isAppLive) = CurrentApp(activeSession.Username);
 
                 sessionList.Add(new
@@ -656,6 +658,7 @@ public sealed class WebServerHost : BackgroundService
                     isLocked = activeSession.IsLocked,
                     remainingMinutes = status.RemainingMinutes,
                     totalAllowed = status.TotalAllowed,
+                    capped,
                     curfew = limit != null ? $"{limit.ScheduleStart:HH:mm}–{limit.ScheduleEnd:HH:mm}" : "None",
                     currentApp,
                     isAppLive
@@ -668,7 +671,9 @@ public sealed class WebServerHost : BackgroundService
             var children = restrictedUsers.OrderBy(u => u.Username, StringComparer.OrdinalIgnoreCase).Select(u =>
             {
                 var limit = ScheduleRepository.GetEffectiveLimit(u.Id, dayOfWeek, today);
-                var status = ChildStatus.Compute(limit, UsageRepository.GetUsage(u.Id, today));
+                var childUsage = UsageRepository.GetUsage(u.Id, today);
+                var status = ChildStatus.Compute(limit, childUsage); // the real allowance; the admin sees the cap as a flag
+                var capped = limit != null && ChildAllowance.Compute(u, limit, childUsage).Capped;
                 var session = ChildStatus.PickSession(_sessionTracker.ActiveSessions.Values.Where(s => s.UserSid == u.Sid), s => s.IsLocked);
                 var (currentApp, isAppLive) = session != null ? CurrentApp(session.Username) : ("", false);
                 var lastLogout = session != null ? null : dayEvents.FirstOrDefault(e => e.UserSid == u.Sid
@@ -683,6 +688,7 @@ public sealed class WebServerHost : BackgroundService
                     remainingMinutes = status.RemainingMinutes,
                     usedMinutes = status.UsedMinutes,
                     totalAllowed = status.TotalAllowed,
+                    capped,
                     windowStart = limit?.ScheduleStart.ToString("HH:mm", invariant),
                     windowEnd = limit?.ScheduleEnd.ToString("HH:mm", invariant),
                     session = session == null ? null : new { sessionId = session.SessionId, isLocked = session.IsLocked, currentApp, isAppLive },

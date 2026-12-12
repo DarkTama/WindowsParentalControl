@@ -9,6 +9,7 @@ using ParentalControl.Core.Services;
 using ParentalControl.Tests.Phase2c;
 using ParentalControl.Tests.Phase3;
 using ParentalControl.Tests.Phase4;
+using ParentalControl.Tests.Phase5;
 
 Console.WriteLine("=== Running ParentalControl Self-Checks ===");
 
@@ -850,6 +851,7 @@ LinkChecks.Run();
 QueueApplyChecks.Run();
 EndToEndChecks.Run();
 GuardChecks4.Run();
+AllowanceChecks.Run();
 
 // Cleanup test user
 UserRepository.DeleteBySid(testSid);

@@ -1,3 +1,4 @@
+using ParentalControl.Core.Links;
 using ParentalControl.Core.Data;
 using ParentalControl.Core.Models;
 
@@ -169,7 +170,7 @@ public static class TurnService
         {
             var limit = ScheduleRepository.GetEffectiveLimit(child.Id, date.DayOfWeek, date);
             if (limit == null || limit.ScheduleStart <= time) continue;
-            if (ChildStatus.Compute(limit, UsageRepository.GetUsage(child.Id, date)).RemainingMinutes == 0) continue;
+            if (ChildAllowance.Compute(child, limit, UsageRepository.GetUsage(child.Id, date)).Status.RemainingMinutes == 0) continue;
             if (nextAt == null || limit.ScheduleStart < nextAt) (next, nextAt) = (child.Id, limit.ScheduleStart);
         }
         return new TurnBoard(current, next, nextAt);

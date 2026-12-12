@@ -24,6 +24,13 @@ public static class SettingsRepository
     public const string KeyVpsNotifyNewSession = "vps_notify_new_session"; // default: true
     public const string KeyLinkRequiresApproval = "link_requires_approval"; // default: false
 
+    // Mandatory phone link (project 5). link_mode_<sid> is required|remind|off, default required.
+    public const string KeyLinkModePrefix = "link_mode_";
+    public const string KeyLinkFreeMinutes = "link_free_minutes"; // default: 15
+    public const string KeyLinkCoverIdleMinutes = "link_cover_idle_minutes"; // default: 3
+    public const string KeyLinkReopenMinutes = "link_reopen_minutes"; // default: 10
+    public const string KeyLinkFailopenNotice = "link_failopen_notice"; // date of the last "no limit, VPS down" event
+
     public const string KeyTurnWrapUpMinutes = "turn_wrapup_minutes"; // default: 10
 
     // Customizable message keys
@@ -55,6 +62,23 @@ public static class SettingsRepository
     /// <summary>Minutes left to the holder when a turn is forced or approved by the parent, 1-60.</summary>
     public static int GetTurnWrapUpMinutes() =>
         int.TryParse(Get(KeyTurnWrapUpMinutes), out var minutes) ? Math.Clamp(minutes, 1, 60) : 10;
+
+    public static Links.LinkMode GetLinkMode(string sid) => Get(KeyLinkModePrefix + sid, "required") switch
+    {
+        "remind" => Links.LinkMode.Remind,
+        "off" => Links.LinkMode.Off,
+        _ => Links.LinkMode.Required,
+    };
+
+    public static void SetLinkMode(string sid, Links.LinkMode mode) =>
+        Set(KeyLinkModePrefix + sid, mode.ToString().ToLowerInvariant());
+
+    public static int GetLinkFreeMinutes() => GetClamped(KeyLinkFreeMinutes, 15, 1, 240);
+    public static int GetLinkCoverIdleMinutes() => GetClamped(KeyLinkCoverIdleMinutes, 3, 1, 60);
+    public static int GetLinkReopenMinutes() => GetClamped(KeyLinkReopenMinutes, 10, 1, 120);
+
+    private static int GetClamped(string key, int fallback, int min, int max) =>
+        int.TryParse(Get(key), out var v) ? Math.Clamp(v, min, max) : fallback;
 
     public static bool IsVpsEnabled() => Get(KeyVpsEnabled, "false") == "true";
 

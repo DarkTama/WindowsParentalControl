@@ -1,3 +1,4 @@
+using ParentalControl.Core.Links;
 using System.Net;
 using Microsoft.AspNetCore.Http;
 using ParentalControl.Core.Data;
@@ -82,7 +83,7 @@ public static class RequestState
 
         var limit = ScheduleRepository.GetEffectiveLimit(targetUser.Id, dayOfWeek, today);
         var usage = UsageRepository.GetUsage(targetUser.Id, today);
-        var totalAllowed = ChildStatus.Total(limit?.DailyMinutes ?? 120, usage);
+        var totalAllowed = ChildAllowance.Total(targetUser, limit?.DailyMinutes ?? 120, usage).Total;
         var used = usage?.MinutesUsed ?? 0;
         var dailyRemaining = Math.Max(0, totalAllowed - used);
 
