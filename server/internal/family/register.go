@@ -81,6 +81,8 @@ func (f *familyService) mount(mux *http.ServeMux) {
 		mux.HandleFunc("POST /api/fam/ask", f.handleAsk)
 		mux.HandleFunc("POST /api/fam/card/{id}/decide", f.handleDecide)
 		mux.HandleFunc("POST /api/fam/actions", f.handleActions)
+		mux.HandleFunc("GET /api/fam/settings", f.handleGetSettings)
+		mux.HandleFunc("POST /api/fam/settings", f.handleSetSettings)
 	}
 	tunnel.RegisterOp("fam.snapshot", f.handleSnapshotOp)
 	tunnel.RegisterOp("fam.card.upsert", f.handleCardUpsertOp)

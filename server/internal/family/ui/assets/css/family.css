@@ -112,3 +112,6 @@ textarea { min-height: 80px; }
   display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
   padding: 8px 0; border-bottom: 1px solid var(--line);
 }
+
+.qr-box { width: 100%; max-width: 224px; margin: 8px 0; }
+.qr-box .qr { display: block; width: 100%; height: auto; border-radius: 6px; }

@@ -826,3 +826,56 @@ func TestNoGoroutineLeakAfterClose(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 }
+
+// A member's lastRead rides in ready and in /api/chat/me, so the "Dibaca" ticks
+// are right after a reload and not only after a live read frame.
+func TestReadyAndMeCarryLastReadPerMember(t *testing.T) {
+	r := newHubRig(t, nil)
+	w := r.restDo(r.admin.ID, "POST", "/api/chat/msgs", fmt.Sprintf(`{"conv":%d,"clientId":"client-seed1","body":"hello"}`, r.dirA))
+	if w.Code != 200 {
+		t.Fatalf("seed msg: %d %s", w.Code, w.Body)
+	}
+	if w := r.restDo(r.a.ID, "POST", "/api/chat/read", fmt.Sprintf(`{"conv":%d,"upTo":1}`, r.dirA)); w.Code != 200 {
+		t.Fatalf("read: %d %s", w.Code, w.Body)
+	}
+	lastRead := func(convs []any, person int64) float64 {
+		for _, raw := range convs {
+			c := raw.(map[string]any)
+			if c["id"] != float64(r.dirA) {
+				continue
+			}
+			for _, m := range c["members"].([]any) {
+				mm := m.(map[string]any)
+				if mm["personId"] == float64(person) {
+					v, ok := mm["lastRead"].(float64)
+					if !ok {
+						t.Fatalf("member %d has no lastRead: %v", person, mm)
+					}
+					return v
+				}
+			}
+		}
+		t.Fatalf("member %d not found", person)
+		return -1
+	}
+
+	_, ready := r.dialAs(r.admin.ID, "dev-admin")
+	convs, _ := ready["convs"].([]any)
+	if got := lastRead(convs, r.a.ID); got != 1 {
+		t.Fatalf("ready lastRead of A = %v, want 1", got)
+	}
+	if got := lastRead(convs, r.admin.ID); got != 0 {
+		t.Fatalf("ready lastRead of admin = %v, want 0", got)
+	}
+
+	me := r.restDo(r.admin.ID, "GET", "/api/chat/me", "")
+	var body struct {
+		Convs []any `json:"convs"`
+	}
+	if err := json.Unmarshal(me.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if got := lastRead(body.Convs, r.a.ID); got != 1 {
+		t.Fatalf("me lastRead of A = %v, want 1", got)
+	}
+}

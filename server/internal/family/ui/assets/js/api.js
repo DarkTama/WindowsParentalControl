@@ -35,6 +35,9 @@ export function makeApi(fetchImpl = globalThis.fetch, base = '') {
     revokeDevice: (id) => call('POST', '/api/vps/devices/revoke', { id }),
     adminCreateLink: (childSid) => call('POST', '/api/vps/link/admin-create', { childSid }),
 
+    famSettings: () => call('GET', '/api/fam/settings'),
+    saveFamSettings: (body) => call('POST', '/api/fam/settings', body),
+
     chatSettings: () => call('GET', '/api/chat/admin/settings'),
     saveChatSettings: (body) => call('POST', '/api/chat/admin/settings', body),
     storage: () => call('GET', '/api/chat/admin/storage'),

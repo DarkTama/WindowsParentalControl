@@ -9,7 +9,8 @@
 //
 // `request` needs { method, url, mode, headers } where headers has get(name).
 
-const SHELL_PREFIX = '/v/assets/chat/';
+// The chat shell and the family layer are both precached.
+const SHELL_PREFIXES = ['/v/assets/chat/', '/v/assets/fam/'];
 
 // Paths that must never be served from cache, whatever their method.
 const NETWORK_ONLY_PREFIXES = ['/api/', '/auth/', '/ws/', '/admin', '/v/'];
@@ -24,7 +25,7 @@ export function decide(request, { origin, precache = [] }) {
   }
 
   const path = url.pathname;
-  if (path.startsWith(SHELL_PREFIX)) {
+  if (SHELL_PREFIXES.some((p) => path.startsWith(p))) {
     // Only exact precached shell files; anything else under the prefix is network.
     return url.search === '' && precache.includes(path) ? 'cache' : 'network';
   }
@@ -36,4 +37,4 @@ export function decide(request, { origin, precache = [] }) {
   return request.mode === 'navigate' ? 'offline-fallback' : 'network';
 }
 
-export const SHELL = Object.freeze({ prefix: SHELL_PREFIX });
+export const SHELL = Object.freeze({ prefix: SHELL_PREFIXES[0], prefixes: SHELL_PREFIXES });

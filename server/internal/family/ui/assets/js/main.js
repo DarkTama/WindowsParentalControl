@@ -6,6 +6,7 @@
 
 import { loadI18n, t } from './i18n.js';
 import { makeApi } from './api.js';
+import { makeAskSender, directConvId } from './asks.js';
 import { renderCard, renderSystem, mountChildTime, mountAdminChildren, mountAdminSettings, h } from './screens.js';
 
 const STYLE = '/v/assets/fam/css/family.css';
@@ -50,12 +51,17 @@ export async function init(ctx) {
   );
   reg.registerKindRenderer('system', (k) => renderSystem({ payload: payloadOf(k.msg), message: k.msg }));
 
+  // Asks go through the shell's outbox: offline one pending card shows in the child's chat.
+  reg.registerSender('ask', makeAskSender(api));
+  const askConv = () => (ctx.store && ctx.store.convList ? directConvId(ctx.store.convList()) : 0);
+
   // "#/fam" opens the family panel: the child's time and asks, or the admin's children.
   const openPanel = (k) => {
     const root = h('div', { className: 'fam-panel' });
     const admin = role() === 'admin';
     k.openSheet({ title: t(admin ? 'fam.kids.title' : 'fam.time.title'), body: root, wide: true });
-    (admin ? mountAdminChildren : mountChildTime)(root, { api });
+    if (admin) mountAdminChildren(root, { api });
+    else mountChildTime(root, { api, send: k.send, convId: askConv });
   };
   reg.registerRoute('fam', ({ ctx: k }) => openPanel(k));
   reg.registerRoute('ask', ({ ctx: k }) => openPanel(k));

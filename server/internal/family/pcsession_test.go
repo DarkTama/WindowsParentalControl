@@ -17,6 +17,7 @@ import (
 	"github.com/coder/websocket"
 
 	"github.com/darktama/parentalcontrol/server/internal/app"
+	"github.com/darktama/parentalcontrol/server/internal/auth"
 	"github.com/darktama/parentalcontrol/server/internal/chat"
 	"github.com/darktama/parentalcontrol/server/internal/config"
 	"github.com/darktama/parentalcontrol/server/internal/devices"
@@ -229,8 +230,12 @@ func TestPCSessionCreateOnlyOverTunnelWithPCSecret(t *testing.T) {
 		Limits: app.DefaultLimits(),
 		Now:    func() time.Time { return now },
 	}
-	prevDefault := devices.Default
-	t.Cleanup(func() { devices.Default = prevDefault })
+	// Register chains hooks onto package globals; put them back so a later
+	// test's hello does not run this test's closed database.
+	prevDefault, prevHello, prevAck, prevGone, prevEnrol := devices.Default, tunnel.OnHello, tunnel.OnAck, tunnel.OnGone, auth.OnAdminEnrolled
+	t.Cleanup(func() {
+		devices.Default, tunnel.OnHello, tunnel.OnAck, tunnel.OnGone, auth.OnAdminEnrolled = prevDefault, prevHello, prevAck, prevGone, prevEnrol
+	})
 
 	mux := http.NewServeMux()
 	d.Tunnel = tunnel.Register(mux, d)

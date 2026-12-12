@@ -3,7 +3,11 @@ package family
 import (
 	"context"
 	"encoding/json"
+	"net/http"
+	"strings"
 	"testing"
+
+	"github.com/darktama/parentalcontrol/server/internal/app"
 )
 
 func TestSettingsOpStoresFlagAndTemplate(t *testing.T) {
@@ -45,5 +49,65 @@ func TestSettingsOpStoresFlagAndTemplate(t *testing.T) {
 	}
 	if err := call(`{"chatEnabled":false}`); err != nil || ChatEnabled(fr.db) {
 		t.Fatalf("turning chat off: %v", err)
+	}
+}
+
+func TestAdminSettingsRouteForwardsToThePCAndKeepsItsAnswer(t *testing.T) {
+	fr, adm, a, _ := readyFam(t)
+	var got []map[string]any
+	var path string
+	fr.tun.forwardFn = func(_ context.Context, r app.Req) (app.Res, error) {
+		path = r.Path
+		var b map[string]any
+		json.Unmarshal(r.Body, &b)
+		got = append(got, b)
+		return app.Res{Status: 200, Body: []byte(`{"success":true}`)}, nil
+	}
+	// A child may neither read nor change them.
+	if w := fr.do(a, "POST", "/api/fam/settings", `{"chatEnabled":true}`); w.Code != 403 {
+		t.Fatalf("child post: %d", w.Code)
+	}
+	if w := fr.do(a, "GET", "/api/fam/settings", ""); w.Code != 403 {
+		t.Fatalf("child get: %d", w.Code)
+	}
+	w := fr.do(adm, "POST", "/api/fam/settings", `{"chatEnabled":true,"dayoffTemplate":{"minutes":300,"start":"08:00","end":"20:00"}}`)
+	if w.Code != 200 {
+		t.Fatalf("post: %d %s", w.Code, w.Body)
+	}
+	if path != "/api/admin/settings" || len(got) != 1 || got[0]["chatEnabled"] != true {
+		t.Fatalf("PC call: %s %v", path, got)
+	}
+	if !ChatEnabled(fr.db) || fr.svc.dayOffTemplate(context.Background()).Minutes != 300 {
+		t.Fatal("values not kept after the PC accepted them")
+	}
+	var v settingsView
+	json.Unmarshal(fr.do(adm, "GET", "/api/fam/settings", "").Body.Bytes(), &v)
+	if !v.ChatEnabled || v.DayoffTemplate.Start != "08:00" {
+		t.Fatalf("get: %+v", v)
+	}
+
+	// Bad input never reaches the PC.
+	for _, bad := range []string{`{}`, `{"dayoffTemplate":{"minutes":0,"start":"08:00","end":"20:00"}}`, `{"dayoffTemplate":{"minutes":60,"start":"20:00","end":"08:00"}}`} {
+		if w := fr.do(adm, "POST", "/api/fam/settings", bad); w.Code != 400 {
+			t.Errorf("%s: %d", bad, w.Code)
+		}
+	}
+	if len(got) != 1 {
+		t.Fatalf("a bad request was forwarded: %d calls", len(got))
+	}
+
+	// The PC refuses: nothing is kept.
+	fr.tun.forwardFn = func(context.Context, app.Req) (app.Res, error) {
+		return app.Res{Status: 400, Body: []byte(`{"error":"no"}`)}, nil
+	}
+	if w := fr.do(adm, "POST", "/api/fam/settings", `{"chatEnabled":false}`); w.Code != 400 || !ChatEnabled(fr.db) {
+		t.Fatalf("refused: %d chat=%v", w.Code, ChatEnabled(fr.db))
+	}
+
+	// Tunnel down: pc_offline, nothing changes.
+	fr.tun.online.Store(false)
+	w = fr.do(adm, "POST", "/api/fam/settings", `{"chatEnabled":false}`)
+	if w.Code != http.StatusServiceUnavailable || !strings.Contains(w.Body.String(), `"pc_offline"`) || !ChatEnabled(fr.db) {
+		t.Fatalf("offline: %d %s", w.Code, w.Body)
 	}
 }

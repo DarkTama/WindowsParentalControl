@@ -12,7 +12,8 @@ import {
   cardButtons, cardDetail, cardTitleKey, decideBody, partialError, reasonError, stateChip, isTime,
 } from './cards.js';
 import { remainingView, countdownParts, weekRows, localDate, hhmm } from './timeleft.js';
-import { ASK_KINDS, buildAsk, errorKey, newClientId, queuedAnswer } from './asks.js';
+import { qrSvg } from './qr.js';
+import { ASK_KINDS, buildAsk, famSettingsPayload, errorKey, newClientId, queuedAnswer } from './asks.js';
 import { storageLevel, usedBarPercent, formatBytes, retentionPreview, RETENTION_CHOICES } from './storage.js';
 import { quietPayload, inQuietHours } from './quiet.js';
 
@@ -234,7 +235,10 @@ export function register(api) {
 
 // mountChildTime renders "Waktu & jadwal" for the child. It counts down on the phone only
 // while the PC is online and the snapshot is fresh; otherwise it shows "per HH:mm".
-export async function mountChildTime(root, { api = makeApi(), nowFn = () => new Date() } = {}) {
+// send/convId (optional): the chat shell's outbox. With both, an ask goes through the outbox, so
+// offline it shows one pending card in the chat that the real card replaces; without them it
+// is posted directly.
+export async function mountChildTime(root, { api = makeApi(), nowFn = () => new Date(), send: outboxSend, convId } = {}) {
   await loadI18n();
   const view = h('div', { className: 'time-view' });
   root.replaceChildren(view);
@@ -333,6 +337,18 @@ export async function mountChildTime(root, { api = makeApi(), nowFn = () => new 
           minutes: minutes.value, start: start.value, end: end.value, targetDate: date.value, reason: reason.value,
         }, clientId);
         if (!built.ok) return showError(built.key);
+        const conv = outboxSend && convId ? convId() : 0;
+        if (conv) {
+          const { clientId: _own, ...payload } = built.body; // the outbox assigns the id
+          try {
+            await outboxSend({ conv, kind: 'ask', payload });
+          } catch (e) {
+            return showError(errorKey(e && e.code));
+          }
+          sh.close();
+          askHost.replaceChildren(h('p', { className: 'notice', text: t('fam.ask.sent') }));
+          return;
+        }
         const res = await api.ask(built.body);
         if (res.ok) {
           sh.close();
@@ -470,6 +486,7 @@ export async function mountAdminChildren(root, { api = makeApi(), nowFn = () => 
       h('p', { className: 'muted small', text: t('fam.link.hint') }),
       h('input', { className: 'mono', value: url, attrs: { readonly: 'readonly', 'aria-label': t('fam.link.title', { name: c.name }) } }),
       copy,
+      h('div', { className: 'qr-box' }, [qrSvg(url, { label: t('fam.link.qr', { name: c.name }) })]),
       h('p', { className: 'code', text: formatCode(code) }),
       timeLine,
     );
@@ -511,10 +528,21 @@ export async function mountAdminSettings(root, { api = makeApi() } = {}) {
   const pinHost = h('div', { className: 'stack' });
   const devicesHost = h('div', { className: 'stack' });
   let quiet = [];
+  const chatOn = h('input', { attrs: { type: 'checkbox' } });
+  const dayoffMinutes = minutesInput('', t('fam.set.dayoffMinutes'));
+  const dayoffStart = timeInput('', t('fam.set.dayoffStart'));
+  const dayoffEnd = timeInput('', t('fam.set.dayoffEnd'));
+  const famStatus = h('p', { className: 'notice', hidden: true, attrs: { role: 'status' } });
 
   root.replaceChildren(
     h('h2', { text: t('fam.set.title') }),
     status,
+    h('section', { className: 'panel' }, h('h3', { text: t('fam.set.famTitle') }),
+      h('p', { className: 'muted small', text: t('fam.set.famHint') }),
+      h('label', { className: 'field' }, chatOn, ' ', t('fam.set.chatEnabled')),
+      dayoffMinutes, dayoffStart, dayoffEnd,
+      h('button', { className: 'primary', text: t('fam.set.famSave'), on: { click: saveFam } }),
+      famStatus),
     h('section', { className: 'panel' }, h('h3', { text: t('fam.set.storage') }), storageHost),
     h('section', { className: 'panel' }, h('h3', { text: t('fam.set.retentionTitle') }), h('label', { className: 'field' }, t('fam.set.retention'), retention), retentionPreviewLine),
     h('section', { className: 'panel' }, h('h3', { text: t('fam.set.adminName') }), h('label', { className: 'field' }, t('fam.set.adminNameLabel'), adminName)),
@@ -528,6 +556,34 @@ export async function mountAdminSettings(root, { api = makeApi() } = {}) {
     status.textContent = t(key);
     status.className = isError ? 'error' : 'notice';
     status.hidden = false;
+  }
+
+  async function loadFam() {
+    const res = await api.famSettings();
+    if (!res.ok) return;
+    const s = res.body || {};
+    chatOn.checked = Boolean(s.chatEnabled);
+    const d = s.dayoffTemplate || {};
+    dayoffMinutes.querySelector('input').value = d.minutes ?? '';
+    dayoffStart.querySelector('input').value = d.start ?? '';
+    dayoffEnd.querySelector('input').value = d.end ?? '';
+  }
+
+  // The PC owns both values: the VPS forwards, and says pc_offline when the PC is not there.
+  async function saveFam() {
+    const built = famSettingsPayload({
+      chatEnabled: chatOn.checked,
+      minutes: dayoffMinutes.querySelector('input').value,
+      start: dayoffStart.querySelector('input').value,
+      end: dayoffEnd.querySelector('input').value,
+    });
+    const key = built.ok ? null : built.key;
+    const res = built.ok ? await api.saveFamSettings(built.body) : null;
+    const failed = !built.ok || !res.ok;
+    famStatus.textContent = t(failed ? (key || errorKey(res.body && res.body.code)) : 'fam.set.famSaved');
+    famStatus.className = failed ? 'error' : 'notice';
+    famStatus.hidden = false;
+    if (!failed) await loadFam();
   }
 
   async function loadStorage() {
@@ -655,6 +711,6 @@ export async function mountAdminSettings(root, { api = makeApi() } = {}) {
   }
 
   retention.addEventListener('change', loadPreview);
-  await Promise.all([loadStorage(), loadSettings(), loadPins(), loadDevices()]);
-  return { refresh: () => Promise.all([loadStorage(), loadSettings(), loadPins(), loadDevices()]) };
+  await Promise.all([loadFam(), loadStorage(), loadSettings(), loadPins(), loadDevices()]);
+  return { refresh: () => Promise.all([loadFam(), loadStorage(), loadSettings(), loadPins(), loadDevices()]) };
 }

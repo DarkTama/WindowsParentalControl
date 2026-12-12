@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"regexp"
 
+	"github.com/darktama/parentalcontrol/server/internal/app"
 	"github.com/darktama/parentalcontrol/server/internal/store"
 )
 
@@ -41,7 +43,7 @@ func (f *familyService) handleSettingsOp(ctx context.Context, _ string, raw json
 	var tmpl []byte
 	if a.DayoffTemplate != nil {
 		t := a.DayoffTemplate
-		if t.Minutes < 1 || t.Minutes > 480 || !hhmm.MatchString(t.Start) || !hhmm.MatchString(t.End) || t.End <= t.Start {
+		if !validDayoff(t) {
 			return nil, errors.New("bad_args")
 		}
 		tmpl, _ = json.Marshal(t)
@@ -70,4 +72,86 @@ func (f *familyService) handleSettingsOp(ctx context.Context, _ string, raw json
 		return nil, errors.New("server")
 	}
 	return map[string]bool{"ok": true}, nil
+}
+
+// settingsView is what the admin page shows and what the PC accepts.
+type settingsView struct {
+	ChatEnabled    bool           `json:"chatEnabled"`
+	DayoffTemplate dayOffTemplate `json:"dayoffTemplate"`
+}
+
+func (f *familyService) currentSettings(ctx context.Context) settingsView {
+	return settingsView{ChatEnabled: ChatEnabled(f.d.DB), DayoffTemplate: f.dayOffTemplate(ctx)}
+}
+
+func (f *familyService) adminOnly(w http.ResponseWriter, r *http.Request) bool {
+	p, ok := f.core.Who(w, r)
+	if !ok {
+		return false
+	}
+	if p.Role != RoleAdmin {
+		writeFamErr(w, http.StatusForbidden, "forbidden")
+		return false
+	}
+	return true
+}
+
+// GET /api/fam/settings (admin): the two values as the VPS last heard them from the PC.
+func (f *familyService) handleGetSettings(w http.ResponseWriter, r *http.Request) {
+	if !f.adminOnly(w, r) {
+		return
+	}
+	writeFamJSON(w, http.StatusOK, f.currentSettings(r.Context()))
+}
+
+// POST /api/fam/settings (admin): chatEnabled and/or dayoffTemplate. The PC owns both, so the
+// change goes to the PC's own settings API first and is kept here only once the PC took it.
+// With the tunnel down it answers pc_offline and changes nothing.
+func (f *familyService) handleSetSettings(w http.ResponseWriter, r *http.Request) {
+	if !f.adminOnly(w, r) {
+		return
+	}
+	var a settingsArgs
+	if !decodeSmallJSON(w, r, &a) {
+		return
+	}
+	if a.ChatEnabled == nil && a.DayoffTemplate == nil {
+		writeFamErr(w, http.StatusBadRequest, "bad_request")
+		return
+	}
+	if t := a.DayoffTemplate; t != nil && !validDayoff(t) {
+		writeFamErr(w, http.StatusBadRequest, "bad_request")
+		return
+	}
+	if !f.pcOnline() {
+		writeFamErr(w, http.StatusServiceUnavailable, "pc_offline")
+		return
+	}
+	body, _ := json.Marshal(a)
+	res, err := f.d.Tunnel.Forward(r.Context(), app.Req{
+		Method:   http.MethodPost,
+		Path:     "/api/admin/settings",
+		Headers:  map[string]string{"content-type": "application/json"},
+		Body:     body,
+		Identity: app.Identity{Role: RoleAdmin},
+	})
+	if err != nil {
+		writeTunnelForwardErr(w, err)
+		return
+	}
+	if res.Status >= 400 {
+		writeForwardError(w, res)
+		return
+	}
+	// The PC also sends fam.settings.set after it saved; doing the same write here is idempotent
+	// and lets the page show the new values at once.
+	if _, err := f.handleSettingsOp(r.Context(), "", body); err != nil {
+		writeFamErr(w, http.StatusInternalServerError, "server")
+		return
+	}
+	writeFamJSON(w, http.StatusOK, f.currentSettings(r.Context()))
+}
+
+func validDayoff(t *dayOffTemplate) bool {
+	return t.Minutes >= 1 && t.Minutes <= 480 && hhmm.MatchString(t.Start) && hhmm.MatchString(t.End) && t.End > t.Start
 }

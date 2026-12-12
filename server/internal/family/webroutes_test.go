@@ -179,3 +179,14 @@ func TestRealEmbeddedTreesBuild(t *testing.T) {
 		}
 	}
 }
+
+func TestShellFileSkipsWorkerPlaceholderAndLicences(t *testing.T) {
+	for p, want := range map[string]bool{
+		"js/qr.js": true, "js/qrcode.js": true, "sw.js": false, "placeholder.txt": false,
+		"js/qrcode.LICENSE.txt": false, ".hidden": false,
+	} {
+		if got := shellFile(p); got != want {
+			t.Errorf("shellFile(%q) = %v, want %v", p, got, want)
+		}
+	}
+}
