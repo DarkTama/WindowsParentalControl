@@ -145,11 +145,15 @@ func (s *Server) handleTunnel(w http.ResponseWriter, r *http.Request) {
 
 	p.finish()
 	s.mu.Lock()
-	if s.cur == p {
+	gone := s.cur == p
+	if gone {
 		s.cur = nil
 	}
 	s.mu.Unlock()
 	s.d.DB.Exec(`UPDATE pcs SET last_seen_at = ? WHERE pc_id = ?`, s.d.Now().Unix(), pcID)
+	if gone && OnGone != nil {
+		OnGone(pcID)
+	}
 }
 
 func (p *peer) close(code websocket.StatusCode, reason string) {

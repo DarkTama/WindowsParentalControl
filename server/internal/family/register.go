@@ -53,7 +53,24 @@ func Register(mux *http.ServeMux, d app.Deps, core *chat.Core) {
 
 	svc := newFamilyService(d, core, p)
 	svc.linkHTTP = ls.decideLinkCardHTTP
+	hub := core.Hub()
+	svc.setHub(hub)
+	hub.SetReadyMeta(func(chat.Principal) map[string]any {
+		return map[string]any{"pcOnline": svc.pcOnline()}
+	})
+	chainGone(func(string) { svc.BroadcastSnapshot(context.Background(), false) })
 	svc.mount(mux)
+}
+
+// chainGone adds fn after whatever disconnect hook the tunnel already has.
+func chainGone(fn func(pcID string)) {
+	prev := tunnel.OnGone
+	tunnel.OnGone = func(pcID string) {
+		if prev != nil {
+			prev(pcID)
+		}
+		fn(pcID)
+	}
 }
 
 func (f *familyService) mount(mux *http.ServeMux) {
