@@ -1,3 +1,4 @@
+using ParentalControl.Core.Links;
 using System.Collections.Concurrent;
 using ParentalControl.Core.Data;
 using ParentalControl.Core.Models;
@@ -135,7 +136,7 @@ public sealed class UsageMonitorWorker : BackgroundService
             if (limit is null) continue;
 
             var usage = UsageRepository.GetUsage(user.Id, today);
-            var totalAllowed = ChildStatus.Total(limit.DailyMinutes, usage);
+            var totalAllowed = ChildAllowance.Total(user, limit.DailyMinutes, usage).Total;
             var bonus = totalAllowed - limit.DailyMinutes; // as applied, not the raw stored value
             var used = usage?.MinutesUsed ?? 0;
             var remainingDaily = Math.Max(0, totalAllowed - used);
