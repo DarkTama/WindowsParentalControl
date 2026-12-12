@@ -187,6 +187,36 @@ Hapus `/home/admin/salinan-pcserver` di VPS setelah diunduh. Alternatif: Dokploy
 - **Satu domain, satu aplikasi.** Jangan pasang dua aplikasi di domain yang sama.
 - Server menolak start jika `PCS_TRUSTED_PROXIES` berisi nilai yang bukan alamat atau CIDR. Lihat tab **Logs** bila container terus restart.
 
+### D.13 Chat keluarga (project 5): variabel baru, ukuran volume, foto, kunci push
+
+Chat memakai server yang sama dan database yang sama; tidak ada layanan baru yang perlu dibuat di Dokploy. Yang perlu Anda ketahui:
+
+**Variabel baru** (tab Environment, semuanya opsional):
+
+| Variabel | Isi | Keterangan |
+|---|---|---|
+| `PCS_RETENTION_TIME` | `03:40` | Jam harian (HH:MM, mengikuti `PCS_TZ`) pembersihan pesan dan foto lama. Dijalankan setelah backup pukul 03:10. Lamanya pesan disimpan (1, 2, 3, 6, atau 12 bulan; default 3) diatur di Pengaturan di PC, bukan di sini. |
+
+Alamat pengirim notifikasi push (subjek VAPID) diambil dari `PCS_ORIGIN`; tidak ada variabel `PCS_VAPID_SUBJECT`. Pasangan kunci VAPID dibuat sendiri saat server pertama kali menyala dan disimpan di database, jadi backup yang dipulihkan membawa kunci yang sama dan langganan push di HP tetap berlaku.
+
+**Ukuran volume `/data`.** Database tetap kecil (teks pesan). Yang membesar adalah foto. Satu foto dikompres di HP, biasanya 100 sampai 300 KB (batas keras 1,5 MiB ditambah gambar kecil), dan satu anak boleh mengirim paling banyak 30 foto per hari. Hitungan kasar dengan retensi 3 bulan: 10 foto per hari per anak, 200 KB masing-masing, sekitar 180 MB per anak; batas terburuk (30 foto per hari, semuanya besar) sekitar 4 GB per anak. Untuk dua atau tiga anak, volume 5 GB sudah longgar; pilih lebih besar jika Anda menaikkan retensi. Server menolak unggahan foto bila disk tinggal kurang dari 10% kosong, dan Pengaturan di PC menampilkan batang disk dan ukuran chat.
+
+**Folder foto.** Foto ada di `/data/chat/img/` di dalam volume yang sama (di panduan systemd: `/var/lib/pcserver/chat/img/`). Folder ini **tidak** ikut backup harian atau `pcserver backup`, yang hanya menyalin database. Artinya: setelah memulihkan backup, pesan kembali tetapi foto yang tidak ada lagi di volume tampil sebagai gambar hilang. Foto sengaja dianggap boleh hilang. Jika Anda ingin menyimpannya, salin folder itu sendiri bersama salinan backup di luar VPS (D.10).
+
+**Enkripsi disk.** Pesan dan foto anak tersimpan sebagai berkas biasa di VPS. Jika penyedia VPS Anda menawarkan enkripsi disk atau volume, aktifkan; kalau tidak, anggap isi chat terbaca oleh siapa pun yang memegang disk atau snapshot VPS, dan simpan salinan backup di luar VPS dengan kata sandi. Lebih baik lagi jangan menyimpan lebih lama dari yang perlu: pilih retensi yang pendek.
+
+**Memori (RAM).** Perkiraan: di bawah sekitar 80 MB saat chat tidak dipakai, dan di bawah sekitar 120 MB dengan dua HP aktif mengirim pesan. Server berjalan sebagai satu proses, tanpa cgo. Lihat angkanya di tampilan resource aplikasi di Dokploy (cek D2 di daftar cek project 5).
+
+**Memutar kunci push (VAPID).** Hanya perlu jika kunci privat diduga bocor. Di terminal Dokploy (lihat D.8):
+
+```
+pcserver push rotate-keys
+```
+
+Kunci baru ditulis ke database; server yang sedang jalan memakainya pada push berikutnya. Semua langganan lama tidak berlaku lagi, dan setiap HP berlangganan ulang otomatis saat chat dibuka berikutnya (anak atau orang tua tidak perlu berbuat apa-apa selain membuka chat sekali). Setelah memulihkan backup lama, kunci ikut kembali ke nilai di backup itu.
+
+**Pemeriksaan kesehatan.** `GET /healthz` tetap menjawab `ok` untuk pemeriksaan container. `GET /healthz?deep=1` juga menguji database dan menulis lalu menghapus satu berkas kecil di `/data`; bila salah satunya gagal, ia menjawab 503 dengan kode `db` atau `disk` saja. PC memakainya setiap menit untuk memberi tahu Anda lewat Telegram bila VPS tidak terjangkau lebih dari lima menit (angkanya di Pengaturan).
+
 ### D.12 Masalah umum di Dokploy
 
 | Gejala | Penyebab yang paling mungkin | Yang dilakukan |

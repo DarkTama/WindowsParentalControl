@@ -25,7 +25,9 @@ Dokumen ini untuk siapa pun (orang atau agent) yang melanjutkan pekerjaan tanpa 
 | Plan project 3 | `docs/superpowers/plans/2026-12-11-project3-flows-turns.md` |
 | Spec project 4 | `docs/superpowers/specs/2026-12-12-project4-vps-passkeys-design.md` |
 | Plan project 4 | `docs/superpowers/plans/2026-12-12-project4-vps-passkeys.md` |
-| Panduan pasang VPS (Indonesia, pemula) | `server/deploy/README.md` |
+| Spec project 5 | `docs/superpowers/specs/2026-12-12-project5-family-chat-design.md` |
+| Plan project 5 | `docs/superpowers/plans/2026-12-12-project5-family-chat.md` |
+| Panduan pasang VPS (Indonesia, pemula; chat di bagian D.13) | `server/deploy/README.md` |
 | Spec project 1 | `docs/superpowers/specs/2026-12-10-project1-fork-fixes-design.md` |
 | Plan project 1 | `docs/superpowers/plans/2026-12-10-project1-fork-fixes.md` |
 
@@ -37,7 +39,7 @@ Dokumen ini untuk siapa pun (orang atau agent) yang melanjutkan pekerjaan tanpa 
 | 2 | UI redesign | Fase 2a, 2b, 2c selesai dikodekan di branch lokal (belum di-push, belum di-merge ke `main`) | Cek manual pengguna belum dilakukan |
 | 3 | Pengecualian jadwal, giliran, aplikasi yang sering dipakai | Selesai dikodekan di branch lokal `feat/project3-flows-turns` (belum di-push, belum di-merge ke `main`) | Cek manual pengguna belum dilakukan: bagian "Project 3 — cek manual" |
 | 4 | VPS, passkey, hubungkan HP anak, antrean offline | Selesai dikodekan di branch lokal `feat/project4-vps-passkeys` (belum di-push, belum di-merge ke `main`). Gate lulus, termasuk tes end-to-end dengan server Go asli di PC ini | Cek manual pengguna belum dilakukan: bagian "Project 4 — cek manual" (butuh VPS, domain, dan ponsel asli) |
-| 5 | - | Belum dimulai | Slot tab 5 di web disiapkan untuk Chat |
+| 5 | Obrolan keluarga, hubungkan HP wajib, PWA | Selesai dikodekan di branch `feat/project5-family-chat` (belum di-push, belum di-merge ke `main`). Gate lulus, termasuk tes end-to-end project 5 dengan server Go asli di PC ini (`tests/ParentalControl.Tests/Phase5/EndToEndChecks.cs`) dan guard `Phase5/GuardChecks5.cs` | Cek manual pengguna belum dilakukan: bagian "Project 5 — cek manual" (butuh VPS di Dokploy, dua ponsel Android, akun Windows anak, bot Telegram, idealnya iPhone) |
 
 ### Item terbuka project 1
 
@@ -409,6 +411,87 @@ Jika memakai Dokploy, lewati V2 sampai V5 di bawah. V1 (DNS), V6 (keamanan VPS) 
 - Penerapan antrean menulis permintaan dan catatan `applied_queue` dalam satu transaksi.
 - Alat `server/cmd/e2eclient` hanya untuk server dev di localhost; jangan diarahkan ke domain asli.
 - Web: tautan undangan passkey belum punya QR (Salin dan Buka saja).
+
+## Project 5 — cek manual
+
+Status: semua task project 5 (1–19) selesai dikodekan. Tes otomatis ada di `tests/ParentalControl.Tests/Phase5/` (termasuk `EndToEndChecks.cs`: server Go asli, tunnel asli, dua anak dengan HP, satu anak tanpa HP, passkey virtual, WebSocket; dan `GuardChecks5.cs`), `server/internal/*/*_test.go` dan `tests/web/*.test.mjs`. Yang **tidak** bisa diuji di PC ini: push sungguhan ke HP, pemasangan PWA, iPhone, Dokploy, Telegram sungguhan, dan layar Windows sungguhan. Itulah isi daftar di bawah.
+
+Daftar di bawah disalin dari plan (`docs/superpowers/plans/2026-12-12-project5-family-chat.md`, bagian "Manual checklist for the user") dan sengaja **belum dicentang**; pemilik yang mencentangnya.
+
+Needs the VPS on Dokploy with the image built by GitHub Actions from `feat/project5-family-chat`, the PC running the new build (stop the installed service or run the build in console mode with a scratch `PARENTAL_CONTROL_DATA_DIR` and a free `PARENTAL_CONTROL_WEB_PORT`), an Android phone for the parent, a second Android phone as a child phone, a child Windows account, the Telegram bot, and ideally an iPhone. Tidak ada alat container yang dijalankan di PC ini.
+
+**Deploy and basics**
+- [ ] D1. Merge or push the branch so GitHub Actions builds the image; in Dokploy redeploy. The log shows `pcserver started`; `https://<domain>/healthz` answers `ok`.
+- [ ] D2. In Dokploy open the app's resource view: memory with the chat idle is under about 80 MB. Open the chat on both phones and send 20 messages: still under about 120 MB.
+- [ ] D3. `https://<domain>/manifest.webmanifest` and `/sw.js` load; `/sw.js` answers with `Cache-Control: no-cache`.
+
+**Chat**
+- [ ] C1. Parent phone: sign in with the passkey; `/` opens the chat. The group "Keluarga" and one direct chat per child exist.
+- [ ] C2. Child phone (linked in project 4): `/` opens the chat; the child sees the group and their own direct chat only.
+- [ ] C3. Send text and emoji both ways; replies quote; "Dibaca" appears when the other side opens the thread; in the group it counts "n/m".
+- [ ] C4. Send a photo from the child phone: it is compressed (check the size in the thread info, about 100–300 KB), shows a thumbnail, opens full size. A second child cannot open the image URL.
+- [ ] C5. The line "Orang tua dapat membaca semua obrolan." is visible in the child's chats. The admin can open every child's direct chat.
+- [ ] C6. Delete a message as admin (tombstone) and as a child within 15 minutes; after 15 minutes the child's delete is refused.
+- [ ] C7. Turn the phone's Wi-Fi off and on, and put the app in the background for a minute: messages sent meanwhile arrive in order without duplicates.
+
+**Push**
+- [ ] P1. Parent phone: allow notifications from the chat's prompt. Lock the phone, send a message from the child phone: a notification shows the sender and the first words; tapping it opens the thread.
+- [ ] P2. With the thread open and visible no push arrives; three quick messages while locked arrive as one "3 pesan baru".
+- [ ] P3. Child quiet hours (21:30–06:30): an admin message at night makes no push; a request card to the admin still does.
+- [ ] P4. "Sembunyikan isi" on a device hides the text in notifications.
+- [ ] P5. (iPhone, if available) After Add to Home Screen, push works from the installed app only. Note the result; it is best effort.
+
+**Install**
+- [ ] I1. Android Chrome, normal tab: the banner "Pasang aplikasi" shows. Link a phone: right after linking the button opens the native install dialog in one tap. After install, the app is still linked and signed in.
+- [ ] I2. (iPhone) In Safari, the unlinked page shows the Add to Home Screen steps before the scan control; after installing, open the app from the home screen, scan the QR or type the 6-digit code: linked inside the app.
+- [ ] I3. Airplane mode: the app shell opens with "Tidak ada koneksi"; no chat data or API response is shown from a cache (check in DevTools → Application → Cache Storage: only shell files).
+
+**Parental features**
+- [ ] R1. Child phone: "Waktu & jadwal" shows remaining time counting down while the PC is on; turn the PC off: it changes to "per HH:mm".
+- [ ] R2. Child asks for +30 minutes: a card reaches the parent (push too). Approve partially with 15: the child gets +15 and both sides show "Disetujui sebagian". The same decision made from Telegram updates the card.
+- [ ] R3. With the PC off, the child asks: the card says "Dikirim saat PC menyala". Start the PC: within a minute it becomes a normal pending card, once.
+- [ ] R4. Reject with a quick reason: the child sees the reason. "Minta libur" produces a day-off card; approving it creates the schedule exception for that date.
+- [ ] R5. Turn request between siblings: refuse on the PC (or wait 5 minutes): a turn card appears for the parent; approving it moves the turn.
+- [ ] R6. Quick actions: +15, −15, lock, pop-up message each work and leave a line in the child's chat; with the PC off the buttons are disabled with "PC mati".
+- [ ] R7. The admin's child panel shows who is using the PC now.
+
+**Mandatory phone link**
+- [ ] M1. A child without a linked phone (mode Required): after sign-in the "Hubungkan HP" window opens by itself, without "Nanti". Time spent on it does not reduce the day's quota.
+- [ ] M2. After 15 minutes of use the full-screen QR appears; leave it alone for 3 minutes: the child is logged off. Pull the Agent's process from Task Manager while it shows: the screen locks within a minute.
+- [ ] M3. Scan the QR with the child phone while the cover shows: it closes at once and the rest of the day's quota is available.
+- [ ] M4. Mode Remind: the window has "Nanti" and does not return until tomorrow. Mode Off: nothing opens.
+- [ ] M5. Unplug the PC's network while a Required child is over 15 minutes: the cap lifts and the Beranda shows the event "Batas HP dilewati". Plug it back in: the cover returns if the phone is still unlinked.
+- [ ] M6. Link a second phone for the same child: it waits for approval with a card; approve: the new phone works and the old one is signed out; reject: the old one keeps working.
+- [ ] M7. Admin page → child → "Buat tautan HP" for a child who is logged off: QR and code appear, work once within 10 minutes.
+- [ ] M8. Set a PIN for a child: the phone asks for it after being idle 30 minutes; 5 wrong tries lock it for 15 minutes.
+
+**Offline outbox**
+- [ ] O1. Child phone in airplane mode: type two messages and one request for extra time. Each shows a clock icon; the request shows as waiting. Turn airplane mode off: they arrive in order, once each, the clocks become ticks, and the parent gets one request card.
+- [ ] O2. Repeat while killing the connection exactly when sending (toggle the network fast several times): no duplicate message and no duplicate request card.
+- [ ] O3. Type a message offline, then sign out (or have the parent revoke the phone): the outbox is cleared and nothing is sent later.
+- [ ] O4. Leave an offline request pending for more than 24 hours: it is dropped with a notice instead of being sent.
+
+**VPS monitor**
+- [ ] V1. In Dokploy stop the app for 3 minutes, start it: no Telegram message. Stop it for 7 minutes: exactly one "VPS tidak terjangkau" message at about 5 minutes; start it: exactly one recovery message with the length.
+- [ ] V2. Restart the PC service during an outage: still one alert in total. Unplug the PC's network for 10 minutes while the VPS is fine: no VPS alert.
+- [ ] V3. Dokploy restarts a crashed container by itself (stop the process inside the container): the tunnel reconnects and, if it was short, no alert.
+- [ ] V4. Set the alert minutes to 0 in Settings: no message for a test outage.
+
+**PC**
+- [ ] A1. As the child on the PC: Agent tray/widget "Obrolan" opens the chat in a Windows app-style window with no name picker; history matches the phone; a message from the parent shows a dot on the tray icon.
+- [ ] A2. "Permintaan" opens the ask sheet. A sibling signed in on the same PC (another Windows session) gets their own identity, never the first child's.
+- [ ] A3. The old LAN `/request` page has no "Saya:" picker; from a LAN phone with no link it explains how to link.
+
+**Retention and disk**
+- [ ] T1. Settings shows the disk bar and the chat's size. Choosing 1 month shows "akan menghapus X pesan dan Y foto" before saving.
+- [ ] T2. Run the retention now with a short period on test data: old messages and photos disappear, recent ones stay; the folder size drops.
+- [ ] T3. `pcserver backup` still works; a restored backup keeps push subscriptions valid (same VAPID keys).
+
+**Security**
+- [ ] S1. `curl https://<domain>/api/chat/msgs?conv=1` without a cookie is 401. `curl https://<domain>/api/agent/status` is still 404.
+- [ ] S2. From a child session, try the other child's direct conversation id in the URL: 404.
+- [ ] S3. Open `wss://<domain>/ws/chat` from a page on another origin: refused.
+- [ ] S4. Telegram still delivers every alert as before.
 
 ## 7. Keputusan yang sudah dibuat (2026-12-10)
 

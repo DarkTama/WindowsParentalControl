@@ -849,7 +849,8 @@ IdentityChecks.Run();
 AdminSessionChecks.Run();
 LinkChecks.Run();
 QueueApplyChecks.Run();
-EndToEndChecks.Run();
+ParentalControl.Tests.Phase4.EndToEndChecks.Run();
+ParentalControl.Tests.Phase5.EndToEndChecks.Run();
 GuardChecks4.Run();
 AllowanceChecks.Run();
 ChatBridgeChecks.Run();
@@ -857,6 +858,7 @@ EnforcementChecks.Run();
 VpsMonitorChecks.Run();
 PortalIdentityChecks.Run();
 PcSessionChecks.Run();
+GuardChecks5.Run();
 
 // Cleanup test user
 UserRepository.DeleteBySid(testSid);

@@ -158,3 +158,29 @@ The single-use code inside the QR the Agent shows ("Hubungkan HP"): valid 2 minu
 ### Offline Queue
 Asks a linked child leaves on the VPS while the PC is off: one waiting per child, 20 per PC, kept 24 hours, dropped on a new day or when the device is revoked. On reconnect the VPS sends them in order; the service creates one ordinary Grace Request through the live rules, remembers the sequence number so a retry never duplicates it, and acknowledges.
 
+### Person
+Someone who can chat: the parent (admin) or a child. The VPS keeps one row per person (display name, role, and the child's SID as an opaque reference) and ties a signed-in phone, passkey session or PC Session to it. A child who is no longer on the PC is disabled and their chats become read-only.
+
+### Conversation
+A group (the family, titled "Keluarga") or a direct chat between the parent and one child. Members are *participants*, or *observers* (the parent reads every conversation but does not post as a member of a child's direct chat). A person added later sees history only from when they joined.
+
+### Card
+A chat message that carries a request or decision instead of text: extra time, schedule change, day off, turn between siblings, or a second phone. Its state (`queued`, `pending`, `approved`, `partial`, `declined`, `cancelled`, `expired`, `dropped`) is the PC's state, mirrored to the VPS; a final state never moves back to pending.
+
+### Snapshot
+The PC's picture of itself that it pushes to the VPS: per child the remaining, used and total time, today's window, the week, who is signed in or locked, the link mode and whether the link cap applies. Sent on connect, on change and every 60 seconds while a child is signed in. The chat counts time down only while the PC is online and the snapshot is under 2 minutes old, otherwise it prints "per HH:mm".
+
+### PC Session
+How the chat opens on the PC itself. The Agent asks the service, which asks the VPS for a single-use token (60 seconds) for the owner of that TCP connection only; the page trades it for a cookie that lasts 12 hours. The identity comes from the Windows session, never from a name the page or the Agent sends.
+
+### Link Gate
+The one decision on the PC about a child's phone link: `None` (linked, Off or Remind, or the VPS cannot be reached), `Capped` (Required and not linked: only the free minutes), `Cover` (Required, not linked, the free minutes used). `ChildAllowance` applies it to every enforcement and child-facing number; the admin dashboard keeps the real allowance and shows a flag.
+
+### Cover
+The full-screen, topmost QR window the Agent shows when the Link Gate is `Cover`. Leaving it without input for 3 minutes signs the child off; if the Agent stops reporting while it shows (60 seconds), the service locks the session. Linking a phone closes it at once.
+
+### Retention
+How long the VPS keeps chat messages and photos (default 3 months; 1, 2, 3, 6 or 12). A daily job deletes older messages and photos in batches. It never removes persons, devices or passkeys, and the photo folder is not part of the backup copy.
+
+### Observer
+A member who reads a conversation but is not one of its speakers: no read receipt, no unread count. The parent is an observer of every child's direct chat that they are not in, and of the group when added later.
