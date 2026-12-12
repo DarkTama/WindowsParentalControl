@@ -4,7 +4,8 @@ name: Server image
 # Dokploy pulls ghcr.io/darktama/parentalcontrol-server and runs it.
 on:
   push:
-    branches: [main]
+    # feat/** too, so a feature branch can be deployed and tested before it is merged.
+    branches: [main, "feat/**"]
     paths:
       - "server/**"
       - ".github/workflows/server-image.yml"
@@ -61,6 +62,7 @@ jobs:
           images: ${{ env.IMAGE }}
           tags: |
             type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
+            type=ref,event=branch,enable=${{ github.ref != 'refs/heads/main' }}
             type=match,pattern=server-v(.*),group=1
             type=sha,format=short,prefix=
           labels: |
