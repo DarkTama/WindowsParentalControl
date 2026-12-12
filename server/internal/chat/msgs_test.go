@@ -480,7 +480,7 @@ func TestUserCannotPostServerKinds(t *testing.T) {
 		t.Fatalf("card kind from a client: %d", w.Code)
 	}
 	if w := r.do(r.a.ID, "POST", "/api/chat/msgs", fmt.Sprintf(`{"conv":%d,"clientId":"client-0002","kind":"image","imageId":"abc","body":""}`, r.family)); w.Code != 400 {
-		t.Fatalf("image without the image store: %d", w.Code)
+		t.Fatalf("image that was never uploaded: %d", w.Code)
 	}
 }
 

@@ -28,6 +28,12 @@ const (
 // then fills those two fields of its Env, which the core reads on every call.
 func Register(mux *http.ServeMux, d app.Deps, core *chat.Core) {
 	_ = mux
+	if d.DB == nil {
+		return // a handler built without a database (a smoke test) has no chat to wire
+	}
+	if d.Now == nil {
+		d.Now = time.Now
+	}
 	env := core.Env()
 	pol := NewFamilyPolicy(d.DB, env.Limits.DeleteWindow)
 	env.Policy = pol
@@ -35,9 +41,6 @@ func Register(mux *http.ServeMux, d app.Deps, core *chat.Core) {
 	env.CheckOrigin = func(r *http.Request) bool { return auth.CheckOrigin(d.Cfg, r) }
 
 	p := &persons{db: d.DB, core: core, policy: pol, now: d.Now}
-	if p.now == nil {
-		p.now = time.Now
-	}
 	auth.OnAdminEnrolled = p.onAdminEnrolled
 	chainHello(p.onHello)
 	// Backfill covers an install that already has an admin and children; this

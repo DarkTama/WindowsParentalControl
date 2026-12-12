@@ -21,11 +21,6 @@ type DeleteAware interface {
 	ShowOriginal(p Principal, msg Message) bool
 }
 
-// attachImage is set by the image files of the core. It marks an uploaded
-// image as used by a message of the conversation and checks the uploader.
-// While nil, a message that names an image is refused.
-var attachImage func(ctx context.Context, c *Core, imageID string, convID, uploader int64) error
-
 var (
 	userKindMu sync.RWMutex
 	userKinds  = map[string]bool{"text": true, "image": true}
@@ -45,7 +40,7 @@ func userKind(name string) bool {
 	return userKinds[name]
 }
 
-var clientIDRe = regexp.MustCompile(`^[A-Za-z0-9_-]{8,64}$`)
+var msgClientIDRe = regexp.MustCompile(`^[A-Za-z0-9_-]{8,64}$`)
 
 // MsgView is a message as the REST API shows it.
 type MsgView struct {
@@ -153,11 +148,6 @@ func (c *Core) insertMessage(ctx context.Context, m Message) (Message, bool, err
 	if m.ID, err = res.LastInsertId(); err != nil {
 		return m, false, err
 	}
-	if m.ImageID != "" && attachImage != nil {
-		if err := attachImage(ctx, c, m.ImageID, m.ConvID, m.SenderID); err != nil {
-			return m, false, err
-		}
-	}
 	if err := tx.Commit(); err != nil {
 		return m, false, err
 	}
@@ -264,7 +254,7 @@ func (c *Core) handleSend(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusForbidden, "forbidden")
 		return
 	}
-	if !clientIDRe.MatchString(req.ClientID) {
+	if !msgClientIDRe.MatchString(req.ClientID) {
 		fail(w, http.StatusBadRequest, "bad_client_id")
 		return
 	}
@@ -291,7 +281,7 @@ func (c *Core) handleSend(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, "image_required")
 		return
 	}
-	if req.ImageID != "" && (req.Kind != "image" || attachImage == nil) {
+	if req.ImageID != "" && req.Kind != "image" {
 		fail(w, http.StatusBadRequest, "bad_image")
 		return
 	}
@@ -320,6 +310,18 @@ func (c *Core) handleSend(w http.ResponseWriter, r *http.Request) {
 	}
 	if !c.allowMessage(w, p.PersonID) {
 		return
+	}
+	// AttachImage is idempotent and uses its own statement, so it runs before the
+	// insert transaction (the database has one connection).
+	if req.ImageID != "" {
+		if err := c.AttachImage(ctx, req.ImageID, req.Conv, p.PersonID); err != nil {
+			if errors.Is(err, ErrImageNotAttachable) {
+				fail(w, http.StatusBadRequest, "bad_image")
+			} else {
+				fail(w, http.StatusInternalServerError, "server")
+			}
+			return
+		}
 	}
 	m, created, err := c.insertMessage(ctx, Message{
 		ConvID: req.Conv, SenderID: p.PersonID, Kind: req.Kind, Body: req.Body, Payload: req.Payload,
