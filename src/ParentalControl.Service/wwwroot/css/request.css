@@ -379,6 +379,21 @@ h1 {
 .turn-open #feedback,
 .turn-open #mePicker { display: none !important; }
 
+/* The PC is off (portal through the VPS): the notice, the queue and the one ask that can be queued. */
+.pc-off > :not(.header-row, #pcOffPanel, #feedback, #formExt, .tabs),
+.pc-off .header-badges,
+.pc-off #tabBtnSched,
+.pc-off #tabBtnTurn { display: none !important; }
+#pcOffPanel { display: flex; flex-direction: column; gap: 0.85rem; margin-bottom: 1rem; }
+#pcOffPanel > .banner { margin-bottom: 0; }
+.queue-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 0.5rem; }
+.queue-item {
+  padding: 0.65rem 0.85rem; border: 1px solid var(--line); border-radius: 0.65rem;
+  background-color: var(--bg); color: var(--fg); font-size: 0.875rem; overflow-wrap: anywhere;
+}
+.queue-item.is-applied { border-color: var(--success); color: var(--success); }
+.queue-item.is-dropped { border-color: var(--danger); color: var(--danger); }
+
 /* Until the phone says whose it is, only the name choice shows. */
 .needs-child > :not(.header-row, #mePicker, #feedback),
 .needs-child .header-badges { display: none !important; }

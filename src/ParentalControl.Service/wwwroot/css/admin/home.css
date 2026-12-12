@@ -82,3 +82,9 @@
   .child-actions .child-schedule { display: inline-flex; }
   .session-row .icon { display: block; }
 }
+
+/* New phone linked (strip above the cards) */
+.new-device { display: flex; align-items: center; gap: 12px; }
+.new-device-text { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.new-device-text span { color: var(--fg); font-size: 13px; }
+.new-device .btn { flex-shrink: 0; }

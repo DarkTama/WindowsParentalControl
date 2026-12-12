@@ -95,6 +95,17 @@ An enhanced screen time, application telemetry, and schedule curfew management s
 - **Parent Decides**: "Not now" or no answer goes to the parent, on the Web Admin home page and Telegram. The first decision wins. After a "no", that child cannot ask again for 15 minutes.
 - **Hand-over**: The screen locks (programs stay open) and the first child is held out until the other one has been away from the PC for 10 minutes, runs out of time, or the parent lets them back in. Turns do not block Windows' own "Switch user" for a child inside their own window.
 
+### 12. VPS Access, Passkeys and Phone Linking (Project 4)
+An optional small server on a VPS (`server/`, one static Go binary with SQLite) is the single HTTPS front door, so the web admin and the child portal work from outside the home without opening any port on the home router.
+
+- **How it connects**: the PC opens one outbound WebSocket (the *tunnel*) to the VPS. The VPS passes allow-listed requests (`/`, `/admin`, `/api/admin/`, `/assets/`, `/request`, `/api/request`, `/api/turn`) down the tunnel; the service replays them to its own web host on loopback and keeps being the source of truth for every rule and screen. `/api/agent/` is never forwardable.
+- **Parent sign-in**: passkeys (fingerprint or Windows Hello), enrolled from a single-use 10-minute link made on the VPS (`pcserver admin-invite`) or from the web admin. A session lasts 12 hours, or 30 days with "Ingat perangkat ini". A passkey session through the VPS is admin even when the authenticator code (TOTP) is off; the LAN keeps its TOTP rules.
+- **Linking a child's phone**: on the PC the child opens the Agent and chooses "Hubungkan HP". A QR (valid 2 minutes, single use) is scanned by the phone; the phone gets a device key bound to that one child. Up to 5 phones per child. Through the VPS the portal always acts for the linked child: `?user=` and a username in the body are ignored. The parent sees and revokes phones in Pengaturan, and gets a Telegram message when one links.
+- **What the VPS can do**: authenticate (passkeys and phone keys), serve its own pages (login, enrol, link, "PC sedang mati"), keep presence, and hold the **offline queue**. **What it cannot do**: it never decides a rule, never grants time, never talks to Windows, and stores no child data except the child's SID, name, device keys (hashed) and queued asks.
+- **Offline queue**: when the PC is off, a linked child can leave one time request (per child 1 waiting, per PC 20, kept 24 hours, dropped when the day changes). When the PC is back the VPS delivers it once; the service turns it into an ordinary request through the same rules as a live one, remembers its sequence number, and acknowledges. A tunnel that dies between create and ack does not create it twice.
+- **LAN fallback**: `http://<PC IP>:5050/` works as before, with the authenticator code if it is on. LAN admin sessions are now stored in the database (12 hours, 30 days with "Ingat perangkat ini", 5 wrong codes per 5 minutes per address). Requests that carry the tunnel headers from the LAN are ignored. The data folder is closed to standard users (the Agent only reads its own `%LocalAppData%` and talks HTTP).
+- **Deploy**: Indonesian beginner guide in [`server/deploy/README.md`](server/deploy/README.md) (autocert or behind Caddy/nginx, systemd, daily backup, update script with rollback). Build with `pwsh server/scripts/build.ps1`. Domains in the docs are placeholders (`pc.example.com`).
+
 ## Architecture
 ```
                                +-----------------------------+
@@ -148,6 +159,15 @@ An enhanced screen time, application telemetry, and schedule curfew management s
                                         +---------------------------------------+
 ```
 
+### VPS and tunnel (optional)
+```
+Phone / laptop --HTTPS--> pcserver (VPS: passkeys, devices, offline queue)
+                                 ^
+                                 | one outbound WebSocket (wss) opened by the PC, pinged every 20 s
+                                 v
+ParentalControl.Service  --loopback replay-->  WebServerHost (:5050)  (identity attached by the service itself)
+```
+
 ---
 
 ## Technology Stack
@@ -196,6 +216,7 @@ Every check prints a `✅` line and the run ends with `ALL ASSERTIONS PASSED`. A
 Besides the repository and rule checks, the suite scans the sources:
 - Web: colour contrast, banned CSS, asset links, API routes, and ID/EN dictionary parity.
 - Turns, portal and schedule rules: turn state changes, whose page `/request` shows, error code translations. The pure schedule rules run with `node tests/web/schedule-model.test.mjs`.
+- VPS (project 4): the `Phase4` checks run the real service tunnel against a fake VPS, and `EndToEndChecks` builds the Go server from `server/`, runs it on localhost in dev TLS mode, pairs the PC, links a phone with a fake child SID, signs in a virtual passkey, queues a request while the PC is off, revokes a device and kills the server to watch the tunnel reconnect (skipped with "skipped: go not found" when Go is missing). The Go side: `cd server; go vet ./...; go test ./... -race -count=1`. `server/cmd/e2eclient` is the development stand-in for the parent's phone (never for a real domain).
 - WPF: the colour tokens match `tokens.css`, every string key exists in both languages and is used, no hard-coded colours or literal user text, and muted text never sits on the raised surface.
 - Installer: the firewall rule is private-profile only and is removed on uninstall.
 

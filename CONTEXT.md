@@ -139,3 +139,22 @@ The period after a hand-over during which the Holder's unlock and sign-in are re
 
 ### Wrap-up Time
 The minutes the Holder gets before the screen locks when they have no right to refuse, or when a parent approves a Turn Request. Default 10, adjustable from 1 to 60.
+
+### VPS
+The optional small server (`pcserver`, in `server/`) on a virtual private server that is the single HTTPS front door for parents and linked phones. It authenticates, keeps the Offline Queue and answers when the PC is off. It never decides a rule, grants time or touches Windows; the PC stays the source of truth.
+
+### Tunnel
+The one outbound WebSocket the PC's service opens to the VPS (path `/tunnel`, bearer secret from pairing, app ping every 20 s, dead after 45 s). The VPS sends allow-listed requests down it; the service replays them to its own loopback web host with an identity it attaches itself, and answers. Never forwards `/api/agent/`, cookies or authorization headers.
+
+### Passkey
+A WebAuthn credential (fingerprint or Windows Hello) that signs the parent in through the VPS. Enrolled from a single-use 10-minute link. The last passkey cannot be removed, and removing one signs every admin session out.
+
+### Device Key
+The random secret a linked child phone keeps in a cookie (`__Host-pc_device`, 400 days, idle expiry 180 days). The VPS stores only its SHA-256 and binds it to one child SID. Revoking the device makes the next request 401 and clears the cookie.
+
+### Link Token
+The single-use code inside the QR the Agent shows ("Hubungkan HP"): valid 2 minutes, one redeem, created for the Windows user who owns the connection (never one named in the request). Opening or previewing the link does not use it; only the button does.
+
+### Offline Queue
+Asks a linked child leaves on the VPS while the PC is off: one waiting per child, 20 per PC, kept 24 hours, dropped on a new day or when the device is revoked. On reconnect the VPS sends them in order; the service creates one ordinary Grace Request through the live rules, remembers the sequence number so a retry never duplicates it, and acknowledges.
+

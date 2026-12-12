@@ -43,7 +43,8 @@ public sealed record AgentStatusResponse(
     ActivePromptDto? activePrompt = null,
     string? language = null,
     TurnDto? turn = null,
-    TurnBoardDto? turnBoard = null);
+    TurnBoardDto? turnBoard = null,
+    bool vpsConnected = false);
 
 /// <summary>Where the service listens. Same port rule as the web host.</summary>
 internal static class ServiceUrl
@@ -79,6 +80,9 @@ public sealed class AgentController : IDisposable
     private PromptDialogWindow? _activePromptDialog;
     private (int Id, string Status)? _shownTurn;
     private TurnDialogWindow? _turnDialog;
+    private LinkWindow? _linkWindow;
+    private bool _vpsConnected;
+    private System.Windows.Forms.ToolStripMenuItem? _linkItem;
 
     public AgentController(System.Windows.Application app)
     {
@@ -147,9 +151,61 @@ public sealed class AgentController : IDisposable
             (s, e) => ServiceUrl.OpenRequestPage());
         menu.Items.Add(requestItem);
 
+        // Hidden while the PC has no tunnel to the VPS: a code made then could not be read by any phone.
+        _linkItem = new System.Windows.Forms.ToolStripMenuItem(L.T("agent.tray.link"), null, (s, e) => OpenLinkWindow())
+        {
+            Visible = _vpsConnected
+        };
+        menu.Items.Add(_linkItem);
+
+        BuildWidgetMenu();
+
         var previous = _notifyIcon.ContextMenuStrip;
         _notifyIcon.ContextMenuStrip = menu;
         previous?.Dispose();
+    }
+
+    private void SetVpsConnected(bool connected)
+    {
+        if (connected == _vpsConnected) return;
+        _vpsConnected = connected;
+        if (_linkItem != null) _linkItem.Visible = connected;
+        BuildWidgetMenu();
+    }
+
+    /// <summary>Right-click on the widget: "Hubungkan HP", only while the VPS is connected.</summary>
+    private void BuildWidgetMenu()
+    {
+        if (!_vpsConnected)
+        {
+            _widgetWindow.ContextMenu = null;
+            return;
+        }
+
+        var item = new System.Windows.Controls.MenuItem { Header = L.T("agent.tray.link"), MinHeight = 40 };
+        item.SetResourceReference(System.Windows.Controls.Control.ForegroundProperty, "--fg-strong");
+        item.Click += (_, _) => OpenLinkWindow();
+        var menu = new System.Windows.Controls.ContextMenu();
+        menu.SetResourceReference(System.Windows.Controls.Control.BackgroundProperty, "--surface");
+        menu.SetResourceReference(System.Windows.Controls.Control.BorderBrushProperty, "--line");
+        menu.Items.Add(item);
+        _widgetWindow.ContextMenu = menu;
+    }
+
+    /// <summary>Opens the "Hubungkan HP" window, or brings the open one forward.</summary>
+    public void OpenLinkWindow()
+    {
+        _app.Dispatcher.Invoke(() =>
+        {
+            if (_linkWindow != null)
+            {
+                _linkWindow.Activate();
+                return;
+            }
+            _linkWindow = new LinkWindow(LinkApi.ForService(_httpClient));
+            _linkWindow.Closed += (_, _) => _linkWindow = null;
+            _linkWindow.Show();
+        });
     }
 
     /// <summary>Follows the child language set on the web. A missing or unknown value changes nothing.</summary>
@@ -173,6 +229,7 @@ public sealed class AgentController : IDisposable
             if (status == null) return;
 
             ApplyLanguage(status.language);
+            SetVpsConnected(status.vpsConnected);
 
             // Check for interactive prompt from parent/admin (all accounts)
             if (status.activePrompt != null && status.activePrompt.id != _lastHandledPromptId)
@@ -352,6 +409,7 @@ public sealed class AgentController : IDisposable
         if (_disposed) return;
         _disposed = true;
 
+        _linkWindow?.Close();
         _statusTimer?.Stop();
         _activityTimer?.Stop();
         _watchTimer?.Stop();

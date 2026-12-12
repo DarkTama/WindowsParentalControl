@@ -12,6 +12,7 @@ using ParentalControl.Core.Platform;
 using ParentalControl.Core.Security;
 using ParentalControl.Core.Services;
 using ParentalControl.Core;
+using ParentalControl.Service.Tunnel;
 
 namespace ParentalControl.Service.Web;
 
@@ -20,7 +21,6 @@ public sealed class WebServerHost : BackgroundService
     private readonly SessionTracker _sessionTracker;
     private readonly TelegramBotService _telegramBotService;
     private readonly Serilog.ILogger _logger;
-    private readonly HashSet<string> _validAdminTokens = new();
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string ProcessName, string WindowTitle, DateTime LastSeen)> _liveActivities = new(StringComparer.OrdinalIgnoreCase);
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, CaptureCommandState> _captureStates = new(StringComparer.OrdinalIgnoreCase);
     public static event Action<ScreenCaptureRecord>? OnCaptureReceived;
@@ -45,6 +45,10 @@ public sealed class WebServerHost : BackgroundService
         builder.Services.AddRouting();
 
         var app = builder.Build();
+
+        // First: decide what the X-PC-* headers are worth, then refuse what no tunnelled caller may reach.
+        app.UseTunnelGate();
+        app.UseTunnelPolicy();
 
         app.UseStaticFiles(new StaticFileOptions
         {
@@ -182,128 +186,38 @@ public sealed class WebServerHost : BackgroundService
         {
             var (user, isAdminTesting) = RequestState.ResolveRequestUser(ctx, _sessionTracker);
             ctx.Response.Headers.CacheControl = "no-store";
-            if (user != null) return Results.Json(await RequestState.BuildAsync(user, isAdminTesting, _sessionTracker));
+            if (user != null) return Results.Json(await RequestState.BuildAsync(user, isAdminTesting, _sessionTracker, ctx.TunnelIdentity() is { Role: "child" }));
 
             // Nobody to show: the page asks which child is holding it.
             return Results.Json(new
             {
                 username = (string?)null,
-                availableUsers = UserRepository.GetAll().Where(u => u.IsRestricted).Select(u => u.Username),
+                // A tunnelled caller who is not the admin gets no list of the family's names.
+                availableUsers = ctx.TunnelIdentity() is { Role: not "admin" }
+                    ? Array.Empty<string>()
+                    : UserRepository.GetAll().Where(u => u.IsRestricted).Select(u => u.Username).ToArray(),
                 languagePreset = SettingsRepository.Get(SettingsRepository.KeyLanguagePreset, "id")
             });
         });
 
-        // User Grace Request Submission API
+        // User Grace Request Submission API. The offline queue submits through the same RequestSubmission.
         app.MapPost("/api/request", async (HttpContext ctx) =>
         {
+            string body;
             try
             {
                 using var reader = new StreamReader(ctx.Request.Body);
-                var body = await reader.ReadToEndAsync();
-                var doc = JsonDocument.Parse(body);
-                var requestType = doc.RootElement.TryGetProperty("requestType", out var typeProp) ? typeProp.GetString() : "extension";
-                var minutes = doc.RootElement.GetProperty("minutes").GetInt32();
-                var reason = doc.RootElement.GetProperty("reason").GetString() ?? "";
-                var requestedUser = doc.RootElement.TryGetProperty("username", out var uProp) ? uProp.GetString() : null;
-
-                if (string.Equals(requestType, "schedule_change", StringComparison.OrdinalIgnoreCase))
-                {
-                    if (minutes <= 0 || minutes > 480 || string.IsNullOrWhiteSpace(reason))
-                    {
-                        return ApiError.Result(ErrorCodes.RequestMinutesSchedule, "Jumlah menit tidak valid (1–480 menit) atau alasan harus diisi.");
-                    }
-                }
-                else
-                {
-                    if (minutes <= 0 || minutes > 120 || string.IsNullOrWhiteSpace(reason))
-                    {
-                        return ApiError.Result(ErrorCodes.RequestMinutesExtension, "Jumlah menit tidak valid (1–120 menit) atau alasan harus diisi.");
-                    }
-                }
-
-                var today = DateOnly.FromDateTime(DateTime.Now);
-
-                var restrictedUsers = UserRepository.GetAll().Where(u => u.IsRestricted).ToList();
-                User? user = null;
-
-                if (!string.IsNullOrWhiteSpace(requestedUser))
-                {
-                    user = restrictedUsers.FirstOrDefault(u => string.Equals(u.Username, requestedUser, StringComparison.OrdinalIgnoreCase));
-                }
-
-                if (user == null)
-                {
-                    var sessions = _sessionTracker.ActiveSessions.Values.ToList();
-                    foreach (var s in sessions)
-                    {
-                        var u = UserRepository.GetBySid(s.UserSid);
-                        if (u != null && u.IsRestricted) { user = u; break; }
-                    }
-                }
-
-                user ??= restrictedUsers.FirstOrDefault();
-
-                if (user == null)
-                {
-                    return ApiError.Result(ErrorCodes.RequestNoChild, "Pengguna terbatas tidak ditemukan.");
-                }
-
-                // Check daily request limits and pending requests
-                var maxRequests = SettingsRepository.GetMaxDailyRequests();
-                if (maxRequests <= 0)
-                {
-                    return ApiError.Result(ErrorCodes.RequestDisabled, "Permintaan tambahan waktu dinonaktifkan oleh administrator.");
-                }
-
-                if (GraceRequestRepository.HasPendingRequest(user.Id, today))
-                {
-                    return ApiError.Result(ErrorCodes.RequestPending, "Anda masih memiliki permintaan yang sedang menunggu keputusan administrator.");
-                }
-
-                var countToday = GraceRequestRepository.GetTodayRequestCount(user.Id, today);
-                if (countToday >= maxRequests)
-                {
-                    return ApiError.Result(ErrorCodes.RequestLimitReached, $"Anda telah mencapai batas maksimal ({maxRequests}) permintaan untuk hari ini.", args: new { max = maxRequests });
-                }
-
-                // Check internet
-                var isOnline = await TelegramBotService.CheckConnectivityAsync();
-                if (!isOnline)
-                {
-                    return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
-                }
-
-                if (string.Equals(requestType, "schedule_change", StringComparison.OrdinalIgnoreCase))
-                {
-                    var targetDateStr = doc.RootElement.GetProperty("targetDate").GetString();
-                    if (!DateOnly.TryParse(targetDateStr, out var targetDate))
-                    {
-                        return ApiError.Result(ErrorCodes.RequestBadDate, "Tanggal sasaran tidak valid.");
-                    }
-
-                    var startStr = doc.RootElement.TryGetProperty("requestedStart", out var sProp) ? sProp.GetString() : null;
-                    var endStr = doc.RootElement.TryGetProperty("requestedEnd", out var eProp) ? eProp.GetString() : null;
-                    TimeOnly? start = !string.IsNullOrEmpty(startStr) && TimeInput.TryParse(startStr, out var sVal) ? sVal : null;
-                    TimeOnly? end = !string.IsNullOrEmpty(endStr) && TimeInput.TryParse(endStr, out var eVal) ? eVal : null;
-
-                    var req = GraceRequestRepository.CreateScheduleChange(user.Id, today, targetDate, minutes, start, end, reason);
-                    _ = _telegramBotService.SendGraceRequestAlertAsync(req, user.Username);
-
-                    return Results.Ok(new { success = true, message = $"Pengajuan jadwal baru untuk {targetDate:dd/MM/yyyy} ({minutes}m) berhasil dikirim ke orang tua." });
-                }
-                else
-                {
-                    var req = GraceRequestRepository.Create(user.Id, today, minutes, reason);
-                    _ = _telegramBotService.SendGraceRequestAlertAsync(req, user.Username);
-
-                    return Results.Ok(new { success = true, message = $"Permintaan tambahan waktu +{minutes} menit berhasil dikirim ke orang tua." });
-                }
+                body = await reader.ReadToEndAsync();
             }
             catch (Exception ex)
             {
-                _logger.Error(ex, "Failed to process grace request submission");
+                _logger.Error(ex, "Failed to read grace request body");
                 return ApiError.Result(ErrorCodes.RequestInvalid, "Permintaan tidak valid.");
             }
+
+            // A linked phone always asks as its own child, whatever the body says.
+            string? forced = ctx.TunnelIdentity() is { Role: "child" } ? ctx.ClaimedUsername(null) : null;
+            return (await RequestSubmission.SubmitAsync(body, forced, true, _sessionTracker, _telegramBotService, _logger)).ToResult();
         });
 
         // Agent Status API (polled by ParentalControl.Agent running in standard user session)
@@ -441,7 +355,8 @@ public sealed class WebServerHost : BackgroundService
                 language = SettingsRepository.Get(SettingsRepository.KeyLanguagePreset, "id"),
                 activePrompt = activePromptObj,
                 turn,
-                turnBoard
+                turnBoard,
+                vpsConnected = LinkEndpoints.Rpc() is { Connected: true }
             });
         });
 
@@ -634,51 +549,57 @@ public sealed class WebServerHost : BackgroundService
         // Web Admin Login API
         app.MapPost("/api/admin/login", async (HttpContext ctx) =>
         {
+            var ip = ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+            if (!LoginThrottle.TryAcquire(ip))
+            {
+                ctx.Response.Headers.RetryAfter = ((int)LoginThrottle.Window.TotalSeconds).ToString();
+                // A form post lands on this page, so send it back to the login page with the message.
+                return Results.Content("<!doctype html><meta charset=\"utf-8\"><meta http-equiv=\"refresh\" content=\"0;url=/admin?error=2\">",
+                    "text/html; charset=utf-8", statusCode: StatusCodes.Status429TooManyRequests);
+            }
+
             string? code = null;
+            var remember = false;
             if (ctx.Request.HasFormContentType)
             {
                 var form = await ctx.Request.ReadFormAsync();
                 code = form["code"].ToString();
+                remember = form["remember"].ToString() == "1";
             }
             else
             {
                 using var reader = new StreamReader(ctx.Request.Body);
                 var doc = JsonDocument.Parse(await reader.ReadToEndAsync());
                 code = doc.RootElement.GetProperty("code").GetString();
+                if (doc.RootElement.TryGetProperty("remember", out var r))
+                    remember = r.ValueKind == JsonValueKind.True || (r.ValueKind == JsonValueKind.String && r.GetString() == "1");
             }
 
             var secret = SettingsRepository.Get(SettingsRepository.KeyTotpSecret);
 
             if (string.IsNullOrWhiteSpace(secret) || TotpService.VerifyCode(secret, code ?? ""))
             {
-                var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-                lock (_validAdminTokens)
-                {
-                    _validAdminTokens.Add(token);
-                }
+                LoginThrottle.Reset(ip);
+                var token = AdminSessions.Create(remember, "lan");
 
                 ctx.Response.Cookies.Append("pc_admin_session", token, new CookieOptions
                 {
                     HttpOnly = true,
                     SameSite = SameSiteMode.Strict,
-                    Expires = DateTimeOffset.UtcNow.AddHours(12)
+                    Expires = new DateTimeOffset(AdminSessions.ExpiresAt(token)!.Value)
                 });
 
                 return Results.Redirect("/admin");
             }
 
+            LoginThrottle.RecordFailure(ip);
             return Results.Redirect("/admin?error=1");
         });
 
         app.MapGet("/api/admin/logout", (HttpContext ctx) =>
         {
             if (ctx.Request.Cookies.TryGetValue("pc_admin_session", out var token))
-            {
-                lock (_validAdminTokens)
-                {
-                    _validAdminTokens.Remove(token);
-                }
-            }
+                AdminSessions.Delete(token);
             ctx.Response.Cookies.Delete("pc_admin_session");
             return Results.Redirect("/admin");
         });
@@ -840,6 +761,7 @@ public sealed class WebServerHost : BackgroundService
                 hourlyTimeline = hourlyDistribution,
                 totalMinutes,
                 availableUsers,
+                newDevices = VpsEndpoints.NewDevices(DateTime.Now),
                 selectedUser = string.IsNullOrWhiteSpace(filterUser) ? "all" : filterUser,
                 selectedDate = targetDate.ToString("yyyy-MM-dd"),
                 selectedRange = string.Equals(filterRange, "week", StringComparison.OrdinalIgnoreCase) ? "week" : "day"
@@ -1563,6 +1485,8 @@ public sealed class WebServerHost : BackgroundService
         app.MapScheduleEndpoints(CheckAuth);
         app.MapAppUsageEndpoints(CheckAuth);
         app.MapTurnEndpoints(CheckAuth, _sessionTracker, _telegramBotService, _logger);
+        app.MapVpsEndpoints(CheckAuth);
+        app.MapLinkEndpoints();
 
         _logger.Information("Starting embedded WebServer on http://0.0.0.0:{Port}", port);
         await app.RunAsync(stoppingToken);
@@ -1585,22 +1509,17 @@ public sealed class WebServerHost : BackgroundService
 
     private bool CheckAuth(HttpContext ctx)
     {
+        // Through the tunnel only the VPS-vouched admin counts; "TOTP off, everyone in" is for the home network.
+        if (ctx.TunnelIdentity() is { } tunnelled) return tunnelled.Role == "admin";
+
         var isTotpEnabled = SettingsRepository.Get(SettingsRepository.KeyTotpEnabled, "false") == "true";
         if (!isTotpEnabled) return true;
         return IsAdminAuthenticated(ctx);
     }
 
-    private bool IsAdminAuthenticated(HttpContext ctx)
-    {
-        if (ctx.Request.Cookies.TryGetValue("pc_admin_session", out var token) && !string.IsNullOrEmpty(token))
-        {
-            lock (_validAdminTokens)
-            {
-                return _validAdminTokens.Contains(token);
-            }
-        }
-        return false;
-    }
+    private bool IsAdminAuthenticated(HttpContext ctx) =>
+        ctx.TunnelIdentity() is { } tunnelled ? tunnelled.Role == "admin" :
+        ctx.Request.Cookies.TryGetValue("pc_admin_session", out var token) && AdminSessions.IsValid(token);
 
     private async Task<ScreenCaptureRecord?> TriggerCaptureAndWaitAsync(string username, string trigger, int timeoutSeconds = 15)
     {

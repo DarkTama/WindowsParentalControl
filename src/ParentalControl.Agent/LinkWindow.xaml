@@ -1,0 +1,53 @@
+<Window x:Class="ParentalControl.Agent.LinkWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="{DynamicResource agent.link.title}"
+        WindowStartupLocation="Manual"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ResizeMode="NoResize"
+        Width="400"
+        SizeToContent="Height"
+        MouseLeftButtonDown="Window_MouseLeftButtonDown"
+        Loaded="Window_Loaded">
+
+    <Grid x:Name="ThemeRoot" Margin="10">
+        <Border Style="{StaticResource Card}" Effect="{DynamicResource --shadow-elevated}">
+            <StackPanel>
+                <TextBlock Style="{DynamicResource Text.Title}" Margin="0,0,0,8"
+                           Text="{DynamicResource agent.link.title}" />
+                <TextBlock x:Name="HintText" Style="{DynamicResource Text.Body}" Margin="0,0,0,14" />
+
+                <!-- The code is drawn black on white inside its own quiet zone, in both themes, so cameras can read it. -->
+                <Border x:Name="QrFrame" Width="282" Height="282" HorizontalAlignment="Center" Margin="0,0,0,14"
+                        BorderBrush="{DynamicResource --line}" BorderThickness="1" CornerRadius="8" ClipToBounds="True">
+                    <Grid>
+                        <Image x:Name="QrImage" Width="280" Height="280" Stretch="Uniform"
+                               RenderOptions.BitmapScalingMode="NearestNeighbor" />
+                        <TextBlock x:Name="QrPlaceholder" Style="{DynamicResource Text.Hint}" TextAlignment="Center"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" Margin="16"
+                                   Text="{DynamicResource agent.link.loading}" />
+                    </Grid>
+                </Border>
+
+                <StackPanel x:Name="CodePanel" Visibility="Collapsed" Margin="0,0,0,14">
+                    <TextBlock Style="{DynamicResource Text.Hint}" TextAlignment="Center"
+                               Text="{DynamicResource agent.link.code_label}" />
+                    <TextBlock x:Name="CodeText" Style="{DynamicResource Text.Title}" FontSize="30" TextAlignment="Center"
+                               Typography.NumeralAlignment="Tabular" Margin="0,2,0,0" />
+                </StackPanel>
+
+                <TextBlock x:Name="StatusText" Style="{DynamicResource Text.Label}" FontSize="15" TextAlignment="Center"
+                           Foreground="{DynamicResource --fg-strong}" />
+                <TextBlock x:Name="DetailText" Style="{DynamicResource Text.Hint}" TextAlignment="Center"
+                           Typography.NumeralAlignment="Tabular" Margin="0,2,0,16" />
+
+                <Button x:Name="RegenerateButton" Style="{StaticResource Btn.Primary}" MinHeight="44" Margin="0,0,0,8"
+                        Visibility="Collapsed" Content="{DynamicResource agent.link.regenerate}" Click="Regenerate_Click" />
+                <Button x:Name="CloseButton" Style="{StaticResource Btn.Secondary}" MinHeight="44"
+                        Content="{DynamicResource agent.link.close}" Click="Close_Click" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>

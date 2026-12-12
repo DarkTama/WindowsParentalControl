@@ -4,6 +4,7 @@ using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using ParentalControl.Admin.Services;
 using ParentalControl.Core;
+using ParentalControl.Core.Data;
 using ParentalControl.Core.Setup;
 using ParentalControl.Shared;
 
@@ -57,12 +58,20 @@ public partial class MainViewModel : ObservableObject
         if (chosen) ThemeManager.SetMode(mode);
     }
 
+    /// <summary>The VPS dashboard when this PC is paired with one, else the local dashboard.</summary>
+    public static string DashboardUrl()
+    {
+        var vps = SettingsRepository.Get(SettingsRepository.KeyVpsUrl, "");
+        if (SettingsRepository.IsVpsEnabled() && vps.Length > 0) return vps.TrimEnd('/') + "/admin";
+        return WebAddress.AdminUrl("localhost", WebPort);
+    }
+
     /// <summary>Opens through Explorer, so the browser does not inherit this app's administrator rights.</summary>
     public static void OpenWeb()
     {
         try
         {
-            Process.Start("explorer.exe", WebAddress.AdminUrl("localhost", WebPort))?.Dispose();
+            Process.Start("explorer.exe", DashboardUrl())?.Dispose();
         }
         catch (Exception ex)
         {
@@ -89,6 +98,7 @@ public partial class MainViewModel : ObservableObject
         Service = _probe();
         VersionPort = L.T("admin.service.version_port", AppVersion.DisplayName, WebPort);
         (Current as StatusViewModel)?.Web.Refresh();
+        (Current as StatusViewModel)?.Refresh();
         (Current as WizardViewModel)?.Web.Refresh();
     }
 }

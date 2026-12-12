@@ -55,7 +55,20 @@ public static class GraceRequestRepository
         return Convert.ToInt32(cmd.ExecuteScalar()) > 0;
     }
 
-    public static GraceRequest Create(int userId, DateOnly date, int requestedMinutes, string reason)
+    /// <summary>A request that came from the VPS offline queue is recorded as applied in the same transaction that creates it,
+    /// so a crash cannot leave a request without its applied_queue row (and then create it twice on retry).</summary>
+    private static void MarkQueueApplied(Microsoft.Data.Sqlite.SqliteConnection connection, Microsoft.Data.Sqlite.SqliteTransaction tx, long? queueSeq)
+    {
+        if (queueSeq == null) return;
+        using var mark = connection.CreateCommand();
+        mark.Transaction = tx;
+        mark.CommandText = "INSERT OR IGNORE INTO applied_queue (seq, applied_at, result) VALUES (@seq, @at, 'applied')";
+        mark.Parameters.AddWithValue("@seq", queueSeq.Value);
+        mark.Parameters.AddWithValue("@at", DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture));
+        mark.ExecuteNonQuery();
+    }
+
+    public static GraceRequest Create(int userId, DateOnly date, int requestedMinutes, string reason, long? queueSeq = null)
     {
         var now = DateTime.Now;
         using var connection = DatabaseManager.CreateConnection();
@@ -71,7 +84,11 @@ public static class GraceRequestRepository
         cmd.Parameters.AddWithValue("@reason", reason);
         cmd.Parameters.AddWithValue("@createdAt", now.ToString("o"));
 
+        using var tx = connection.BeginTransaction();
+        cmd.Transaction = tx;
         var id = Convert.ToInt32(cmd.ExecuteScalar());
+        MarkQueueApplied(connection, tx, queueSeq);
+        tx.Commit();
         return new GraceRequest
         {
             Id = id,
@@ -92,7 +109,8 @@ public static class GraceRequestRepository
         int requestedMinutes,
         TimeOnly? requestedStart,
         TimeOnly? requestedEnd,
-        string reason)
+        string reason,
+        long? queueSeq = null)
     {
         var now = DateTime.Now;
         using var connection = DatabaseManager.CreateConnection();
@@ -111,7 +129,11 @@ public static class GraceRequestRepository
         cmd.Parameters.AddWithValue("@reason", reason);
         cmd.Parameters.AddWithValue("@createdAt", now.ToString("o"));
 
+        using var tx = connection.BeginTransaction();
+        cmd.Transaction = tx;
         var id = Convert.ToInt32(cmd.ExecuteScalar());
+        MarkQueueApplied(connection, tx, queueSeq);
+        tx.Commit();
         return new GraceRequest
         {
             Id = id,

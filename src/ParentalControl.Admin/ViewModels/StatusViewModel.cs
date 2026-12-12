@@ -10,16 +10,20 @@ public partial class StatusViewModel : ObservableObject
 {
     private readonly Action _rerunSetup;
 
-    public StatusViewModel(Action rerunSetup, Func<IEnumerable<NetworkCandidate>>? network = null)
+    public StatusViewModel(Action rerunSetup, Func<IEnumerable<NetworkCandidate>>? network = null, VpsSectionModel? vps = null)
     {
         _rerunSetup = rerunSetup;
+        Vps = vps ?? new VpsSectionModel();
         Web = new WebAccessViewModel(network);
     }
 
     public WebAccessViewModel Web { get; }
     public TotpViewModel Totp { get; } = new();
     public TelegramViewModel Telegram { get; } = new();
+    public VpsSectionModel Vps { get; }
     public string Version => AppVersion.DisplayName;
+
+    public void Refresh() => Vps.Refresh();
 
     [RelayCommand]
     private void OpenWeb() => MainViewModel.OpenWeb();

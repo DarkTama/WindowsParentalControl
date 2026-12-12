@@ -1,0 +1,10 @@
+dist/
+deploy/
+scripts/
+*.md
+*.db
+*.db-*
+.git
+.gitignore
+Dockerfile
+.dockerignore

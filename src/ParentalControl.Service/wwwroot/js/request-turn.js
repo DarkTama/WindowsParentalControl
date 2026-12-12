@@ -8,6 +8,7 @@
 //   holds a live request.
 import { t } from '/assets/js/i18n.js';
 import { el } from '/assets/js/components/dom.js';
+import { elsewhereFor } from '/assets/js/request-mode.js';
 
 const STORE_KEY = 'pc.me';
 const POLL_MS = 5000;
@@ -139,7 +140,14 @@ export function initTurn(root, { children, initialUser, onChoose, onFirstLive })
     const mine = ++sequence;
     try {
       const res = await fetch(`/api/turn/state${me ? `?user=${encodeURIComponent(me)}` : ''}`, { cache: 'no-store' });
-      if (!res.ok) throw new Error(String(res.status));
+      if (!res.ok) {
+        const to = elsewhereFor(res.status, await res.json().catch(() => null));
+        if (to) {
+          location.replace(to);
+          return;
+        }
+        throw new Error(String(res.status));
+      }
       const data = await res.json();
       if (mine !== sequence) return;
       state = data;
@@ -181,6 +189,11 @@ export function initTurn(root, { children, initialUser, onChoose, onFirstLive })
       });
       if (!res.ok) {
         const data = await res.json().catch(() => null);
+        const to = elsewhereFor(res.status, data);
+        if (to) {
+          location.replace(to);
+          return;
+        }
         const code = data?.code;
         refusal = () => (code ? t(`error.${code}`, data.args) : t('request.turn.failed'));
       }

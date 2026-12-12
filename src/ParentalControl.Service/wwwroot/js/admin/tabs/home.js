@@ -166,6 +166,38 @@ function turnStrip(board, rows) {
     rows.length ? el('ul', {}, rows.map(turnRow)) : null);
 }
 
+// ═══ NEW PHONES ═══
+
+// Dismissed strips are remembered on this browser only, by phone and time, so a later link shows again.
+const DISMISSED_KEY = 'pc.newDevicesDismissed';
+const deviceKey = d => `${d.childSid}|${d.at}|${d.device}`;
+
+function dismissedKeys() {
+  try {
+    const list = JSON.parse(localStorage.getItem(DISMISSED_KEY) ?? '[]');
+    return new Set(Array.isArray(list) ? list : []);
+  } catch (e) {
+    return new Set();
+  }
+}
+
+function dismissDevice(d) {
+  const keys = [...dismissedKeys(), deviceKey(d)].slice(-30);
+  try { localStorage.setItem(DISMISSED_KEY, JSON.stringify(keys)); } catch (e) { /* private mode: it shows again next time */ }
+  store.notify();
+}
+
+function newDeviceStrip(d) {
+  return el('div', { class: 'banner banner-info new-device', role: 'status' },
+    el('div', { class: 'new-device-text' },
+      el('strong', {}, t('admin.home.new_device', { child: d.child || t('admin.devices.unknown_child') })),
+      d.device ? el('span', {}, d.device) : null),
+    el('button', {
+      type: 'button', class: 'btn btn-small', 'aria-label': t('admin.home.new_device_dismiss'),
+      onClick: () => dismissDevice(d)
+    }, t('admin.home.new_device_dismiss')));
+}
+
 // ═══ RENDER ═══
 
 // data-focus names a control, so focus can follow it across re-renders.
@@ -286,10 +318,11 @@ function listCard(title, rows) {
 }
 
 function view(model) {
-  const { children, requests, others, events, board, turns, wrapUp } = model;
+  const { children, requests, others, events, board, turns, wrapUp, newDevices } = model;
   const eventRows = events.map(eventRow).filter(Boolean);
   return [
     el('h2', { class: 'view-title home-title' }, t('admin.nav.home')),
+    ...newDevices.map(newDeviceStrip),
     ...requests.map(request => createRequestCard({
       request,
       busy: isBusy(`request:${request.id}`),
@@ -316,12 +349,13 @@ function readModel(data) {
     events: data.events ?? [],
     board: data.turn ?? null,
     turns: data.turns ?? [],
-    wrapUp: store.settings?.turnWrapUpMinutes ?? 0
+    wrapUp: store.settings?.turnWrapUpMinutes ?? 0,
+    newDevices: (Array.isArray(data.newDevices) ? data.newDevices : []).filter(d => !dismissedKeys().has(deviceKey(d)))
   };
 }
 
 // Everything on screen, including which controls are busy.
-function signatureOf({ children, requests, others, events, board, turns, wrapUp }) {
+function signatureOf({ children, requests, others, events, board, turns, wrapUp, newDevices }) {
   const keys = [
     ...children.flatMap(c => [`grant:${c.userId}`, `message:${c.username}`,
       `lock:${c.session?.sessionId}`, `logoff:${c.session?.sessionId}`]),
@@ -329,7 +363,7 @@ function signatureOf({ children, requests, others, events, board, turns, wrapUp 
     ...turns.map(turn => `turn:${turn.id}`),
     ...others.flatMap(s => [`message:${s.username}`, `lock:${s.sessionId}`, `logoff:${s.sessionId}`])
   ];
-  return JSON.stringify([children, requests, others, events, board, turns, wrapUp, keys.filter(isBusy)]);
+  return JSON.stringify([children, requests, others, events, board, turns, wrapUp, newDevices, keys.filter(isBusy)]);
 }
 
 export function mount(root) {

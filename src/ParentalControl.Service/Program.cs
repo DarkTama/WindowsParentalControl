@@ -6,6 +6,9 @@ using ParentalControl.Core.Logging;
 using ParentalControl.Service;
 
 DatabaseManager.Initialize();
+// Children must not read the database or the VPS secret. A no-op when PARENTAL_CONTROL_DATA_DIR is set.
+ParentalControl.Core.Setup.DataDirAcl.Apply(Path.GetDirectoryName(DatabaseManager.DatabasePath)!);
+AdminSessions.PruneExpired();
 var logger = LoggingConfig.CreateLogger("Service");
 logger.Information("Parental Control Service starting");
 
@@ -17,6 +20,7 @@ builder.Services.AddSingleton<SessionTracker>();
 builder.Services.AddHostedService<UsageMonitorWorker>();
 builder.Services.AddHostedService<TurnWorker>();
 builder.Services.AddHostedService<TelegramWorker>();
+builder.Services.AddHostedService<ParentalControl.Service.Tunnel.TunnelWorker>();
 builder.Services.AddHostedService<WebServerHost>();
 if (WindowsServiceHelpers.IsWindowsService())
 {
