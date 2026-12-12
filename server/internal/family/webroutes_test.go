@@ -174,7 +174,7 @@ func TestRealEmbeddedTreesBuild(t *testing.T) {
 		t.Fatal("the embedded worker or manifest is missing")
 	}
 	for _, p := range wr.PrecacheList() {
-		if strings.Contains(p, "/api") || strings.Contains(p, "/auth") || strings.Contains(p, "/ws") {
+		if strings.HasPrefix(p, "/api/") || strings.HasPrefix(p, "/auth/") || strings.HasPrefix(p, "/ws/") || !strings.HasPrefix(p, "/v/assets/") {
 			t.Errorf("bad precache entry %s", p)
 		}
 	}
