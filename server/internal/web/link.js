@@ -41,10 +41,15 @@ async function main() {
     go.textContent = t("link.working");
     const out = await redeem({ token }, document.getElementById("deviceName").value);
     if (out.ok) {
+      if (out.pending) {
+        // The status page asks the server what became of the request, and keeps asking.
+        location.replace("/v/unlinked.html");
+        return;
+      }
       form.hidden = true;
       status.hidden = false;
       status.classList.remove("error");
-      status.textContent = out.pending ? t("link.pending") : t("link.done", { name: childName });
+      status.textContent = t("link.done", { name: childName });
       if (!out.pending) {
         document.getElementById("next").hidden = false;
         const btn = document.getElementById("installBtn");

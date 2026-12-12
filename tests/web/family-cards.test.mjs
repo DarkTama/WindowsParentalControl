@@ -95,3 +95,21 @@ test('decideBody sends only the fields the action uses', () => {
     { action: 'partial', minutes: 90, start: '09:00', end: '18:00' });
   assert.equal(decideBody('explode', {}), null);
 });
+
+test('a superseded link card is final: a neutral chip and no buttons', async () => {
+  const { stateChip: chip, cardButtons: buttons, CARD_STATES: states } = await import('../../server/internal/family/ui/assets/js/cards.js');
+  assert.ok(states.includes('superseded'));
+  assert.deepEqual(chip('superseded'), { key: 'fam.state.superseded', tone: 'neutral' });
+  assert.deepEqual(buttons({ kind: 'link', state: 'superseded', payload: {} }, { role: 'admin', pcOnline: true }), []);
+});
+
+test('a link card shows when the phone was scanned', async () => {
+  const { cardDetail: detail, formatLinkedAt: fmt } = await import('../../server/internal/family/ui/assets/js/cards.js');
+  assert.equal(detail({ payload: { linkedAt: 1797069600 } }).linkedAt, 1797069600);
+  assert.equal(detail({ payload: {} }).linkedAt, null);
+  assert.equal(detail({ payload: { linkedAt: 'x' } }).linkedAt, null);
+  assert.equal(fmt(null, 'en'), '');
+  assert.match(fmt(1797069600, 'en'), /2026/);
+  // two scans a minute apart read differently
+  assert.notEqual(fmt(1797069600, 'en'), fmt(1797069600 + 3600, 'en'));
+});

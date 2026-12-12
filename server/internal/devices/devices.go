@@ -33,7 +33,34 @@ const (
 	StatusActive  = "active"
 	StatusPending = "pending"
 	StatusRevoked = "revoked"
+	// A phone that asked to link and did not get in. None of them has any
+	// access (Identify treats them like revoked); the row stays so the phone
+	// can say what happened to its request.
+	StatusDeclined   = "declined"   // the admin said no (decline_reason may hold why)
+	StatusExpired    = "expired"    // nobody decided within PendingDeviceTTL
+	StatusSuperseded = "superseded" // a newer scan for the same child replaced it
 )
+
+// MaxDeclineReason is the longest reason (in runes) a decline keeps.
+const MaxDeclineReason = 200
+
+// dead reports whether a status is one that has no access and is final.
+func dead(status string) bool {
+	switch status {
+	case StatusRevoked, StatusDeclined, StatusExpired, StatusSuperseded:
+		return true
+	}
+	return false
+}
+
+// cleanReason trims a decline reason and caps it at MaxDeclineReason runes.
+func cleanReason(r string) string {
+	r = strings.TrimSpace(r)
+	if utf8.RuneCountInString(r) > MaxDeclineReason {
+		r = string([]rune(r)[:MaxDeclineReason])
+	}
+	return strings.TrimSpace(r)
+}
 
 // Device kinds.
 const (
@@ -83,6 +110,7 @@ type PendingEvent struct {
 	OldDeviceName string
 	PersonID      int64
 	ReplacesOld   bool
+	CreatedAt     int64 // unix seconds of the scan
 }
 
 // Service is the linking and device logic.
@@ -99,6 +127,8 @@ type Service struct {
 	OnApproved              func(ctx context.Context, deviceID string)
 	OnRevoked               func(ctx context.Context, deviceID string)
 	OnPendingExpired        func(ctx context.Context, deviceID string)
+	OnDeclined              func(ctx context.Context, deviceID, reason string)
+	OnSuperseded            func(ctx context.Context, deviceID string)
 	BeforeApproveRevokeHook func() error
 }
 
@@ -319,7 +349,7 @@ func (s *Service) List(ctx context.Context, pcID string) ([]DeviceInfo, error) {
 			v := seen.Int64
 			di.LastSeenAt = &v
 		}
-		di.Revoked = di.Status == StatusRevoked
+		di.Revoked = dead(di.Status)
 		out = append(out, di)
 	}
 	return out, rows.Err()
@@ -414,6 +444,13 @@ func (s *Service) Approve(ctx context.Context, id string) error {
 			}
 		}
 	}
+	var superseded []string
+	if kind == KindPhone {
+		superseded, err = supersedePending(ctx, tx, pcID, sid, id, now)
+		if err != nil {
+			return err
+		}
+	}
 	var childName string
 	_ = tx.QueryRowContext(ctx, `SELECT name FROM children WHERE pc_id=? AND sid=?`, pcID, sid).Scan(&childName)
 	if err := tx.Commit(); err != nil {
@@ -427,28 +464,89 @@ func (s *Service) Approve(ctx context.Context, id string) error {
 		s.fireCredentialGone(od.id)
 		s.notify("device.revoked", map[string]string{"childSid": sid, "deviceId": od.id, "deviceName": od.name})
 	}
+	s.afterSuperseded(ctx, sid, superseded)
 	if s.OnApproved != nil {
 		s.OnApproved(ctx, id)
 	}
 	return nil
 }
 
+// supersedePending marks every other pending phone of the child superseded, in
+// the caller's transaction, and returns their ids.
+func supersedePending(ctx context.Context, tx *sql.Tx, pcID, sid, keep string, now int64) ([]string, error) {
+	rows, err := tx.QueryContext(ctx, `UPDATE devices SET status='superseded', revoked_at=? WHERE pc_id=? AND child_sid=? AND kind='phone' AND status='pending' AND device_id!=?
+		RETURNING device_id`, now, pcID, sid, keep)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var x string
+		if err := rows.Scan(&x); err != nil {
+			return nil, err
+		}
+		ids = append(ids, x)
+	}
+	return ids, rows.Err()
+}
+
+// afterSuperseded runs the side effects of supersedePending once it committed.
+func (s *Service) afterSuperseded(ctx context.Context, sid string, ids []string) {
+	for _, x := range ids {
+		s.audit("devices", "device.superseded", x)
+		s.fireCredentialGone(x)
+		s.notify("device.revoked", map[string]string{"childSid": sid, "deviceId": x})
+		if s.OnSuperseded != nil {
+			s.OnSuperseded(ctx, x)
+		}
+	}
+}
+
 // Revoke ends a device at once. It works with the PC off; the PC is told
-// afterwards on a best effort basis.
+// afterwards on a best effort basis. A device that was still pending is
+// declined (without a reason) instead, so its phone can say so.
 func (s *Service) Revoke(ctx context.Context, id string) error {
-	var pcID, sid, name string
-	err := s.d.DB.QueryRowContext(ctx, `UPDATE devices SET status='revoked', revoked_at=? WHERE device_id=? AND status!='revoked'
-		RETURNING pc_id, child_sid, name`, s.now().Unix(), id).Scan(&pcID, &sid, &name)
+	return s.end(ctx, id, "", false)
+}
+
+// Decline refuses a pending device and keeps the admin's optional reason (trimmed,
+// at most MaxDeclineReason runes) for the phone's status screen. A device that
+// is not pending is not found.
+func (s *Service) Decline(ctx context.Context, id, reason string) error {
+	return s.end(ctx, id, cleanReason(reason), true)
+}
+
+func (s *Service) end(ctx context.Context, id, reason string, pendingOnly bool) error {
+	var pcID, sid, name, status string
+	where := `status IN ('active','pending')`
+	if pendingOnly {
+		where = `status='pending'`
+	}
+	err := s.d.DB.QueryRowContext(ctx, `UPDATE devices SET
+			status=CASE status WHEN 'pending' THEN 'declined' ELSE 'revoked' END,
+			decline_reason=CASE status WHEN 'pending' THEN NULLIF(?,'') ELSE NULL END,
+			revoked_at=?
+		WHERE device_id=? AND `+where+`
+		RETURNING pc_id, child_sid, name, status`, reason, s.now().Unix(), id).Scan(&pcID, &sid, &name, &status)
 	if errors.Is(err, sql.ErrNoRows) {
 		return &Error{CodeNotFound}
 	}
 	if err != nil {
 		return err
 	}
-	s.audit("devices", "device.revoked", id)
+	declined := status == StatusDeclined
+	if declined {
+		s.audit("devices", "device.declined", id)
+	} else {
+		s.audit("devices", "device.revoked", id)
+	}
 	s.fireCredentialGone(id)
 	s.notify("device.revoked", map[string]string{"childSid": sid, "deviceId": id, "deviceName": name})
-	if s.OnRevoked != nil {
+	switch {
+	case declined && s.OnDeclined != nil:
+		s.OnDeclined(ctx, id, reason)
+	case s.OnRevoked != nil:
 		s.OnRevoked(ctx, id)
 	}
 	return nil
@@ -502,19 +600,14 @@ func (s *Service) Identify(w http.ResponseWriter, r *http.Request) (childSid, de
 	}
 	switch status {
 	case StatusPending:
+		// No access yet. The cookie stays: the phone's status screen needs it.
 		if kind == KindPhone && now.Unix()-created >= int64(PendingDeviceTTL/time.Second) {
-			res, err := s.d.DB.ExecContext(r.Context(), `UPDATE devices SET status='revoked', revoked_at=? WHERE device_id=? AND status='pending'`, now.Unix(), deviceID)
-			if err == nil {
-				if n, _ := res.RowsAffected(); n > 0 {
-					s.audit("devices", "device.pending_expired", deviceID)
-					s.fireCredentialGone(deviceID)
-					if s.OnPendingExpired != nil {
-						s.OnPendingExpired(r.Context(), deviceID)
-					}
-				}
-			}
-			s.clearCookie(w)
+			s.expirePending(r.Context(), deviceID)
 		}
+		return "", "", false
+	case StatusDeclined, StatusExpired, StatusSuperseded:
+		// No access, but the cookie stays so the phone can still ask what became
+		// of its request (/api/vps/link/status) until it taps "Coba lagi".
 		return "", "", false
 	case StatusActive:
 	default:
@@ -587,6 +680,24 @@ func (s *Service) clearCookie(w http.ResponseWriter) {
 		SameSite: http.SameSiteStrictMode, MaxAge: -1})
 }
 
+// expirePending turns one overdue pending phone into expired. It reports whether
+// this call did it (another caller may have been first).
+func (s *Service) expirePending(ctx context.Context, id string) bool {
+	res, err := s.d.DB.ExecContext(ctx, `UPDATE devices SET status='expired', revoked_at=? WHERE device_id=? AND status='pending'`, s.now().Unix(), id)
+	if err != nil {
+		return false
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return false
+	}
+	s.audit("devices", "device.pending_expired", id)
+	s.fireCredentialGone(id)
+	if s.OnPendingExpired != nil {
+		s.OnPendingExpired(ctx, id)
+	}
+	return true
+}
+
 // SweepPending expires pending phone links older than 7 days.
 func (s *Service) SweepPending(ctx context.Context) (int, error) {
 	now := s.now().Unix()
@@ -613,18 +724,9 @@ func (s *Service) SweepPending(ctx context.Context) (int, error) {
 
 	count := 0
 	for _, it := range items {
-		res, err := s.d.DB.ExecContext(ctx, `UPDATE devices SET status='revoked', revoked_at=? WHERE device_id=? AND status='pending'`, now, it.id)
-		if err != nil {
-			return count, err
-		}
-		if n, _ := res.RowsAffected(); n > 0 {
+		if s.expirePending(ctx, it.id) {
 			count++
-			s.audit("devices", "device.pending_expired", it.id)
-			s.fireCredentialGone(it.id)
 			s.notify("device.revoked", map[string]string{"childSid": it.sid, "deviceId": it.id, "deviceName": it.name})
-			if s.OnPendingExpired != nil {
-				s.OnPendingExpired(ctx, it.id)
-			}
 		}
 	}
 	return count, nil
@@ -727,6 +829,7 @@ func (s *Service) Mount(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/vps/link/peek", s.handlePeek)
 	mux.HandleFunc("POST /api/vps/link/redeem", s.handleRedeem)
 	mux.HandleFunc("GET /api/vps/link/status", s.handleLinkStatus)
+	mux.HandleFunc("POST /api/vps/link/reset", s.handleLinkReset)
 	mux.Handle("GET /api/vps/devices", RequireAdmin(http.HandlerFunc(s.handleList)))
 	mux.Handle("POST /api/vps/devices/revoke", RequireAdmin(http.HandlerFunc(s.handleRevoke)))
 }
@@ -1005,17 +1108,6 @@ func (s *Service) handleRedeem(w http.ResponseWriter, r *http.Request) {
 		fail(w)
 		return
 	}
-	var n int
-	if err := tx.QueryRowContext(r.Context(), `SELECT COUNT(*) FROM devices WHERE pc_id=? AND child_sid=? AND kind='phone' AND status IN ('active','pending')`,
-		pcID, sid).Scan(&n); err != nil {
-		fail(w)
-		return
-	}
-	if n >= s.d.Limits.DevicesPerChild {
-		// Rolled back: the token is not spent by a refused link.
-		writeJSON(w, http.StatusConflict, map[string]string{"code": CodeDeviceCap})
-		return
-	}
 	var activePhoneCount int
 	var oldDeviceName string
 	if err := tx.QueryRowContext(r.Context(), `SELECT COUNT(*) FROM devices WHERE pc_id=? AND child_sid=? AND kind='phone' AND status='active'`,
@@ -1027,12 +1119,33 @@ func (s *Service) handleRedeem(w http.ResponseWriter, r *http.Request) {
 		_ = tx.QueryRowContext(r.Context(), `SELECT name FROM devices WHERE pc_id=? AND child_sid=? AND kind='phone' AND status='active' ORDER BY created_at DESC LIMIT 1`,
 			pcID, sid).Scan(&oldDeviceName)
 	}
-	key := store.Token(32)
-	id := store.Token(12)
 	status := StatusActive
 	if approval == 1 || activePhoneCount > 0 {
 		status = StatusPending
 	}
+	// A new pending link replaces this child's earlier pending ones (the same
+	// child scanning again), before the cap counts them.
+	var superseded []string
+	if status == StatusPending {
+		superseded, err = supersedePending(r.Context(), tx, pcID, sid, "", now)
+		if err != nil {
+			fail(w)
+			return
+		}
+	}
+	var n int
+	if err := tx.QueryRowContext(r.Context(), `SELECT COUNT(*) FROM devices WHERE pc_id=? AND child_sid=? AND kind='phone' AND status IN ('active','pending')`,
+		pcID, sid).Scan(&n); err != nil {
+		fail(w)
+		return
+	}
+	if n >= s.d.Limits.DevicesPerChild {
+		// Rolled back: the token is not spent by a refused link.
+		writeJSON(w, http.StatusConflict, map[string]string{"code": CodeDeviceCap})
+		return
+	}
+	key := store.Token(32)
+	id := store.Token(12)
 	var personID sql.NullInt64
 	_ = tx.QueryRowContext(r.Context(), `SELECT id FROM chat_person WHERE role='child' AND ref=? AND disabled_at IS NULL`, sid).Scan(&personID)
 	var personVal any
@@ -1054,49 +1167,77 @@ func (s *Service) handleRedeem(w http.ResponseWriter, r *http.Request) {
 	s.audit("link", "device.linked", id)
 	s.setCookie(w, key)
 	s.notify("device.linked", map[string]any{"childSid": sid, "childName": childName, "deviceId": id, "deviceName": name, "pending": status == StatusPending})
+	s.afterSuperseded(r.Context(), sid, superseded)
 	if status == StatusPending && s.OnPending != nil {
 		s.OnPending(r.Context(), PendingEvent{
 			DeviceID: id, PCID: pcID, ChildSid: sid, ChildName: childName,
 			DeviceName: name, OldDeviceName: oldDeviceName, PersonID: personID.Int64,
-			ReplacesOld: activePhoneCount > 0,
+			ReplacesOld: activePhoneCount > 0, CreatedAt: now,
 		})
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": status, "childName": childName})
 }
 
+// handleLinkStatus tells a phone what became of its link request. The device
+// cookie is the only input; no cookie or an unknown or revoked one is "unlinked".
 func (s *Service) handleLinkStatus(w http.ResponseWriter, r *http.Request) {
+	unlinked := map[string]any{"status": "unlinked"}
 	c, err := r.Cookie(CookieName)
 	if err != nil || c.Value == "" {
-		writeJSON(w, http.StatusOK, map[string]string{"status": "unlinked"})
+		writeJSON(w, http.StatusOK, unlinked)
 		return
 	}
-	var status, sid, pcID string
+	var id, status, sid, pcID, kind string
 	var created int64
-	err = s.d.DB.QueryRowContext(r.Context(), `SELECT status, child_sid, pc_id, created_at FROM devices WHERE key_hash=?`,
-		store.Hash(c.Value)).Scan(&status, &sid, &pcID, &created)
-	if err != nil {
-		writeJSON(w, http.StatusOK, map[string]string{"status": "unlinked"})
+	var reason sql.NullString
+	err = s.d.DB.QueryRowContext(r.Context(), `SELECT device_id, status, child_sid, pc_id, created_at, decline_reason, kind FROM devices WHERE key_hash=?`,
+		store.Hash(c.Value)).Scan(&id, &status, &sid, &pcID, &created, &reason, &kind)
+	if err != nil || kind != KindPhone {
+		writeJSON(w, http.StatusOK, unlinked)
 		return
 	}
-	if status == StatusPending {
-		if s.now().Unix()-created >= int64(PendingDeviceTTL/time.Second) {
-			writeJSON(w, http.StatusOK, map[string]string{"status": "unlinked"})
-			return
-		}
+	if status == StatusPending && s.now().Unix()-created >= int64(PendingDeviceTTL/time.Second) {
+		s.expirePending(r.Context(), id)
+		status = StatusExpired
+	}
+	switch status {
+	case StatusPending, StatusDeclined, StatusExpired, StatusSuperseded:
 		var childName string
 		_ = s.d.DB.QueryRowContext(r.Context(), `SELECT name FROM children WHERE pc_id=? AND sid=?`, pcID, sid).Scan(&childName)
-		writeJSON(w, http.StatusOK, map[string]string{
-			"status":    StatusPending,
-			"childName": childName,
-			"message":   "Menunggu persetujuan",
-		})
+		out := map[string]any{"status": status, "childName": childName, "createdAt": created}
+		if status == StatusDeclined && reason.Valid && reason.String != "" {
+			out["reason"] = reason.String
+		}
+		writeJSON(w, http.StatusOK, out)
+	case StatusActive:
+		if _, _, ok := s.Identify(nil, r); ok {
+			writeJSON(w, http.StatusOK, map[string]any{"status": StatusActive})
+			return
+		}
+		writeJSON(w, http.StatusOK, unlinked)
+	default:
+		writeJSON(w, http.StatusOK, unlinked)
+	}
+}
+
+// handleLinkReset is the phone's "Coba lagi": it drops the cookie of a device
+// whose request ended (declined, expired, superseded). The cookie is HttpOnly,
+// so the page cannot do it itself. A pending or linked device is left alone.
+func (s *Service) handleLinkReset(w http.ResponseWriter, r *http.Request) {
+	if !s.sameOrigin(r) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"code": "forbidden"})
 		return
 	}
-	if _, _, ok := s.Identify(nil, r); ok {
-		writeJSON(w, http.StatusOK, map[string]string{"status": StatusActive})
-		return
+	cleared := false
+	if c, err := r.Cookie(CookieName); err == nil && c.Value != "" {
+		var status string
+		err := s.d.DB.QueryRowContext(r.Context(), `SELECT status FROM devices WHERE key_hash=?`, store.Hash(c.Value)).Scan(&status)
+		if err != nil || status == StatusDeclined || status == StatusExpired || status == StatusSuperseded || status == StatusRevoked {
+			s.clearCookie(w)
+			cleared = true
+		}
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"status": "unlinked"})
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true, "cleared": cleared})
 }
 
 func (s *Service) handleList(w http.ResponseWriter, r *http.Request) {

@@ -10,7 +10,7 @@
 <body>
 <main>
   <div class="card">
-    <h1 data-i18n="unlinked.title">HP belum terhubung</h1>
+    <h1 id="title" data-i18n="unlinked.title">HP belum terhubung</h1>
     <p id="status" class="muted" role="status" aria-live="polite"></p>
 
     <section id="iosSteps" hidden>
@@ -47,6 +47,14 @@
       <input id="deviceName" name="deviceName" maxlength="40" autocomplete="off">
       <button id="go" type="submit" data-i18n="link.button">Hubungkan</button>
     </form>
+
+    <section id="statusScreen" hidden>
+      <h2 id="stTitle"></h2>
+      <p id="stChild" class="muted" hidden></p>
+      <p id="stTime" class="muted" hidden></p>
+      <p id="stReason" hidden></p>
+      <button id="retryBtn" type="button" hidden data-i18n="link.status.retry">Coba lagi</button>
+    </section>
 
     <section id="done" hidden>
       <p><a id="nextLink" href="/" data-i18n="link.open">Buka halaman permintaan</a></p>

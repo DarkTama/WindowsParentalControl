@@ -233,8 +233,11 @@ func TestNewTokenReplacesOlderOpenToken(t *testing.T) {
 
 func TestSixthDeviceRefused(t *testing.T) {
 	e := newEnv(t)
-	for i := 0; i < 5; i++ {
-		e.link(sid, fmt.Sprintf("10.0.0.%d", i))
+	e.link(sid, "10.0.0.0")
+	// Four more live phones. Linking them one by one would not do: a second
+	// pending scan supersedes the first (see TestNewPendingSupersedesOlderPending).
+	for i := 1; i < 5; i++ {
+		e.seed(fmt.Sprintf("dev-fill-%d", i), sid, StatusActive)
 	}
 	args, _ := json.Marshal(linkCreateArgs{ChildSid: sid, ChildName: "Budi"})
 	if _, err := e.s.rpcLinkCreate(context.Background(), pcID, args); err == nil || err.Error() != CodeDeviceCap {

@@ -132,7 +132,7 @@ func isValidRefKind(k string) bool {
 
 func isValidCardState(s string) bool {
 	switch s {
-	case "queued", "pending", "approved", "partial", "declined", "cancelled", "expired", "dropped":
+	case "queued", "pending", "approved", "partial", "declined", "cancelled", "expired", "dropped", "superseded":
 		return true
 	}
 	return false
@@ -140,7 +140,7 @@ func isValidCardState(s string) bool {
 
 func isFinalCardState(s string) bool {
 	switch s {
-	case "approved", "partial", "declined", "cancelled", "expired", "dropped":
+	case "approved", "partial", "declined", "cancelled", "expired", "dropped", "superseded":
 		return true
 	}
 	return false

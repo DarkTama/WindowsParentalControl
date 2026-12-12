@@ -39,6 +39,12 @@ func registerLinks(mux *http.ServeMux, d app.Deps, core *chat.Core) *linksServic
 		devices.Default.OnPendingExpired = func(ctx context.Context, deviceID string) {
 			ls.syncLinkCardState(ctx, deviceID, "expired", "")
 		}
+		devices.Default.OnDeclined = func(ctx context.Context, deviceID, reason string) {
+			ls.syncLinkCardState(ctx, deviceID, "declined", reason)
+		}
+		devices.Default.OnSuperseded = func(ctx context.Context, deviceID string) {
+			ls.syncLinkCardState(ctx, deviceID, "superseded", "")
+		}
 	}
 	auth.OnCredentialGone = core.CredentialGone
 
@@ -87,6 +93,7 @@ type linkCardPayload struct {
 	ChildName     string `json:"childName"`
 	ReplacesOld   bool   `json:"replacesOld"`
 	DeclineReason string `json:"declineReason,omitempty"`
+	LinkedAt      int64  `json:"linkedAt,omitempty"` // unix seconds the phone was scanned
 }
 
 func (ls *linksService) onDevicePending(ctx context.Context, ev devices.PendingEvent) {
@@ -121,8 +128,12 @@ func (ls *linksService) onDevicePending(ctx context.Context, ev devices.PendingE
 		ChildName:     ev.ChildName,
 		ReplacesOld:   ev.ReplacesOld,
 	}
-	raw, _ := json.Marshal(payload)
 	now := nowOf(ls.d).Unix()
+	payload.LinkedAt = ev.CreatedAt
+	if payload.LinkedAt <= 0 {
+		payload.LinkedAt = now
+	}
+	raw, _ := json.Marshal(payload)
 
 	tx, err := ls.d.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -350,13 +361,18 @@ func (ls *linksService) decideLinkCardHTTP(w http.ResponseWriter, r *http.Reques
 			return
 		}
 		newState = "approved"
+		reason = ""
 		if p.ReplacesOld {
 			sysBody = "HP diganti ke " + p.DeviceName
 		} else {
 			sysBody = "HP baru disetujui: " + p.DeviceName
 		}
 	case "decline", "reject":
-		if err := devices.Default.Revoke(ctx, refID); err != nil {
+		reason = strings.TrimSpace(reason)
+		if r := []rune(reason); len(r) > devices.MaxDeclineReason {
+			reason = strings.TrimSpace(string(r[:devices.MaxDeclineReason]))
+		}
+		if err := devices.Default.Decline(ctx, refID, reason); err != nil {
 			var de *devices.Error
 			if !errors.As(err, &de) || de.Code != devices.CodeNotFound {
 				failJSON(w, http.StatusInternalServerError, "server")
@@ -370,11 +386,6 @@ func (ls *linksService) decideLinkCardHTTP(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	reason = strings.TrimSpace(reason)
-	if len([]rune(reason)) > 200 {
-		r := []rune(reason)
-		reason = string(r[:200])
-	}
 	ls.syncLinkCardState(ctx, refID, newState, reason)
 	p.State = newState
 	if reason != "" {

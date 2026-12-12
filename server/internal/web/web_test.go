@@ -134,11 +134,16 @@ func TestLinkPagesUseKnownKeys(t *testing.T) {
 			}
 		}
 	}
-	// linkflow.js returns keys too.
-	b, _ := files.ReadFile("assets/js/linkflow.js")
-	for _, m := range keyRe.FindAllStringSubmatch(string(b), -1) {
-		if _, ok := id[m[1]]; !ok {
-			t.Errorf("linkflow.js: key %q missing", m[1])
+	// linkflow.js and linkstatus.js return keys too.
+	for _, f := range []string{"linkflow.js", "linkstatus.js"} {
+		b, _ := files.ReadFile("assets/js/" + f)
+		for _, m := range keyRe.FindAllStringSubmatch(string(b), -1) {
+			if _, ok := id[m[1]]; !ok {
+				t.Errorf("%s: key %q missing in id.json", f, m[1])
+			}
+			if _, ok := en[m[1]]; !ok {
+				t.Errorf("%s: key %q missing in en.json", f, m[1])
+			}
 		}
 	}
 }
@@ -146,7 +151,7 @@ func TestLinkPagesUseKnownKeys(t *testing.T) {
 func TestScannerAssetsServed(t *testing.T) {
 	mux := http.NewServeMux()
 	Mount(mux)
-	for _, p := range []string{"linkcore.js", "linkflow.js", "scanner.js", "jsQR.min.js", "jsQR.LICENSE.txt"} {
+	for _, p := range []string{"linkcore.js", "linkflow.js", "linkstatus.js", "scanner.js", "jsQR.min.js", "jsQR.LICENSE.txt"} {
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, httptest.NewRequest("GET", "/v/assets/js/"+p, nil))
 		if w.Code != 200 {
