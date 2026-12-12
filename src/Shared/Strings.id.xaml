@@ -157,6 +157,12 @@
     <s:String x:Key="agent.turn.board">Sekarang: {0} · Berikutnya: {1}</s:String>
     <s:String x:Key="agent.turn.board_none">Sekarang: {0}</s:String>
     <s:String x:Key="agent.tray.link">Hubungkan HP…</s:String>
+    <s:String x:Key="agent.chat.menu">Obrolan</s:String>
+    <s:String x:Key="agent.chat.menu_unread">Obrolan ({0})</s:String>
+    <s:String x:Key="agent.chat.button">Obrolan</s:String>
+    <s:String x:Key="agent.chat.unread_tip">{0} pesan belum dibaca</s:String>
+    <s:String x:Key="agent.chat.offline">Obrolan butuh internet.</s:String>
+    <s:String x:Key="agent.chat.open_failed">Obrolan belum bisa dibuka. Coba lagi sebentar lagi.</s:String>
     <s:String x:Key="agent.link.title">Hubungkan HP</s:String>
     <s:String x:Key="agent.link.hint">Di HP, buka {0} di Chrome atau Safari, ketuk "Pindai QR dari PC", lalu arahkan ke kode ini. Atau ketik kode di bawah.</s:String>
     <s:String x:Key="agent.link.hint_noaddr">Di HP, buka alamat PC ini di Chrome atau Safari, ketuk "Pindai QR dari PC", lalu arahkan ke kode ini. Atau ketik kode di bawah.</s:String>

@@ -34,6 +34,10 @@ public partial class WidgetWindow : Window
     private bool _savedUserCollapsed;
     private bool _isPulsing;
     private double _toastShift;
+    private int _unreadCount;
+
+    public Action? OnOpenRequest { get; set; }
+    public Action? OnOpenChat { get; set; }
 
     public WidgetWindow()
     {
@@ -451,7 +455,32 @@ public partial class WidgetWindow : Window
 
     private void RequestBtn_Click(object sender, RoutedEventArgs e)
     {
-        ServiceUrl.OpenRequestPage();
+        if (OnOpenRequest != null) OnOpenRequest();
+        else ServiceUrl.OpenRequestPage();
+    }
+
+    private void ChatBtn_Click(object sender, RoutedEventArgs e)
+    {
+        OnOpenChat?.Invoke();
+    }
+
+    public void SetUnread(int count)
+    {
+        Dispatcher.Invoke(() =>
+        {
+            _unreadCount = Math.Max(0, count);
+            var vis = _unreadCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+            ChatUnreadDot.Visibility = vis;
+            MiniUnreadDot.Visibility = vis;
+            RefreshUnreadTooltip();
+        });
+    }
+
+    public void RefreshUnreadTooltip()
+    {
+        var tip = _unreadCount > 0 ? L.T("agent.chat.unread_tip", _unreadCount) : null;
+        ChatBtn.ToolTip = tip;
+        CollapsedPanel.ToolTip = tip;
     }
 
     protected override void OnClosing(CancelEventArgs e)

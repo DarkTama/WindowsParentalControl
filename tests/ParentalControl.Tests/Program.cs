@@ -854,6 +854,7 @@ GuardChecks4.Run();
 AllowanceChecks.Run();
 ChatBridgeChecks.Run();
 EnforcementChecks.Run();
+PcSessionChecks.Run();
 
 // Cleanup test user
 UserRepository.DeleteBySid(testSid);

@@ -157,6 +157,12 @@
     <s:String x:Key="agent.turn.board">Now: {0} · Next: {1}</s:String>
     <s:String x:Key="agent.turn.board_none">Now: {0}</s:String>
     <s:String x:Key="agent.tray.link">Link a phone…</s:String>
+    <s:String x:Key="agent.chat.menu">Chat</s:String>
+    <s:String x:Key="agent.chat.menu_unread">Chat ({0})</s:String>
+    <s:String x:Key="agent.chat.button">Chat</s:String>
+    <s:String x:Key="agent.chat.unread_tip">{0} unread messages</s:String>
+    <s:String x:Key="agent.chat.offline">Chat needs an internet connection.</s:String>
+    <s:String x:Key="agent.chat.open_failed">Chat could not be opened. Try again in a moment.</s:String>
     <s:String x:Key="agent.link.title">Link a phone</s:String>
     <s:String x:Key="agent.link.hint">On the phone, open {0} in Chrome or Safari, tap "Pindai QR dari PC" (scan QR from PC), then point it at this code. Or type the code below.</s:String>
     <s:String x:Key="agent.link.hint_noaddr">On the phone, open this PC's address in Chrome or Safari, tap "Pindai QR dari PC" (scan QR from PC), then point it at this code. Or type the code below.</s:String>
