@@ -55,6 +55,9 @@ func buildHandler(d app.Deps) http.Handler {
 		Authenticate: func(*http.Request) (chat.Principal, bool) { return chat.Principal{}, false },
 	})
 	family.Register(mux, d, core)
+	if _, err := startPush(core, d); err != nil {
+		d.Log.Error("web push disabled", "err", err)
+	}
 	return app.Handler(d, mux)
 }
 
