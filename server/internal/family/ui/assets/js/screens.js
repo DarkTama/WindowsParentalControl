@@ -12,6 +12,7 @@ import {
   cardButtons, cardDetail, cardTitleKey, decideBody, partialError, reasonError, stateChip, isTime,
 } from './cards.js';
 import { remainingView, countdownParts, weekRows, localDate, hhmm } from './timeleft.js';
+import { qrSvg } from './qr.js';
 import { ASK_KINDS, buildAsk, errorKey, newClientId, queuedAnswer } from './asks.js';
 import { storageLevel, usedBarPercent, formatBytes, retentionPreview, RETENTION_CHOICES } from './storage.js';
 import { quietPayload, inQuietHours } from './quiet.js';
@@ -485,6 +486,7 @@ export async function mountAdminChildren(root, { api = makeApi(), nowFn = () => 
       h('p', { className: 'muted small', text: t('fam.link.hint') }),
       h('input', { className: 'mono', value: url, attrs: { readonly: 'readonly', 'aria-label': t('fam.link.title', { name: c.name }) } }),
       copy,
+      h('div', { className: 'qr-box' }, [qrSvg(url, { label: t('fam.link.qr', { name: c.name }) })]),
       h('p', { className: 'code', text: formatCode(code) }),
       timeLine,
     );

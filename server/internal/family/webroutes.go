@@ -121,11 +121,14 @@ func (wr *webRoutes) build() {
 }
 
 // shellFile says whether an embedded file belongs in the precache: not the
-// worker itself and not a placeholder.
+// worker itself, not a placeholder and not a vendored licence text.
 func shellFile(p string) bool {
 	switch path.Base(p) {
 	case "sw.js", "placeholder.txt":
 		return false
+	}
+	if strings.HasSuffix(p, ".LICENSE.txt") {
+		return false // licence texts are served but the app never needs them offline
 	}
 	return !strings.HasPrefix(p, ".")
 }
