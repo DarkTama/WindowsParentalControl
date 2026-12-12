@@ -250,6 +250,9 @@ public static class TurnService
     }
 
     /// <summary>Applies a change to today's row. Retried once, for a tick that moved the row in between.</summary>
+    /// <summary>Raised with the stored row after every answer, decision or cancel (any channel). Tick effects are not included.</summary>
+    public static event Action<TurnRequest>? Changed;
+
     private static bool Change(int id, DateTime now, Func<TurnRequest, bool> apply)
     {
         for (var attempt = 0; attempt < 2; attempt++)
@@ -258,7 +261,12 @@ public static class TurnService
             if (row == null || row.CreatedAt.Date != now.Date) return false;
             var was = row.Status;
             if (!apply(row)) return false;
-            if (TurnRequestRepository.TryUpdate(row, was)) return true;
+            if (TurnRequestRepository.TryUpdate(row, was))
+            {
+                try { Changed?.Invoke(row); }
+                catch { /* a mirror must never undo a decision */ }
+                return true;
+            }
         }
         return false;
     }

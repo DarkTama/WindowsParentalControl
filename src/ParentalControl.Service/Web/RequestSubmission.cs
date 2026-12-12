@@ -116,12 +116,14 @@ public static class RequestSubmission
 
                 var req = GraceRequestRepository.CreateScheduleChange(user.Id, today, targetDate, minutes, start, end, reason, queueSeq);
                 _ = telegram.SendGraceRequestAlertAsync(req, user.Username);
+                _ = Chat.ChatBridge.UpsertCard(req, queueSeq: queueSeq);
                 return SubmitOutcome.Done($"Pengajuan jadwal baru untuk {targetDate:dd/MM/yyyy} ({minutes}m) berhasil dikirim ke orang tua.");
             }
             else
             {
                 var req = GraceRequestRepository.Create(user.Id, today, minutes, reason, queueSeq);
                 _ = telegram.SendGraceRequestAlertAsync(req, user.Username);
+                _ = Chat.ChatBridge.UpsertCard(req, queueSeq: queueSeq);
                 return SubmitOutcome.Done($"Permintaan tambahan waktu +{minutes} menit berhasil dikirim ke orang tua.");
             }
         }

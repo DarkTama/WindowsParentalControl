@@ -983,7 +983,7 @@ public sealed class WebServerHost : BackgroundService
             if (!CheckAuth(ctx)) return Results.Unauthorized();
 
             int requestId, minutes;
-            string? action, reason;
+            string? action, reason, startText = null, endText = null;
             try
             {
                 using var reader = new StreamReader(ctx.Request.Body);
@@ -992,6 +992,9 @@ public sealed class WebServerHost : BackgroundService
                 action = doc.RootElement.GetProperty("action").GetString();
                 minutes = doc.RootElement.TryGetProperty("minutes", out var m) && m.ValueKind != JsonValueKind.Null ? m.GetInt32() : 0;
                 reason = doc.RootElement.TryGetProperty("reason", out var r) ? r.GetString() : null;
+                // Optional, schedule_change only: the parent's own window (partial approval).
+                if (doc.RootElement.TryGetProperty("start", out var st) && st.ValueKind == JsonValueKind.String) startText = st.GetString();
+                if (doc.RootElement.TryGetProperty("end", out var en) && en.ValueKind == JsonValueKind.String) endText = en.GetString();
             }
             catch (Exception ex) when (ex is JsonException or InvalidOperationException or KeyNotFoundException or FormatException)
             {
@@ -1000,7 +1003,29 @@ public sealed class WebServerHost : BackgroundService
 
             if (action is not ("approve" or "decline")) return Results.BadRequest(new { error = "action must be approve or decline" });
 
-            var decision = RequestDecision.Apply(requestId, action == "approve", minutes, reason, DateTime.Now);
+            // minutes, start and end only change a schedule_change, and only when they differ from what the child asked
+            // (the admin page sends the asked minutes along with every approval). Without them nothing changes.
+            ScheduleOverride? scheduleOverride = null;
+            if (action == "approve" && GraceRequestRepository.GetById(requestId) is { RequestType: "schedule_change" } asked)
+            {
+                TimeOnly? start = null, end = null;
+                if (!string.IsNullOrEmpty(startText))
+                {
+                    if (!TimeInput.TryParse(startText, out var sv)) return Results.BadRequest(new { error = "start is not a time" });
+                    start = sv;
+                }
+                if (!string.IsNullOrEmpty(endText))
+                {
+                    if (!TimeInput.TryParse(endText, out var ev)) return Results.BadRequest(new { error = "end is not a time" });
+                    end = ev;
+                }
+                if (minutes != 0 && minutes is < 1 or > 480) return Results.BadRequest(new { error = "minutes must be 1 to 480" });
+                int? overMinutes = minutes != 0 && minutes != asked.RequestedMinutes ? minutes : null;
+                if (overMinutes != null || start != null || end != null)
+                    scheduleOverride = new ScheduleOverride(overMinutes, start, end);
+            }
+
+            var decision = RequestDecision.Apply(requestId, action == "approve", minutes, reason, DateTime.Now, scheduleOverride: scheduleOverride);
             if (decision.Outcome == RequestOutcome.NotFound) return Results.NotFound();
             if (decision.Outcome == RequestOutcome.Invalid) return Results.BadRequest(new { error = "minutes must be 1 to 1440" });
 
