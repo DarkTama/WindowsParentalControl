@@ -49,8 +49,10 @@ CREATE TABLE chat_image (
   mime TEXT NOT NULL, bytes INTEGER NOT NULL, thumb_bytes INTEGER NOT NULL,
   w INTEGER NOT NULL, h INTEGER NOT NULL,
   created_at INTEGER NOT NULL,
-  attached_at INTEGER                 -- NULL until a message uses it; orphans are removed after 1 h
+  attached_at INTEGER,                -- NULL until a message uses it; orphans are removed after 1 h
+  client_id TEXT                      -- upload idempotency key from the sender; a retry returns the same image
 );
+CREATE UNIQUE INDEX chat_image_client ON chat_image(uploader_id, client_id) WHERE client_id IS NOT NULL;
 CREATE TABLE chat_push (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   person_id INTEGER NOT NULL,
