@@ -23,8 +23,10 @@ import (
 
 	"github.com/darktama/parentalcontrol/server/internal/app"
 	"github.com/darktama/parentalcontrol/server/internal/auth"
+	"github.com/darktama/parentalcontrol/server/internal/chat"
 	"github.com/darktama/parentalcontrol/server/internal/config"
 	"github.com/darktama/parentalcontrol/server/internal/devices"
+	"github.com/darktama/parentalcontrol/server/internal/family"
 	"github.com/darktama/parentalcontrol/server/internal/store"
 	"github.com/darktama/parentalcontrol/server/internal/tunnel"
 )
@@ -45,6 +47,14 @@ func buildHandler(d app.Deps) http.Handler {
 	d.Tunnel = tunnel.Register(mux, d)
 	auth.Register(mux, d)
 	devices.Register(mux, d)
+	// The chat core and the family adapter come after devices: the adapter
+	// builds identity from auth and devices. Authenticate is a stub that
+	// recognises nobody until Task 4 wires it.
+	core := chat.Register(mux, &chat.Env{
+		DB: d.DB, Log: d.Log, Now: d.Now,
+		Authenticate: func(*http.Request) (chat.Principal, bool) { return chat.Principal{}, false },
+	})
+	family.Register(mux, d, core)
 	return app.Handler(d, mux)
 }
 
