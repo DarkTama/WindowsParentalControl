@@ -1,0 +1,66 @@
+// Extension points for the layer on top (the family UI). The generic chat only
+// knows kinds it can show itself: text and image.
+//
+//   registerKindRenderer(kind, fn)  fn(ctx) -> Node | null
+//       ctx = { msg, mine, me, conv, members, store, api, t }
+//   registerFrameHook(type, fn)     fn(frame, ctx) for any socket frame type,
+//                                   including types the core does not know
+//   registerRoute(name, fn)         '#/<name>' opens fn({ args, ctx })
+//   registerSender(kind, fn)        outbox sender for a non-core kind (ask)
+//   registerHeaderAction(fn)        fn(ctx) -> Node | null, shown in the list header
+//   registerSettingsSection(fn)     fn(ctx) -> Node | null, added to the settings sheet
+const renderers = new Map();
+const frameHooks = new Map();
+const routes = new Map();
+const senders = new Map();
+const headerActions = [];
+
+export function registerKindRenderer(kind, fn) {
+  renderers.set(kind, fn);
+}
+export function kindRenderer(kind) {
+  return renderers.get(kind) || null;
+}
+
+export function registerFrameHook(type, fn) {
+  if (!frameHooks.has(type)) frameHooks.set(type, []);
+  frameHooks.get(type).push(fn);
+}
+export function fireFrameHooks(type, frame, ctx) {
+  for (const fn of frameHooks.get(type) || []) {
+    try {
+      fn(frame, ctx);
+    } catch {
+      /* a hook must not break the chat */
+    }
+  }
+}
+
+export function registerRoute(name, fn) {
+  routes.set(name, fn);
+}
+export function routeHandler(name) {
+  return routes.get(name) || null;
+}
+
+export function registerSender(kind, fn) {
+  senders.set(kind, fn);
+}
+export function senderFor(kind) {
+  return senders.get(kind) || null;
+}
+
+export function registerHeaderAction(fn) {
+  headerActions.push(fn);
+}
+export function headerActionList() {
+  return headerActions.slice();
+}
+
+const settingsSections = [];
+export function registerSettingsSection(fn) {
+  settingsSections.push(fn);
+}
+export function settingsSectionList() {
+  return settingsSections.slice();
+}
