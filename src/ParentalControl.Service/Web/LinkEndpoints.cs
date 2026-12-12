@@ -101,6 +101,41 @@ public static class LinkEndpoints
             }
         });
 
+        // The link window or cover is the foreground window: usage is not charged while this is fresh (20 s).
+        app.MapPost("/api/agent/link/screen", async Task<IResult> (HttpContext ctx) =>
+        {
+            ctx.Response.Headers.CacheControl = "no-store";
+            var sid = ResolveCallerSid(ctx);
+            var user = sid == null ? null : UserRepository.GetBySid(sid);
+            if (user is not { IsRestricted: true }) return Results.Json(new { code = "link.not_allowed" }, statusCode: StatusCodes.Status403Forbidden);
+            bool open = true;
+            int? idle = null;
+            try
+            {
+                using var doc = await JsonDocument.ParseAsync(ctx.Request.Body);
+                if (doc.RootElement.ValueKind == JsonValueKind.Object)
+                {
+                    if (doc.RootElement.TryGetProperty("open", out var o) && o.ValueKind is JsonValueKind.True or JsonValueKind.False) open = o.GetBoolean();
+                    if (doc.RootElement.TryGetProperty("idleSeconds", out var i) && i.ValueKind == JsonValueKind.Number && i.TryGetInt32(out var iv)) idle = iv;
+                }
+            }
+            catch (JsonException) { return Results.Json(new { code = "link.bad_request" }, statusCode: StatusCodes.Status400BadRequest); }
+            LinkEnforcement.RecordLinkScreen(user.Sid, open, idle);
+            return Results.Json(new { ok = true });
+        });
+
+        // "Nanti": Remind mode only; the window stays closed until the next day.
+        app.MapPost("/api/agent/link/snooze", (HttpContext ctx) =>
+        {
+            ctx.Response.Headers.CacheControl = "no-store";
+            var sid = ResolveCallerSid(ctx);
+            var user = sid == null ? null : UserRepository.GetBySid(sid);
+            if (user is not { IsRestricted: true }) return Results.Json(new { code = "link.not_allowed" }, statusCode: StatusCodes.Status403Forbidden);
+            return LinkEnforcement.Snooze(user.Sid)
+                ? Results.Json(new { ok = true })
+                : Results.Json(new { code = "link.not_remind" }, statusCode: StatusCodes.Status409Conflict);
+        });
+
         app.MapGet("/api/agent/link/status", (HttpContext ctx) =>
         {
             ctx.Response.Headers.CacheControl = "no-store";

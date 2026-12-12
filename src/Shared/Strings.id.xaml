@@ -175,6 +175,13 @@
     <s:String x:Key="agent.link.err_rate">Terlalu sering membuat kode. Coba lagi nanti.</s:String>
     <s:String x:Key="agent.link.err_not_allowed">Akun ini tidak bisa menghubungkan HP.</s:String>
     <s:String x:Key="agent.link.err_generic">Kode belum bisa dibuat. Coba lagi sebentar lagi.</s:String>
+    <s:String x:Key="agent.link.later">Nanti</s:String>
+    <s:String x:Key="agent.link.required_note">Hubungkan HP untuk terus memakai PC ini hari ini.</s:String>
+    <s:String x:Key="agent.link.cover_title">Hubungkan HP untuk lanjut</s:String>
+    <s:String x:Key="agent.link.cover_hint">Waktu gratis hari ini sudah habis. Di HP, buka {0} di Chrome atau Safari, ketuk "Pindai QR dari PC", lalu arahkan ke kode ini. Atau ketik kode di bawah.</s:String>
+    <s:String x:Key="agent.link.cover_hint_noaddr">Waktu gratis hari ini sudah habis. Di HP, buka alamat PC ini di Chrome atau Safari, ketuk "Pindai QR dari PC", lalu arahkan ke kode ini. Atau ketik kode di bawah.</s:String>
+    <s:String x:Key="agent.link.cover_logoff">Keluar otomatis dalam {0} jika tidak dipakai</s:String>
+    <s:String x:Key="agent.link.cover_exit">Keluar</s:String>
     <s:String x:Key="agent.settings.title">Pengaturan widget</s:String>
     <s:String x:Key="agent.settings.heading">Saat layar penuh (game / video)</s:String>
     <s:String x:Key="agent.settings.corner">Posisi sudut</s:String>

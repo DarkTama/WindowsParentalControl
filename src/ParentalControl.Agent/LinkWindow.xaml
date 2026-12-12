@@ -18,6 +18,8 @@
                 <TextBlock Style="{DynamicResource Text.Title}" Margin="0,0,0,8"
                            Text="{DynamicResource agent.link.title}" />
                 <TextBlock x:Name="HintText" Style="{DynamicResource Text.Body}" Margin="0,0,0,14" />
+                <TextBlock x:Name="NoteText" Style="{DynamicResource Text.Label}" Margin="0,-6,0,14" Visibility="Collapsed"
+                           Text="{DynamicResource agent.link.required_note}" />
 
                 <!-- The code is drawn black on white inside its own quiet zone, in both themes, so cameras can read it. -->
                 <Border x:Name="QrFrame" Width="282" Height="282" HorizontalAlignment="Center" Margin="0,0,0,14"
@@ -45,6 +47,8 @@
 
                 <Button x:Name="RegenerateButton" Style="{StaticResource Btn.Primary}" MinHeight="44" Margin="0,0,0,8"
                         Visibility="Collapsed" Content="{DynamicResource agent.link.regenerate}" Click="Regenerate_Click" />
+                <Button x:Name="LaterButton" Style="{StaticResource Btn.Secondary}" MinHeight="44" Margin="0,0,0,8"
+                        Visibility="Collapsed" Content="{DynamicResource agent.link.later}" Click="Later_Click" />
                 <Button x:Name="CloseButton" Style="{StaticResource Btn.Secondary}" MinHeight="44"
                         Content="{DynamicResource agent.link.close}" Click="Close_Click" />
             </StackPanel>

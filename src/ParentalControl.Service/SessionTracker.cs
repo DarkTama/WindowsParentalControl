@@ -169,7 +169,8 @@ public sealed class SessionTracker
 
             // today already resolved
             usage = UsageRepository.GetUsage(user.Id, today);
-            var totalAllowed = ChildAllowance.Total(user, limit.DailyMinutes, usage).Total;
+            // The real limit only: a used-up phone-link cap shows the cover after sign-in instead of denying it.
+            var totalAllowed = ChildStatus.Total(limit.DailyMinutes, usage);
             if (usage is not null && usage.MinutesUsed >= totalAllowed)
             {
                 _logger.Information("Login denied (limit reached): {Username}", username);
@@ -326,7 +327,7 @@ public sealed class SessionTracker
             if (limit is not null)
             {
                 var usage = UsageRepository.GetUsage(user.Id, today);
-                var totalAllowed = ChildAllowance.Total(user, limit.DailyMinutes, usage).Total;
+                var totalAllowed = ChildStatus.Total(limit.DailyMinutes, usage);
                 var isCurfewExpired = nowTime < limit.ScheduleStart || nowTime >= limit.ScheduleEnd;
                 var isLimitExpired = usage is not null && usage.MinutesUsed >= totalAllowed;
 
@@ -481,12 +482,12 @@ public sealed class SessionTracker
                     elapsed, session.Username);
                 EventRepository.LogEvent(session.UserSid, EventType.SLEEP, $"Detected retroactively (~{elapsed} min gap)");
                 EventRepository.LogEvent(session.UserSid, EventType.WAKE, $"Detected retroactively (~{elapsed} min gap)");
-                UsageRepository.AddMinutes(user.Id, today, 1);
+                if (LinkEnforcement.ShouldCharge(user, UsageRepository.GetUsage(user.Id, today))) UsageRepository.AddMinutes(user.Id, today, 1);
                 _activeSessions[sessionId] = session with { LastTick = now };
                 continue;
             }
 
-            UsageRepository.AddMinutes(user.Id, today, elapsed);
+            if (LinkEnforcement.ShouldCharge(user, UsageRepository.GetUsage(user.Id, today))) UsageRepository.AddMinutes(user.Id, today, elapsed);
             _activeSessions[sessionId] = session with { LastTick = now };
         }
     }
@@ -504,6 +505,6 @@ public sealed class SessionTracker
         if (user is null) return;
 
         var today = DateOnly.FromDateTime(now);
-        UsageRepository.AddMinutes(user.Id, today, elapsed);
+        if (LinkEnforcement.ShouldCharge(user, UsageRepository.GetUsage(user.Id, today))) UsageRepository.AddMinutes(user.Id, today, elapsed);
     }
 }
