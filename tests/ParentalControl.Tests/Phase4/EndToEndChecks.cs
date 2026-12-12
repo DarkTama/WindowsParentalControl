@@ -29,7 +29,7 @@ internal static class EndToEndChecks
         if (!ok) throw new InvalidOperationException("End to end: " + what);
     }
 
-    private sealed record Proc(Process Process, StringBuilder Output);
+    internal sealed record Proc(Process Process, StringBuilder Output);
 
     public static void Run()
     {
@@ -212,14 +212,14 @@ internal static class EndToEndChecks
 
     // ---- the pieces ----
 
-    private static TunnelWorker StartWorker()
+    internal static TunnelWorker StartWorker()
     {
         var worker = new TunnelWorker(Phase4Host.Tracker, Phase4Host.Telegram, Phase4Host.Logger);
         worker.StartAsync(CancellationToken.None).GetAwaiter().GetResult();
         return worker;
     }
 
-    private static Proc StartVps(string exe, Dictionary<string, string> env, HttpClient anon)
+    internal static Proc StartVps(string exe, Dictionary<string, string> env, HttpClient anon)
     {
         var proc = Spawn(exe, [], env);
         for (var i = 0; i < 100; i++)
@@ -232,10 +232,10 @@ internal static class EndToEndChecks
         throw new InvalidOperationException("pcserver did not start: " + proc.Output);
     }
 
-    private sealed record LinkAnswer(string Url, string? Code);
+    internal sealed record LinkAnswer(string Url, string? Code);
 
     /// <summary>The Agent's "Hubungkan HP", on the PC's own loopback API.</summary>
-    private static async Task<LinkAnswer> StartLinkAsync()
+    internal static async Task<LinkAnswer> StartLinkAsync()
     {
         var r = await Phase4Host.Http.PostAsync("/api/agent/link/start", new StringContent("{}", Encoding.UTF8, "application/json"));
         var text = await r.Content.ReadAsStringAsync();
@@ -244,21 +244,21 @@ internal static class EndToEndChecks
         return new LinkAnswer(json.GetProperty("url").GetString()!, json.TryGetProperty("code", out var c) && c.ValueKind == JsonValueKind.String ? c.GetString() : null);
     }
 
-    private static async Task RedeemAsync(HttpClient phone, string origin, string token, string name)
+    internal static async Task RedeemAsync(HttpClient phone, string origin, string token, string name)
     {
         var r = await phone.PostAsJsonAsync("/api/vps/link/redeem", new { token, deviceName = name }, Same(phone, origin));
         Check(r.IsSuccessStatusCode, "The phone redeems the link: " + (int)r.StatusCode + " " + await r.Content.ReadAsStringAsync());
     }
 
     /// <summary>The same-origin header a browser adds to a POST.</summary>
-    private static JsonSerializerOptions? Same(HttpClient client, string origin)
+    internal static JsonSerializerOptions? Same(HttpClient client, string origin)
     {
         client.DefaultRequestHeaders.Remove("Origin");
         client.DefaultRequestHeaders.Add("Origin", origin);
         return null;
     }
 
-    private static async Task<JsonElement> GetJsonAsync(HttpClient client, string path, bool local = false)
+    internal static async Task<JsonElement> GetJsonAsync(HttpClient client, string path, bool local = false)
     {
         var http = local ? Phase4Host.Http : client;
         var r = await http.GetAsync(path);
@@ -284,7 +284,7 @@ internal static class EndToEndChecks
         return await r.Content.ReadAsStringAsync();
     }
 
-    private static bool EventWait(EventType type, string? details)
+    internal static bool EventWait(EventType type, string? details)
     {
         for (var i = 0; i < 100; i++)
         {
@@ -295,14 +295,14 @@ internal static class EndToEndChecks
         return false;
     }
 
-    private static void WaitFor(Func<bool> condition, string what, int seconds, Func<string>? detail = null)
+    internal static void WaitFor(Func<bool> condition, string what, int seconds, Func<string>? detail = null)
     {
         for (var i = 0; i < seconds * 10 && !condition(); i++) Thread.Sleep(100);
         Check(condition(), "Timed out waiting: " + what + (detail == null ? "" : " (" + detail() + ")"));
     }
 
     /// <summary>A number from the VPS database, read while the server is running.</summary>
-    private static long VpsQuery(string dataDir, string sql)
+    internal static long VpsQuery(string dataDir, string sql)
     {
         using var c = new SqliteConnection($"Data Source={Path.Combine(dataDir, "pcserver.db")};Mode=ReadOnly");
         c.Open();
@@ -311,7 +311,7 @@ internal static class EndToEndChecks
         return Convert.ToInt64(cmd.ExecuteScalar());
     }
 
-    private static string VpsText(string dataDir, string sql)
+    internal static string VpsText(string dataDir, string sql)
     {
         using var c = new SqliteConnection($"Data Source={Path.Combine(dataDir, "pcserver.db")};Mode=ReadOnly");
         c.Open();
@@ -320,8 +320,12 @@ internal static class EndToEndChecks
         return cmd.ExecuteScalar()?.ToString() ?? "";
     }
 
-    private sealed class AdminClient(string exe, string origin, string state)
+    internal sealed class AdminClient(string exe, string origin, string state)
     {
+        public string Exe => exe;
+        public string Origin => origin;
+        public string State => state;
+
         public (int Exit, string Output) Enrol(string invite) => Exec(exe, ["-origin", origin, "-state", state, "enrol", invite], new(), Path.GetDirectoryName(exe)!, TimeSpan.FromSeconds(60));
 
         /// <summary>One sign-in, then one answer line per request line.</summary>
@@ -335,7 +339,7 @@ internal static class EndToEndChecks
 
     // ---- processes ----
 
-    private static bool OnPath(string tool)
+    internal static bool OnPath(string tool)
     {
         try { return Exec(tool, ["version"], new(), Environment.CurrentDirectory, TimeSpan.FromSeconds(20)).Exit == 0; }
         catch (System.ComponentModel.Win32Exception) { return false; }
@@ -350,7 +354,7 @@ internal static class EndToEndChecks
         return info;
     }
 
-    private static (int Exit, string Output) Exec(string exe, IEnumerable<string> args, Dictionary<string, string> env, string cwd, TimeSpan limit, string? stdin = null)
+    internal static (int Exit, string Output) Exec(string exe, IEnumerable<string> args, Dictionary<string, string> env, string cwd, TimeSpan limit, string? stdin = null)
     {
         using var p = Process.Start(Info(exe, args, env, cwd))!;
         var err = p.StandardError.ReadToEndAsync();
@@ -361,7 +365,7 @@ internal static class EndToEndChecks
         return (p.ExitCode, (outText.GetAwaiter().GetResult() + err.GetAwaiter().GetResult()).Replace("\r\n", "\n"));
     }
 
-    private static Proc Spawn(string exe, IEnumerable<string> args, Dictionary<string, string> env)
+    internal static Proc Spawn(string exe, IEnumerable<string> args, Dictionary<string, string> env)
     {
         var p = Process.Start(Info(exe, args, env, Path.GetDirectoryName(exe)))!;
         var output = new StringBuilder();
@@ -372,14 +376,14 @@ internal static class EndToEndChecks
         return new Proc(p, output);
     }
 
-    private static void StopProc(Proc? proc)
+    internal static void StopProc(Proc? proc)
     {
         if (proc == null) return;
         try { if (!proc.Process.HasExited) proc.Process.Kill(true); proc.Process.WaitForExit(5000); } catch { }
         proc.Process.Dispose();
     }
 
-    private static int FreePort()
+    internal static int FreePort()
     {
         var probe = new TcpListener(IPAddress.Loopback, 0);
         probe.Start();
