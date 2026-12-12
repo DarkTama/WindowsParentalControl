@@ -8,6 +8,7 @@ import (
 	"github.com/darktama/parentalcontrol/server/internal/app"
 	"github.com/darktama/parentalcontrol/server/internal/auth"
 	"github.com/darktama/parentalcontrol/server/internal/chat"
+	"github.com/darktama/parentalcontrol/server/internal/tunnel"
 )
 
 // AppName and AppIconFile are placeholders (owner decision 40 is open): the
@@ -27,7 +28,6 @@ const (
 // The core is built first with a default policy and no identity; the adapter
 // then fills those two fields of its Env, which the core reads on every call.
 func Register(mux *http.ServeMux, d app.Deps, core *chat.Core) {
-	_ = mux
 	if d.DB == nil {
 		return // a handler built without a database (a smoke test) has no chat to wire
 	}
@@ -47,4 +47,33 @@ func Register(mux *http.ServeMux, d app.Deps, core *chat.Core) {
 	// just makes sure the policy knows the admin and nothing is missing.
 	p.syncAll(context.Background())
 	registerRetention(d, core)
+
+	svc := newFamilyService(d, core, p)
+	svc.mount(mux)
+}
+
+func (f *familyService) mount(mux *http.ServeMux) {
+	if mux != nil {
+		mux.HandleFunc("GET /api/fam/snapshot", f.handleGetSnapshot)
+		mux.HandleFunc("POST /api/fam/ask", f.handleAsk)
+		mux.HandleFunc("POST /api/fam/card/{id}/decide", f.handleDecide)
+		mux.HandleFunc("POST /api/fam/actions", f.handleActions)
+	}
+	tunnel.RegisterOp("fam.snapshot", f.handleSnapshotOp)
+	tunnel.RegisterOp("fam.card.upsert", f.handleCardUpsertOp)
+	chainAck(f.onAck)
+	env := f.core.Env()
+	env.OnMessage = append(env.OnMessage, f.onMessage)
+	env.OnRead = append(env.OnRead, f.onRead)
+	env.OnPurge = append(env.OnPurge, f.onPurge)
+}
+
+func chainAck(fn func(context.Context, string, tunnel.Ack)) {
+	prev := tunnel.OnAck
+	tunnel.OnAck = func(ctx context.Context, pcID string, a tunnel.Ack) {
+		if prev != nil {
+			prev(ctx, pcID, a)
+		}
+		fn(ctx, pcID, a)
+	}
 }
