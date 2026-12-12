@@ -175,6 +175,13 @@
     <s:String x:Key="agent.link.err_rate">Too many codes made. Try again later.</s:String>
     <s:String x:Key="agent.link.err_not_allowed">This account cannot link a phone.</s:String>
     <s:String x:Key="agent.link.err_generic">The code could not be made. Try again in a moment.</s:String>
+    <s:String x:Key="agent.link.later">Later</s:String>
+    <s:String x:Key="agent.link.required_note">Link a phone to keep using this PC today.</s:String>
+    <s:String x:Key="agent.link.cover_title">Link a phone to continue</s:String>
+    <s:String x:Key="agent.link.cover_hint">Today's free time is used up. On the phone, open {0} in Chrome or Safari, tap "Scan QR from PC", then point it at this code. Or type the code below.</s:String>
+    <s:String x:Key="agent.link.cover_hint_noaddr">Today's free time is used up. On the phone, open this PC's address in Chrome or Safari, tap "Scan QR from PC", then point it at this code. Or type the code below.</s:String>
+    <s:String x:Key="agent.link.cover_logoff">Signing out in {0} if unused</s:String>
+    <s:String x:Key="agent.link.cover_exit">Sign out</s:String>
     <s:String x:Key="agent.settings.title">Widget settings</s:String>
     <s:String x:Key="agent.settings.heading">When full screen (game / video)</s:String>
     <s:String x:Key="agent.settings.corner">Corner</s:String>

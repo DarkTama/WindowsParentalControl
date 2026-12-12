@@ -28,6 +28,19 @@ public sealed record TurnDto(
 /// <summary>Whose turn it is and who is next. Sent when there are two or more children.</summary>
 public sealed record TurnBoardDto(string? now, string? next, string? nextAt);
 
+/// <summary>The <c>link</c> block of the status: the mandatory phone link. Names are the wire names.</summary>
+public sealed record LinkDto(
+    string mode,
+    string state,
+    int freeMinutes,
+    int usedMinutes,
+    int coverIdleMinutes,
+    int reopenMinutes,
+    bool linked = false,
+    bool snoozed = false,
+    bool connected = false,
+    int? coverSecondsLeft = null);
+
 public sealed record AgentStatusResponse(
     string? username,
     bool isRestricted,
@@ -44,7 +57,24 @@ public sealed record AgentStatusResponse(
     string? language = null,
     TurnDto? turn = null,
     TurnBoardDto? turnBoard = null,
-    bool vpsConnected = false);
+    bool vpsConnected = false,
+    LinkDto? link = null);
+
+/// <summary>Seconds since the last keyboard or mouse input of this session.</summary>
+internal static class InputIdle
+{
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct LastInputInfo { public uint cbSize; public uint dwTime; }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool GetLastInputInfo(ref LastInputInfo info);
+
+    public static int Seconds()
+    {
+        var info = new LastInputInfo { cbSize = (uint)System.Runtime.InteropServices.Marshal.SizeOf<LastInputInfo>() };
+        return GetLastInputInfo(ref info) ? (int)Math.Max(0, (uint)Environment.TickCount - info.dwTime) / 1000 : 0;
+    }
+}
 
 /// <summary>Where the service listens. Same port rule as the web host.</summary>
 internal static class ServiceUrl
@@ -81,6 +111,10 @@ public sealed class AgentController : IDisposable
     private (int Id, string Status)? _shownTurn;
     private TurnDialogWindow? _turnDialog;
     private LinkWindow? _linkWindow;
+    private LinkCoverWindow? _coverWindow;
+    private readonly DispatcherTimer _linkScreenTimer;
+    private DateTime? _linkClosedAt;
+    private DateOnly _remindShownOn = DateOnly.MinValue;
     private bool _vpsConnected;
     private System.Windows.Forms.ToolStripMenuItem? _linkItem;
 
@@ -113,6 +147,11 @@ public sealed class AgentController : IDisposable
         };
         _activityTimer.Tick += async (s, e) => await ActivityTracker.ReportActivityAsync(Environment.UserName);
         _activityTimer.Start();
+
+        // 3. Link screen heartbeat: while the link window or cover is in front, the service does not charge usage.
+        _linkScreenTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
+        _linkScreenTimer.Tick += async (s, e) => await ReportLinkScreenAsync();
+        _linkScreenTimer.Start();
 
         // Initial immediate poll
         _ = PollStatusAsync();
@@ -193,7 +232,9 @@ public sealed class AgentController : IDisposable
     }
 
     /// <summary>Opens the "Hubungkan HP" window, or brings the open one forward.</summary>
-    public void OpenLinkWindow()
+    public void OpenLinkWindow() => OpenLinkWindow(LinkWindowMode.Manual);
+
+    private void OpenLinkWindow(LinkWindowMode mode)
     {
         _app.Dispatcher.Invoke(() =>
         {
@@ -202,10 +243,71 @@ public sealed class AgentController : IDisposable
                 _linkWindow.Activate();
                 return;
             }
-            _linkWindow = new LinkWindow(LinkApi.ForService(_httpClient));
-            _linkWindow.Closed += (_, _) => _linkWindow = null;
+            _linkWindow = new LinkWindow(LinkApi.ForService(_httpClient), mode, () => _ = SnoozeLinkAsync());
+            _linkWindow.Closed += (_, _) => { _linkWindow = null; _linkClosedAt = DateTime.Now; };
             _linkWindow.Show();
         });
+    }
+
+    private async Task SnoozeLinkAsync()
+    {
+        try { await _httpClient.PostAsync(ServiceUrl.Api("link/snooze"), null); }
+        catch { }
+    }
+
+    /// <summary>
+    /// Opens the link window by itself: Remind once a day unless "Nanti" was chosen, Required at the first poll after
+    /// sign-in and again every <c>reopenMinutes</c> after it was closed. The cover replaces it when the free time is used up.
+    /// </summary>
+    private void ApplyLink(LinkDto? link)
+    {
+        _app.Dispatcher.Invoke(() =>
+        {
+            if (link is { state: "cover" })
+            {
+                _linkWindow?.Close();
+                if (_coverWindow == null)
+                {
+                    _coverWindow = new LinkCoverWindow(LinkApi.ForService(_httpClient), LogOffNow);
+                    _coverWindow.Closed += (_, _) => _coverWindow = null;
+                    _coverWindow.GoFullScreen();
+                    _coverWindow.Show();
+                }
+                _coverWindow.SetLogoffSeconds(link.coverSecondsLeft);
+                return;
+            }
+            _coverWindow?.CloseCover();
+
+            if (link == null || link.mode == "off" || link.linked || !link.connected || !_vpsConnected || _linkWindow != null) return;
+            if (link.mode == "remind")
+            {
+                var today = DateOnly.FromDateTime(DateTime.Now);
+                if (link.snoozed || _remindShownOn == today) return;
+                _remindShownOn = today;
+                OpenLinkWindow(LinkWindowMode.Remind);
+            }
+            else if (_linkClosedAt == null || DateTime.Now - _linkClosedAt >= TimeSpan.FromMinutes(Math.Max(1, link.reopenMinutes)))
+            {
+                OpenLinkWindow(LinkWindowMode.Required);
+            }
+        });
+    }
+
+    private static void LogOffNow()
+    {
+        try { Process.Start(new ProcessStartInfo("shutdown", "/l") { UseShellExecute = false, CreateNoWindow = true }); }
+        catch { }
+    }
+
+    private async Task ReportLinkScreenAsync()
+    {
+        try
+        {
+            var front = _app.Dispatcher.Invoke(() => (_linkWindow?.IsActive ?? false) || (_coverWindow?.IsActive ?? false));
+            if (!front) return;
+            await _httpClient.PostAsJsonAsync(ServiceUrl.Api("link/screen"), new { open = true, idleSeconds = InputIdle.Seconds() });
+        }
+        catch { }
     }
 
     /// <summary>Follows the child language set on the web. A missing or unknown value changes nothing.</summary>
@@ -230,6 +332,7 @@ public sealed class AgentController : IDisposable
 
             ApplyLanguage(status.language);
             SetVpsConnected(status.vpsConnected);
+            ApplyLink(status.link);
 
             // Check for interactive prompt from parent/admin (all accounts)
             if (status.activePrompt != null && status.activePrompt.id != _lastHandledPromptId)
@@ -410,6 +513,8 @@ public sealed class AgentController : IDisposable
         _disposed = true;
 
         _linkWindow?.Close();
+        _coverWindow?.CloseCover();
+        _linkScreenTimer.Stop();
         _statusTimer?.Stop();
         _activityTimer?.Stop();
         _watchTimer?.Stop();

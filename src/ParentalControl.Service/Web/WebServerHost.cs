@@ -305,6 +305,10 @@ public sealed class WebServerHost : BackgroundService
             var remainingSeconds = Math.Min(dailySec, curfewSec);
             var isCurfewClamped = curfewSec < dailySec;
 
+            // The Agent polling proves it is alive: the cover locks the session when it stops.
+            LinkEnforcement.RecordAgentPoll(LinkEndpoints.ResolveCallerSid(ctx) is { Length: > 0 } caller && string.Equals(caller, user.Sid, StringComparison.OrdinalIgnoreCase) ? caller : user.Sid);
+            var link = LinkEnforcement.Status(user, limit, usage);
+
             var turn = TurnEndpoints.ForHolder(user.Id, DateTime.Now);
             // The countdown on the widget never runs past the moment the turn passes.
             if (turn is { Status: "COUNTDOWN" }) remainingSeconds = Math.Min(remainingSeconds, turn.LockSeconds);
@@ -357,7 +361,8 @@ public sealed class WebServerHost : BackgroundService
                 activePrompt = activePromptObj,
                 turn,
                 turnBoard,
-                vpsConnected = LinkEndpoints.Rpc() is { Connected: true }
+                vpsConnected = LinkEndpoints.Rpc() is { Connected: true },
+                link
             });
         });
 

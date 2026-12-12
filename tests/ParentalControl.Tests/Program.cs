@@ -852,6 +852,7 @@ QueueApplyChecks.Run();
 EndToEndChecks.Run();
 GuardChecks4.Run();
 AllowanceChecks.Run();
+EnforcementChecks.Run();
 
 // Cleanup test user
 UserRepository.DeleteBySid(testSid);
